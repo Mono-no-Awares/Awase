@@ -69,12 +69,12 @@ const DEFAULT_PREFS: AppPreferences = {
   accentColor: "#E2E8F0",
   bgColor: "#050507",
   coverAdaptiveTheme: true,
+  themeMode: "static",
   motionStyle: "silk",
   shareCardEnabled: true,
   wrappedEnabled: true,
   cacheAutoCleanDays: 0,
   lastSeenVersion: "",
-  gamingMode: false,
   discordRpc: true,
   discordAppId: "",
   rpcStyle: "detailed",
@@ -126,7 +126,8 @@ export const App: React.FC = () => {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
-  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [onboardingActive, setOnboardingActive] = useState(false);
+  const onboardingCheckedRef = useRef(false);
   const [miniPlayer, setMiniPlayer] = useState(false);
   const [dspEffect, setDspEffect] = useState(0);
   const [crossfadeSecs, setCrossfadeSecs] = useState(0);
@@ -194,7 +195,9 @@ export const App: React.FC = () => {
   const [playlistTracks, setPlaylistTracks] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [searchPlaylistResults, setSearchPlaylistResults] = useState<Playlist[] | null>(null);
+  const [openedSearchPlaylist, setOpenedSearchPlaylist] = useState<{ playlist: Playlist; tracks: Track[] } | null>(null);
   const [officialMixes, setOfficialMixes] = useState<Playlist[]>([]);
+  const [openedMix, setOpenedMix] = useState<{ mix: Playlist; tracks: Track[] } | null>(null);
   const [mixesLoading, setMixesLoading] = useState(false);
   const [statuses, setStatuses] = useState<SourceStatus[]>([]);
   const [folders, setFolders] = useState<LocalFolder[]>([]);
@@ -209,6 +212,15 @@ export const App: React.FC = () => {
     enabled: true,
     bands: [0, 0, 0, 0, 0],
   });
+
+  useEffect(() => {
+    if (!onboardingCheckedRef.current && statuses.length > 0) {
+      onboardingCheckedRef.current = true;
+      if (!statuses.some((s) => s.connected)) {
+        setOnboardingActive(true);
+      }
+    }
+  }, [statuses]);
 
   useEffect(() => {
     const hasMixSource = statuses.some(
@@ -281,17 +293,12 @@ export const App: React.FC = () => {
     document.documentElement.style.fontSize = FONT_SIZE_MAP[preferences.fontScale];
     document.documentElement.style.setProperty("--awase-font", fontCss);
     document.documentElement.dataset.motion = preferences.motionStyle;
-    document.documentElement.dataset.gaming = preferences.gamingMode ? "true" : "false";
     const json = JSON.stringify(preferences);
     try {
       localStorage.setItem("awase_prefs", json);
     } catch {}
     api.saveUiPrefs(json).catch(() => {});
   }, [preferences]);
-
-  useEffect(() => {
-    api.setGamingMode(preferences.gamingMode).catch(() => {});
-  }, [preferences.gamingMode]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -343,7 +350,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 4200);
+    const id = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(id);
   }, [toast]);
 
@@ -363,6 +370,14 @@ export const App: React.FC = () => {
       notify(String(err), "error");
     }
   }, [notify]);
+
+  useEffect(() => {
+    const onScAuthed = () => {
+      void refreshLibrary();
+    };
+    window.addEventListener("awase:sc-authed", onScAuthed);
+    return () => window.removeEventListener("awase:sc-authed", onScAuthed);
+  }, [refreshLibrary]);
 
   useEffect(() => {
     const onContextMenu = (e: MouseEvent) => {
@@ -430,11 +445,8 @@ export const App: React.FC = () => {
   }, [refreshLibrary]);
 
   useEffect(() => {
-    const intervalMs = preferences.gamingMode
-      ? telemetry.isPlaying
-        ? 500
-        : 1000
-      : activeView === "resonance" && telemetry.isPlaying
+    const intervalMs =
+      activeView === "resonance" && telemetry.isPlaying
         ? 33
         : telemetry.isPlaying
           ? 120
@@ -452,7 +464,7 @@ export const App: React.FC = () => {
         });
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [telemetry.isPlaying, activeView, preferences.gamingMode]);
+  }, [telemetry.isPlaying, activeView]);
 
   const currentTrack = useMemo(() => {
     if (currentIndex >= 0 && currentIndex < queue.length) {
@@ -469,14 +481,33 @@ export const App: React.FC = () => {
     extractCoverPalette(currentTrack?.coverUrl, fallback, "#A78BFA").then(setCoverPalette);
   }, [currentTrack?.id, currentTrack?.coverUrl, currentTrack?.source]);
 
+  const STATIC_AWASE_PALETTE: CoverPalette = {
+    primary: "#C4B5FD",
+    secondary: "#A78BFA",
+    glow: "rgba(167, 139, 250, 0.34)",
+  };
+
+  const activePalette =
+    preferences.themeMode === "static" ? STATIC_AWASE_PALETTE : coverPalette;
+
   useEffect(() => {
     const useCover = currentTrack !== null;
-    const activeAccent = useCover ? coverPalette.primary : "#E2E8F0";
-    const activeAccent2 = useCover ? coverPalette.secondary : "#A78BFA";
+    const activeAccent =
+      preferences.themeMode === "static"
+        ? STATIC_AWASE_PALETTE.primary
+        : useCover
+          ? coverPalette.primary
+          : "#E2E8F0";
+    const activeAccent2 =
+      preferences.themeMode === "static"
+        ? STATIC_AWASE_PALETTE.secondary
+        : useCover
+          ? coverPalette.secondary
+          : "#A78BFA";
     document.documentElement.style.setProperty("--awase-accent-rgb", hexToRgbTriplet(activeAccent));
     document.documentElement.style.setProperty("--awase-accent2-rgb", hexToRgbTriplet(activeAccent2));
     document.documentElement.style.setProperty("--awase-void", "#050507");
-  }, [coverPalette, currentTrack]);
+  }, [coverPalette, currentTrack, preferences.themeMode]);
 
   const rpcLyricsRef = useRef<{
     trackId: string | null;
@@ -920,6 +951,8 @@ export const App: React.FC = () => {
     setIsSearching(true);
     setActiveView("library");
     setSelectedPlaylistId(null);
+    setOpenedSearchPlaylist(null);
+    setSearchResults((prev) => prev ?? []);
     try {
       const [results, pls] = await Promise.all([
         api.searchAllSources(q),
@@ -995,11 +1028,8 @@ export const App: React.FC = () => {
         if (autoplay) {
           handlePlayTrack(plTracks[0], plTracks);
         } else {
-          setSearchResults(plTracks);
-          setSearchPlaylistResults(null);
-          setSearchQuery(mix.name);
-          setSelectedPlaylistId(null);
-          setActiveView("library");
+          setOpenedMix({ mix, tracks: plTracks });
+          setActiveView("mixes");
         }
       } catch (err) {
         notify(String(err), "error");
@@ -1161,6 +1191,14 @@ export const App: React.FC = () => {
     }
   }, [currentTrack?.id, telemetry.positionMs]);
 
+  const sourceCounts = useMemo(() => {
+    const counts: Partial<Record<SourceKind, number>> = {};
+    for (const tItem of tracks) {
+      counts[tItem.source] = (counts[tItem.source] ?? 0) + 1;
+    }
+    return counts;
+  }, [tracks]);
+
   const toggleMiniPlayer = useCallback(async (next: boolean) => {
     try {
       await api.setMiniPlayerMode(next);
@@ -1174,7 +1212,7 @@ export const App: React.FC = () => {
         language={preferences.language}
         currentTrack={currentTrack}
         telemetry={telemetry}
-        coverPalette={coverPalette}
+        coverPalette={activePalette}
         onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={() => void handleNext()}
@@ -1221,11 +1259,9 @@ export const App: React.FC = () => {
         isSearching={isSearching}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
-        gamingMode={preferences.gamingMode}
-        onToggleGamingMode={() =>
-          setPreferences((prev) => ({ ...prev, gamingMode: !prev.gamingMode }))
-        }
         onOpenMiniPlayer={() => void toggleMiniPlayer(true)}
+        settingsActive={activeView === "sources"}
+        onOpenSettings={() => setActiveView("sources")}
       />
 
       <div
@@ -1238,6 +1274,9 @@ export const App: React.FC = () => {
           activeView={activeView}
           onSelectView={(v) => {
             setActiveView(v);
+            if (v === "mixes") {
+              setOpenedMix(null);
+            }
             if (v !== "library") {
               setSelectedPlaylistId(null);
             } else {
@@ -1255,6 +1294,7 @@ export const App: React.FC = () => {
             setSourceFilter(f);
           }}
           statuses={statuses}
+          sourceCounts={sourceCounts}
           playlists={playlists}
           selectedPlaylistId={selectedPlaylistId}
           onSelectPlaylist={handleSelectPlaylist}
@@ -1292,8 +1332,7 @@ export const App: React.FC = () => {
               currentTrack={currentTrack}
               telemetry={telemetry}
               statuses={statuses}
-              coverPalette={coverPalette}
-              gamingMode={preferences.gamingMode}
+              coverPalette={activePalette}
               onPlayTrack={handlePlayTrack}
               onTogglePlay={handleTogglePlay}
               onToggleLike={handleToggleLike}
@@ -1335,7 +1374,7 @@ export const App: React.FC = () => {
               language={preferences.language}
               currentTrack={currentTrack}
               telemetry={telemetry}
-              coverPalette={coverPalette}
+              coverPalette={activePalette}
               visualizerStyle={preferences.visualizerStyle}
               onSelectVisualizerStyle={(visualizerStyle) =>
                 setPreferences((prev) => ({ ...prev, visualizerStyle }))
@@ -1344,7 +1383,6 @@ export const App: React.FC = () => {
               repeat={repeat}
               queueOpen={queueOpen && !activeWave}
               eqOpen={eqOpen}
-              gamingMode={preferences.gamingMode}
               waveSource={waveSource}
               activeWave={activeWave}
               waveLoading={waveLoading}
@@ -1362,6 +1400,15 @@ export const App: React.FC = () => {
                   await api.addTrackToPlaylist(playlistId, track);
                   await refreshLibrary();
                   notify(`+ ${track.title}`);
+                } catch (err) {
+                  notify(String(err), "error");
+                }
+              }}
+              onCreatePlaylist={async (name) => {
+                try {
+                  const pl = await api.createPlaylist(name, undefined, null);
+                  setPlaylists((prev) => [pl, ...prev]);
+                  notify(preferences.language === "ru" ? `Создан «${pl.name}»` : `Created "${pl.name}"`);
                 } catch (err) {
                   notify(String(err), "error");
                 }
@@ -1401,7 +1448,7 @@ export const App: React.FC = () => {
           {activeView === "wrapped" && (
             <WrappedView
               language={preferences.language}
-              coverPalette={coverPalette}
+              coverPalette={activePalette}
               tracks={tracks}
               currentTrack={currentTrack}
               onPlayTrack={handlePlayTrack}
@@ -1412,9 +1459,39 @@ export const App: React.FC = () => {
             <MixesView
               language={preferences.language}
               statuses={statuses}
-              coverPalette={coverPalette}
+              coverPalette={activePalette}
               officialMixes={officialMixes}
               mixesLoading={mixesLoading}
+              openedMix={openedMix}
+              onCloseOpenedMix={() => setOpenedMix(null)}
+              currentTrackId={currentTrack?.id ?? null}
+              isPlaying={telemetry.isPlaying}
+              playlists={playlists}
+              onPlayTrack={handlePlayTrack}
+              onToggleLike={handleToggleLike}
+              onQueueTrack={(tr) => setQueue((prev) => [...prev, tr])}
+              onAddToPlaylist={async (plId, tr) => {
+                try {
+                  await api.addTrackToPlaylist(plId, tr);
+                  await refreshLibrary();
+                } catch (err) {
+                  notify(String(err), "error");
+                }
+              }}
+              onLoginSoundCloud={async () => {
+                try {
+                  await api.openSoundcloudAuth();
+                  await refreshLibrary();
+                  handleRefreshMixes();
+                  notify(
+                    preferences.language === "ru"
+                      ? "SoundCloud подключён"
+                      : "SoundCloud connected"
+                  );
+                } catch (err) {
+                  notify(String(err), "error");
+                }
+              }}
               onRefreshMixes={handleRefreshMixes}
               onOpenOfficialMix={(mix) => handleOpenOfficialMix(mix, false)}
               onPlayOfficialMix={(mix) => handleOpenOfficialMix(mix, true)}
@@ -1428,19 +1505,20 @@ export const App: React.FC = () => {
               searchQuery={searchQuery}
               searchResults={searchResults}
               searchPlaylists={searchPlaylistResults}
+              openedRemotePlaylist={openedSearchPlaylist}
+              onCloseRemotePlaylist={() => setOpenedSearchPlaylist(null)}
               onOpenRemotePlaylist={async (pl) => {
                 try {
                   setIsSearching(true);
                   const plTracks = await api.openRemotePlaylist(pl.source, pl.id);
-                  setSearchResults(plTracks);
-                  setSearchPlaylistResults(null);
-                  setSearchQuery(pl.name);
                   if (plTracks.length === 0) {
                     notify(
                       preferences.language === "ru"
                         ? "Плейлист пуст или недоступен"
                         : "Playlist is empty or unavailable"
                     );
+                  } else {
+                    setOpenedSearchPlaylist({ playlist: pl, tracks: plTracks });
                   }
                 } catch (err) {
                   notify(String(err), "error");
@@ -1450,7 +1528,7 @@ export const App: React.FC = () => {
               }}
               currentTrackId={currentTrack?.id ?? null}
               isPlaying={telemetry.isPlaying}
-              coverPalette={coverPalette}
+              coverPalette={activePalette}
               playlists={playlists}
               onClearSearch={() => {
                 setSearchQuery("");
@@ -1483,7 +1561,7 @@ export const App: React.FC = () => {
               selectedPlaylist={selectedPlaylist}
               currentTrackId={currentTrack?.id ?? null}
               isPlaying={telemetry.isPlaying}
-              coverPalette={coverPalette}
+              coverPalette={activePalette}
               playlists={playlists}
               statuses={statuses}
               scanning={busySource === "local"}
@@ -1569,6 +1647,7 @@ export const App: React.FC = () => {
               preferences={preferences}
               onUpdatePreferences={setPreferences}
               statuses={statuses}
+              sourceCounts={sourceCounts}
               folders={folders}
               devices={devices}
               selectedDevice={selectedDevice}
@@ -1810,7 +1889,7 @@ export const App: React.FC = () => {
           language={preferences.language}
           queue={queue}
           currentIndex={currentIndex}
-          coverPalette={coverPalette}
+          coverPalette={activePalette}
           onClose={() => setQueueOpen(false)}
           onSelectIndex={async (idx) => {
             setCurrentIndex(idx);
@@ -1819,6 +1898,29 @@ export const App: React.FC = () => {
           onRemoveIndex={(idx) => {
             setQueue((prev) => prev.filter((_, i) => i !== idx));
             if (idx < currentIndex) setCurrentIndex((c) => c - 1);
+          }}
+          onReorderIndex={(fromIdx, toIdx) => {
+            setQueue((prev) => {
+              if (
+                fromIdx < 0 ||
+                toIdx < 0 ||
+                fromIdx >= prev.length ||
+                toIdx >= prev.length ||
+                fromIdx === toIdx
+              ) {
+                return prev;
+              }
+              const next = [...prev];
+              const [moved] = next.splice(fromIdx, 1);
+              next.splice(toIdx, 0, moved);
+              return next;
+            });
+            setCurrentIndex((cur) => {
+              if (cur === fromIdx) return toIdx;
+              if (fromIdx < cur && toIdx >= cur) return cur - 1;
+              if (fromIdx > cur && toIdx <= cur) return cur + 1;
+              return cur;
+            });
           }}
           onClearUpcoming={() => {
             if (currentTrack) {
@@ -1855,7 +1957,7 @@ export const App: React.FC = () => {
         currentTrack={currentTrack}
         telemetry={telemetry}
         dspEffect={dspEffect}
-        coverPalette={coverPalette}
+        coverPalette={activePalette}
         shuffle={shuffle}
         repeat={repeat}
         onClose={() => setLyricsOpen(false)}
@@ -1932,43 +2034,33 @@ export const App: React.FC = () => {
 
       {toast && (
         <div
-          className={`fixed bottom-28 right-6 z-[60] max-w-[360px] w-auto px-3.5 py-2.5 rounded-2xl border backdrop-blur-2xl shadow-[0_18px_48px_rgba(0,0,0,0.78)] flex items-center gap-3 awase-view-enter ${
-            toast.tone === "error"
-              ? "bg-[#170E12]/95 border-rose-500/30 text-rose-100"
-              : "bg-[#0B0B0E]/95 border-white/[0.12] text-white"
-          }`}
+          onClick={() => setToast(null)}
+          className="awase-toast-in fixed top-[68px] left-1/2 z-[60] max-w-[380px] w-auto px-3.5 py-2.5 rounded-xl bg-[#121216]/85 backdrop-blur-xl border border-white/[0.08] shadow-[0_12px_32px_rgba(0,0,0,0.6)] flex items-center gap-2.5 cursor-pointer select-none"
         >
           <div
-            className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 border ${
+            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
               toast.tone === "error"
-                ? "bg-rose-500/15 border-rose-500/25 text-rose-400"
-                : "bg-white/[0.08] border-white/[0.12] text-white"
+                ? "bg-rose-500/15 text-rose-400"
+                : "bg-emerald-400/15 text-emerald-400"
             }`}
           >
             {toast.tone === "error" ? (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" />
                 <line x1="12" y1="8" x2="12" y2="12" />
                 <line x1="12" y1="16" x2="12.01" y2="16" />
               </svg>
             ) : (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-medium leading-snug text-white/95">
+            <div className="text-xs font-medium leading-snug text-white/95 truncate">
               {toast.text}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="w-6 h-6 rounded-lg flex items-center justify-center text-white/40 hover:text-white hover:bg-white/[0.08] transition-colors text-xs leading-none cursor-pointer shrink-0"
-          >
-            ✕
-          </button>
         </div>
       )}
 
@@ -1976,7 +2068,7 @@ export const App: React.FC = () => {
         language={preferences.language}
         currentTrack={currentTrack}
         telemetry={telemetry}
-        coverPalette={coverPalette}
+        coverPalette={activePalette}
         shuffle={shuffle}
         repeat={repeat}
         queueOpen={queueOpen && !activeWave}
@@ -1985,7 +2077,6 @@ export const App: React.FC = () => {
         lyricsOpen={lyricsOpen}
         resonanceActive={activeView === "resonance"}
         miniVisualizer={preferences.miniVisualizer}
-        gamingMode={preferences.gamingMode}
         onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={handleNext}
@@ -2023,12 +2114,12 @@ export const App: React.FC = () => {
         }}
       />
       <ChangelogModal
-        open={changelogOpen && !(!onboardingDismissed && statuses.length > 0 && !statuses.some((s) => s.connected))}
-        version="0.2.8"
+        open={changelogOpen && !onboardingActive}
+        version="0.2.9"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.2.8" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.2.9" }));
         }}
       />
       <UpdateModal
@@ -2041,7 +2132,7 @@ export const App: React.FC = () => {
         onClose={() => setUpdateModalOpen(false)}
       />
       <OnboardingModal
-        open={!onboardingDismissed && statuses.length > 0 && !statuses.some((s) => s.connected)}
+        open={onboardingActive}
         language={preferences.language}
         statuses={statuses}
         busySource={busySource}
@@ -2127,7 +2218,7 @@ export const App: React.FC = () => {
         }}
         onAddLocalFolder={handleAddLocalFolder}
         onClose={() => {
-          setOnboardingDismissed(true);
+          setOnboardingActive(false);
         }}
       />
     </div>

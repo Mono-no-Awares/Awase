@@ -7,8 +7,8 @@ import { exportTrackWithDialog } from "../lib/exportTrack";
 import { formatDuration } from "../lib/sources";
 import {
   IconCheck,
+  IconClock,
   IconHeart,
-  IconLibrary,
   IconMinus,
   IconPlay,
   IconPlaylistAdd,
@@ -16,6 +16,7 @@ import {
   SourceIcon,
 } from "./AwaseIcons";
 import { CoverArt } from "./CoverArt";
+import { PlaylistCover } from "./PlaylistCover";
 
 export type SortField = "added" | "title" | "album" | "duration";
 export type SortDir = "asc" | "desc";
@@ -72,6 +73,7 @@ export const TrackList: React.FC<TrackListProps> = ({
     openUp: boolean;
   } | null>(null);
   const [addedKey, setAddedKey] = useState<string | null>(null);
+  const [plFilter, setPlFilter] = useState("");
   const [winRange, setWinRange] = useState<{ start: number; end: number }>({ start: 0, end: 50 });
   const menuRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -165,7 +167,7 @@ export const TrackList: React.FC<TrackListProps> = ({
 
   return (
     <div ref={listRef} className="awase-card rounded-2xl overflow-visible">
-      <div className="grid grid-cols-[44px_minmax(220px,2fr)_minmax(140px,1.2fr)_176px_64px] items-center px-4 py-2.5 border-b border-white/[0.07] text-xs font-medium text-slate-400">
+      <div className="grid grid-cols-[44px_minmax(220px,1.15fr)_minmax(160px,1fr)_176px_64px] items-center px-4 py-2.5 border-b border-white/[0.07] text-xs font-medium text-slate-400">
         <button
           type="button"
           onClick={() => onChangeSort?.("added")}
@@ -189,13 +191,14 @@ export const TrackList: React.FC<TrackListProps> = ({
           {t.colAlbum}
           {arrow("album")}
         </button>
-        <span className="text-right pr-2">{t.colActions}</span>
+        <span />
         <button
           type="button"
           onClick={() => onChangeSort?.("duration")}
-          className="text-right hover:text-white transition-colors cursor-pointer"
+          aria-label={t.colDuration}
+          className="flex items-center justify-end gap-1 hover:text-white transition-colors cursor-pointer"
         >
-          {t.colDuration}
+          <IconClock size={14} />
           {arrow("duration")}
         </button>
       </div>
@@ -218,7 +221,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                 }
               }}
               style={{ height: ROW_H }}
-              className={`awase-track-row group grid grid-cols-[44px_minmax(220px,2fr)_minmax(140px,1.2fr)_176px_64px] items-center px-4 text-xs transition-colors duration-150 last:rounded-b-2xl cursor-pointer ${
+              className={`awase-track-row group grid grid-cols-[44px_minmax(220px,1.15fr)_minmax(160px,1fr)_176px_64px] items-center px-4 text-xs transition-colors duration-150 last:rounded-b-2xl cursor-pointer ${
                 isSelected
                   ? "bg-cyanpulse/12"
                   : active
@@ -459,51 +462,63 @@ export const TrackList: React.FC<TrackListProps> = ({
                 ))}
               </div>
             ) : (
-              <>
-            <div className="px-3.5 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300 border-b border-white/[0.08]">
-              {t.addToPlaylist}
-            </div>
-            <div className="max-h-56 overflow-y-auto awase-scroll p-1.5 space-y-0.5">
-              {playlists.length === 0 ? (
-                <div className="px-3 py-3 text-center text-xs text-slate-400">
-                  {language === "ru" ? "Плейлистов пока нет" : "No playlists yet"}
+              <div className="p-2 space-y-1.5">
+                <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  {t.addToPlaylist}
                 </div>
-              ) : (
-                playlists.map((pl) => {
-                const justAdded = addedKey === `${menuState.track.id}:${pl.id}`;
-                return (
-                  <button
-                    key={pl.id}
-                    type="button"
-                    onClick={() => {
-                      onAddToPlaylist?.(pl.id, menuState.track);
-                      setAddedKey(`${menuState.track.id}:${pl.id}`);
-                      window.setTimeout(() => {
-                        setAddedKey(null);
-                        setMenuState(null);
-                      }, 320);
-                    }}
-                    className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs text-slate-200 hover:text-white hover:bg-white/[0.1] transition-all active:scale-[0.98] cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-6 h-6 rounded-lg bg-white/[0.07] flex items-center justify-center shrink-0 text-slate-300">
-                        <IconLibrary size={13} />
-                      </span>
-                      <span className="truncate font-medium">{pl.name}</span>
-                    </span>
-                    {justAdded ? (
-                      <IconCheck size={14} className="text-emerald-400 shrink-0" />
-                    ) : (
-                      <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
-                        {pl.trackCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-              )}
-            </div>
-              </>
+                {playlists.length > 5 && (
+                  <input
+                    type="text"
+                    value={plFilter}
+                    onChange={(e) => setPlFilter(e.target.value)}
+                    placeholder={language === "ru" ? "Фильтр..." : "Filter..."}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-xs text-white placeholder:text-slate-500 focus:outline-none"
+                  />
+                )}
+                <div className="max-h-[240px] overflow-y-auto awase-scroll space-y-0.5">
+                  {playlists.length === 0 ? (
+                    <div className="px-2.5 py-2 text-xs text-slate-400">
+                      {language === "ru" ? "Плейлистов пока нет" : "No playlists yet"}
+                    </div>
+                  ) : (
+                    playlists
+                      .filter((pl) =>
+                        pl.name.toLowerCase().includes(plFilter.trim().toLowerCase())
+                      )
+                      .map((pl) => {
+                        const justAdded = addedKey === `${menuState.track.id}:${pl.id}`;
+                        return (
+                          <button
+                            key={pl.id}
+                            type="button"
+                            onClick={() => {
+                              onAddToPlaylist?.(pl.id, menuState.track);
+                              setAddedKey(`${menuState.track.id}:${pl.id}`);
+                              window.setTimeout(() => {
+                                setAddedKey(null);
+                                setMenuState(null);
+                              }, 280);
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl text-left text-xs text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <PlaylistCover
+                                coverUrl={pl.coverUrl}
+                                previewCovers={pl.previewCovers}
+                                size="sm"
+                                className="!w-7 !h-7 !rounded-[4px]"
+                              />
+                              <span className="truncate font-medium">{pl.name}</span>
+                            </span>
+                            {justAdded && (
+                              <IconCheck size={13} className="text-cyanpulse shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })
+                  )}
+                </div>
+              </div>
             )}
           </div>,
           document.body

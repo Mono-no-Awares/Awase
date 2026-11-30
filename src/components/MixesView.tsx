@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react";
-import type { ActiveView, AppLanguage, Playlist, SourceStatus } from "../types";
+import type { ActiveView, AppLanguage, Playlist, SourceStatus, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { SOURCE_META } from "../lib/sources";
 import { IconMixes, IconPlay, IconRefresh, SourceIcon } from "./AwaseIcons";
 import { PlaylistCover } from "./PlaylistCover";
+import { TrackList } from "./TrackList";
 
 interface MixesViewProps {
   language: AppLanguage;
@@ -12,13 +13,118 @@ interface MixesViewProps {
   coverPalette: CoverPalette;
   officialMixes: Playlist[];
   mixesLoading: boolean;
+  openedMix?: { mix: Playlist; tracks: Track[] } | null;
+  onCloseOpenedMix?: () => void;
+  currentTrackId?: string | null;
+  isPlaying?: boolean;
+  playlists?: Playlist[];
+  onPlayTrack?: (track: Track, list: Track[]) => void;
+  onToggleLike?: (trackId: string) => void;
+  onQueueTrack?: (track: Track) => void;
+  onAddToPlaylist?: (playlistId: string, track: Track) => void;
+  onLoginSoundCloud?: () => void;
   onRefreshMixes: () => void;
   onOpenOfficialMix: (mix: Playlist) => void;
   onPlayOfficialMix: (mix: Playlist) => void;
   onSelectView: (view: ActiveView) => void;
 }
 
-const MIX_SOURCES = ["spotify", "yandex", "soundcloud"] as const;
+const MIX_SOURCES = ["soundcloud", "yandex", "spotify"] as const;
+
+interface MixCardProps {
+  mix: Playlist;
+  sourceLabel: string;
+  showSourceBadge?: boolean;
+  onOpen: () => void;
+  onPlay: () => void;
+}
+
+const MixCard: React.FC<MixCardProps> = ({
+  mix,
+  sourceLabel,
+  showSourceBadge = false,
+  onOpen,
+  onPlay,
+}) => {
+  const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+      onMouseMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const nx = (e.clientX - rect.left) / rect.width - 0.5;
+          const ny = (e.clientY - rect.top) / rect.height - 0.5;
+          setOffset({ x: -nx * 10, y: -ny * 10 });
+        }
+      }}
+      onMouseLeave={() => setOffset({ x: 0, y: 0 })}
+      className="group relative rounded-2xl p-2.5 bg-transparent hover:bg-white/[0.045] text-left transition-colors duration-300 cursor-pointer"
+    >
+      <div className="relative aspect-square rounded-xl overflow-hidden bg-[#101116]">
+        <div
+          className="w-full h-full transition-transform duration-300 ease-out"
+          style={{
+            transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(1.05)`,
+          }}
+        >
+          <PlaylistCover
+            coverUrl={mix.coverUrl}
+            size="lg"
+            className="w-full h-full rounded-none border-0"
+          />
+        </div>
+        <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+        {showSourceBadge && (
+          <span className="absolute top-2.5 right-2.5 w-6 h-6 rounded-lg bg-black/50 backdrop-blur-md border border-white/[0.1] flex items-center justify-center pointer-events-none">
+            <SourceIcon source={mix.source} size={13} />
+          </span>
+        )}
+        <button
+          type="button"
+          aria-label="Play mix"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPlay();
+          }}
+          style={{
+            boxShadow: "0 0 24px rgba(var(--awase-accent-rgb), 0.55)",
+          }}
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-cyanpulse text-[#050507] flex items-center justify-center opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 transition-all duration-250 hover:brightness-110 active:scale-95 cursor-pointer"
+        >
+          <IconPlay size={16} />
+        </button>
+      </div>
+      <div className="px-0.5 pt-2.5 min-w-0">
+        <div className="text-xs font-semibold text-white truncate">{mix.name}</div>
+        <div className="text-[11px] font-normal text-slate-400 line-clamp-2 mt-0.5 leading-snug">
+          {mix.description || sourceLabel}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+function formatTotalDuration(tracks: Track[], language: AppLanguage): string {
+  const totalSec = Math.floor(tracks.reduce((acc, tr) => acc + (tr.durationMs || 0), 0) / 1000);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  if (language === "ru") {
+    if (hrs > 0) return `${hrs} ч ${mins} мин`;
+    return `${Math.max(1, mins)} мин`;
+  }
+  if (hrs > 0) return `${hrs} hr ${mins} min`;
+  return `${Math.max(1, mins)} min`;
+}
 
 export const MixesView: React.FC<MixesViewProps> = ({
   language,
@@ -26,6 +132,16 @@ export const MixesView: React.FC<MixesViewProps> = ({
   coverPalette,
   officialMixes,
   mixesLoading,
+  openedMix = null,
+  onCloseOpenedMix,
+  currentTrackId = null,
+  isPlaying = false,
+  playlists = [],
+  onPlayTrack,
+  onToggleLike,
+  onQueueTrack,
+  onAddToPlaylist,
+  onLoginSoundCloud,
   onRefreshMixes,
   onOpenOfficialMix,
   onPlayOfficialMix,
@@ -33,6 +149,9 @@ export const MixesView: React.FC<MixesViewProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const [mixFilter, setMixFilter] = useState<"all" | "spotify" | "yandex" | "soundcloud">("all");
+
+  const scStatus = statuses.find((s) => s.source === "soundcloud");
+  const scNeedsOAuth = Boolean(scStatus?.connected && !scStatus?.hasCredentials);
 
   const isConnected = (src: (typeof MIX_SOURCES)[number]) =>
     statuses.some((s) => s.source === src && s.connected);
@@ -51,15 +170,86 @@ export const MixesView: React.FC<MixesViewProps> = ({
   }, [officialMixes, statuses, mixFilter]);
 
   const totalDisplayed = groupedSections.reduce((acc, s) => acc + s.items.length, 0);
+  const unifiedMixes = useMemo(
+    () => groupedSections.flatMap((s) => s.items),
+    [groupedSections]
+  );
 
-  const sectionSubtitle = (src: (typeof MIX_SOURCES)[number]) => {
-    if (src === "spotify") return "Made For You";
-    if (src === "yandex") return language === "ru" ? "Персональные подборки" : "Personal Playlists";
-    return language === "ru" ? "Ежедневные подборки" : "Daily Drops & Selections";
-  };
+  if (openedMix && onPlayTrack && onToggleLike && onQueueTrack && onAddToPlaylist) {
+    const { mix, tracks: mixTracks } = openedMix;
+    const meta = SOURCE_META[mix.source];
+    return (
+      <div className="space-y-6 pb-8 max-w-[1520px] mx-auto awase-view-enter">
+        <div className="space-y-4">
+          {onCloseOpenedMix && (
+            <button
+              type="button"
+              onClick={onCloseOpenedMix}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-slate-200 hover:text-white transition-colors cursor-pointer"
+            >
+              <span>←</span>
+              <span>{language === "ru" ? "Назад к миксам" : "Back to Mixes"}</span>
+            </button>
+          )}
+
+          <div className="flex flex-col sm:flex-row sm:items-end gap-6">
+            <div className="w-[140px] h-[140px] rounded-2xl overflow-hidden shrink-0 border border-white/[0.1] bg-[#101116] shadow-2xl">
+              <PlaylistCover
+                coverUrl={mix.coverUrl}
+                size="lg"
+                className="w-full h-full rounded-none border-0"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                <SourceIcon source={mix.source} size={13} />
+                <span>{meta?.name}</span>
+              </div>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight truncate">
+                {mix.name}
+              </h1>
+              {mix.description && (
+                <p className="text-xs text-slate-400 max-w-2xl line-clamp-2">
+                  {mix.description}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <span className="text-xs font-medium text-slate-300">
+                  {mixTracks.length} {t.tracksCount} · {formatTotalDuration(mixTracks, language)}
+                </span>
+                {mixTracks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onPlayTrack(mixTracks[0], mixTracks)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyanpulse text-[#050507] font-semibold text-xs hover:brightness-110 transition-all cursor-pointer"
+                  >
+                    <IconPlay size={14} />
+                    <span>{t.playAll}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <TrackList
+          language={language}
+          tracks={mixTracks}
+          currentTrackId={currentTrackId}
+          isPlaying={isPlaying}
+          coverPalette={coverPalette}
+          onPlayTrack={onPlayTrack}
+          onToggleLike={onToggleLike}
+          onQueueTrack={onQueueTrack}
+          playlists={playlists}
+          onAddToPlaylist={onAddToPlaylist}
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6 pb-8 max-w-6xl mx-auto awase-view-enter">
+    <div className="space-y-6 pb-8 max-w-[1520px] mx-auto awase-view-enter">
       <section className="relative rounded-3xl overflow-hidden border border-white/[0.08] bg-[#0B0C10] p-6 sm:p-7">
         <div
           className="absolute inset-0 opacity-65 pointer-events-none transition-all duration-1000"
@@ -219,79 +409,81 @@ export const MixesView: React.FC<MixesViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="space-y-8">
-          {groupedSections.map((sec) => {
-            const meta = SOURCE_META[sec.source];
-            return (
-              <section key={sec.source} className="space-y-3.5">
-                <div className="flex items-center justify-between px-1">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className="w-7 h-7 rounded-xl flex items-center justify-center border border-white/[0.08]"
-                      style={{ backgroundColor: meta.badgeBg }}
-                    >
-                      <SourceIcon source={sec.source} size={15} />
-                    </span>
-                    <div>
-                      <h2 className="font-display text-base font-semibold text-white leading-tight">
+        <div className="space-y-6">
+          {scNeedsOAuth && mixFilter === "soundcloud" && onLoginSoundCloud && (
+            <div className="rounded-2xl border border-orange-500/25 bg-orange-500/[0.06] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-orange-500/15 flex items-center justify-center shrink-0">
+                  <SourceIcon source="soundcloud" size={18} />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white">
+                    {language === "ru"
+                      ? "Войдите в SoundCloud для персональных миксов (Mixed for You)"
+                      : "Sign in to SoundCloud for personalized mixes (Mixed for You)"}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    {language === "ru"
+                      ? "Сейчас подключена только ссылка на профиль — для личных подборок нужна авторизация."
+                      : "Only your profile handle is linked — sign in to unlock your personal daily mixes."}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onLoginSoundCloud}
+                className="px-4 py-2 rounded-full bg-orange-500 hover:bg-orange-400 text-[#050507] text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+              >
+                {language === "ru" ? "Войти в SoundCloud" : "Sign in to SoundCloud"}
+              </button>
+            </div>
+          )}
+
+          {mixFilter === "all" ? (
+            <div className="space-y-8">
+              {groupedSections.map((sec) => {
+                const meta = SOURCE_META[sec.source];
+                return (
+                  <section key={sec.source} className="space-y-3">
+                    <div className="flex items-center gap-2.5 px-1">
+                      <span
+                        className="w-7 h-7 rounded-xl flex items-center justify-center border border-white/[0.08]"
+                        style={{ backgroundColor: meta.badgeBg }}
+                      >
+                        <SourceIcon source={sec.source} size={15} />
+                      </span>
+                      <h2 className="font-display text-base font-semibold text-white">
                         {meta.name}
                       </h2>
-                      <p className="text-[11px] text-slate-400 leading-tight">
-                        {sectionSubtitle(sec.source)}
-                      </p>
                     </div>
-                  </div>
-                  <span className="text-[11px] text-white/45 font-medium">
-                    {sec.items.length}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                  {sec.items.map((mix) => (
-                    <div
-                      key={mix.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => onOpenOfficialMix(mix)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          onOpenOfficialMix(mix);
-                        }
-                      }}
-                      className="group relative rounded-2xl p-3 awase-card awase-card-hover text-left transition-all cursor-pointer"
-                    >
-                      <div className="relative aspect-square rounded-xl overflow-hidden bg-[#101116] border border-white/[0.08]">
-                        <PlaylistCover
-                          coverUrl={mix.coverUrl}
-                          size="lg"
-                          className="w-full h-full rounded-none transition-transform duration-500 group-hover:scale-105"
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+                      {sec.items.map((mix) => (
+                        <MixCard
+                          key={mix.id}
+                          mix={mix}
+                          sourceLabel={meta.name}
+                          onOpen={() => onOpenOfficialMix(mix)}
+                          onPlay={() => onPlayOfficialMix(mix)}
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-                        <button
-                          type="button"
-                          aria-label="Play mix"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onPlayOfficialMix(mix);
-                          }}
-                          className="absolute bottom-2.5 right-2.5 w-9 h-9 rounded-full bg-cyanpulse text-[#050507] shadow-lg flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
-                        >
-                          <IconPlay size={14} />
-                        </button>
-                      </div>
-                      <div className="px-0.5 pt-2.5 min-w-0">
-                        <div className="text-xs font-semibold text-white truncate">{mix.name}</div>
-                        <div className="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-snug">
-                          {mix.description || meta.name}
-                        </div>
-                      </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              {unifiedMixes.map((mix) => (
+                <MixCard
+                  key={mix.id}
+                  mix={mix}
+                  sourceLabel={SOURCE_META[mix.source]?.name ?? ""}
+                  onOpen={() => onOpenOfficialMix(mix)}
+                  onPlay={() => onPlayOfficialMix(mix)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

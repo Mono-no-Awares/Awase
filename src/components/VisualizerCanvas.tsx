@@ -8,7 +8,6 @@ interface VisualizerCanvasProps {
   accentColor: string;
   secondaryColor?: string;
   styleMode?: VisualizerStyle | "horizon";
-  gamingMode?: boolean;
   className?: string;
 }
 
@@ -36,7 +35,6 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
   accentColor,
   secondaryColor = "#A78BFA",
   styleMode = "aura",
-  gamingMode = false,
   className = "",
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -47,7 +45,6 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
     accentColor,
     secondaryColor,
     styleMode,
-    gamingMode,
   });
 
   dataRef.current = {
@@ -57,15 +54,11 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
     accentColor,
     secondaryColor,
     styleMode,
-    gamingMode,
   };
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    if (gamingMode) {
-      return;
-    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -102,15 +95,13 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
         accentColor: accent,
         secondaryColor: secondary,
         styleMode: mode,
-        gamingMode: gaming,
       } = dataRef.current;
 
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       if (!width || !height) return;
 
-      if (document.hidden || gaming) {
-        if (gaming) ctx.clearRect(0, 0, width, height);
+      if (document.hidden) {
         return;
       }
 
@@ -341,12 +332,11 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
       cancelAnimationFrame(animId);
       ro.disconnect();
     };
-  }, [gamingMode]);
+  }, []);
 
   return (
     <canvas
       ref={canvasRef}
-      style={{ display: gamingMode ? "none" : "block" }}
       className={`w-full h-full block ${className}`}
     />
   );
@@ -357,18 +347,14 @@ export const MiniSpectrumStrip: React.FC<{
   isPlaying: boolean;
   accentColor: string;
   mode: MiniVisualizerMode;
-  gamingMode?: boolean;
-}> = ({ spectrum, isPlaying, accentColor, mode, gamingMode = false }) => {
+}> = ({ spectrum, isPlaying, accentColor, mode }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef({ spectrum, isPlaying, accentColor, mode, gamingMode });
-  stateRef.current = { spectrum, isPlaying, accentColor, mode, gamingMode };
+  const stateRef = useRef({ spectrum, isPlaying, accentColor, mode });
+  stateRef.current = { spectrum, isPlaying, accentColor, mode };
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    if (gamingMode) {
-      return;
-    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -396,13 +382,12 @@ export const MiniSpectrumStrip: React.FC<{
         isPlaying: playing,
         accentColor: accent,
         mode: vizMode,
-        gamingMode: gaming,
       } = stateRef.current;
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (!w || !h) return;
 
-      if (document.hidden || gaming || vizMode === "off") {
+      if (document.hidden || vizMode === "off") {
         ctx.clearRect(0, 0, w, h);
         return;
       }
@@ -452,12 +437,11 @@ export const MiniSpectrumStrip: React.FC<{
       cancelAnimationFrame(animId);
       ro.disconnect();
     };
-  }, [gamingMode]);
+  }, []);
 
   return (
     <canvas
       ref={canvasRef}
-      style={{ display: gamingMode ? "none" : "block" }}
       className="w-full h-full block"
     />
   );

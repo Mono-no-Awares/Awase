@@ -673,8 +673,35 @@ const SP_BRIDGE_JS: &str = r#"
   window.__awaseSpScrapeMadeForYou = function() {
     try {
       var root = document.querySelector("main") || document;
-      var playlists = [];
+      var personal = [];
+      var fallback = [];
       var seen = {};
+      var isPersonalText = function(s) {
+        if (!s) return false;
+        var l = s.toLowerCase();
+        return l.indexOf("daily mix") !== -1 ||
+          l.indexOf("микс дня") !== -1 ||
+          l.indexOf("discover weekly") !== -1 ||
+          l.indexOf("открытия недели") !== -1 ||
+          l.indexOf("release radar") !== -1 ||
+          l.indexOf("радар новинок") !== -1 ||
+          l.indexOf("on repeat") !== -1 ||
+          l.indexOf("на повторе") !== -1 ||
+          l.indexOf("repeat rewind") !== -1 ||
+          l.indexOf("daylist") !== -1 ||
+          l.indexOf("time capsule") !== -1 ||
+          l.indexOf("made for ") !== -1 ||
+          l.indexOf("сделано для ") !== -1 ||
+          l.indexOf("только для вас") !== -1 ||
+          l.indexOf("uniquely yours") !== -1;
+      };
+      var isPersonalSection = function(sec) {
+        if (!sec) return false;
+        var lbl = (sec.getAttribute("aria-label") || "");
+        if (isPersonalText(lbl)) return true;
+        var h = sec.querySelector("h2, h1, a[href*='/section/']");
+        return h ? isPersonalText(h.textContent || "") : false;
+      };
       var links = root.querySelectorAll('a[href*="/playlist/"]');
       for (var i = 0; i < links.length; i++) {
         var a = links[i];
@@ -702,15 +729,22 @@ const SP_BRIDGE_JS: &str = r#"
             }
           }
         }
-        playlists.push({
+        var item = {
           id: m[1],
           name: title,
           coverUrl: img ? img.getAttribute("src") : null,
           description: desc || "Made For You"
-        });
+        };
+        var sec = a.closest("section");
+        if (isPersonalSection(sec) || isPersonalText(title) || isPersonalText(desc)) {
+          personal.push(item);
+        } else {
+          fallback.push(item);
+        }
       }
-      if (playlists.length) {
-        report({ kind: "made_for_you", playlists: playlists });
+      var result = personal.length > 0 ? personal : (location.pathname.indexOf("/genre/") !== -1 ? fallback : []);
+      if (result.length) {
+        report({ kind: "made_for_you", playlists: result });
       }
     } catch(e) {}
   };
@@ -1122,9 +1156,9 @@ pub async fn fetch_made_for_you_via_web_player(app: &AppHandle) -> Result<Vec<Pl
     }
 
     MFY_BUFFER.lock().clear();
-    ensure_search_window(app, "https://open.spotify.com/genre/0JQ5DAqbMKFEC4WFtoNRpw").await?;
+    ensure_search_window(app, "https://open.spotify.com/").await?;
 
-    for step in 0..14 {
+    for step in 0..12 {
         if step >= 4 {
             if let Some(w) = app.get_webview_window("sp_search") {
                 let _ = w.eval("window.__awaseSpScrapeMadeForYou && window.__awaseSpScrapeMadeForYou();");
@@ -1137,6 +1171,25 @@ pub async fn fetch_made_for_you_via_web_player(app: &AppHandle) -> Result<Vec<Pl
         .await;
         if step >= 5 && !MFY_BUFFER.lock().is_empty() {
             break;
+        }
+    }
+
+    if MFY_BUFFER.lock().is_empty() {
+        ensure_search_window(app, "https://open.spotify.com/genre/0JQ5DAqbMKFEC4WFtoNRpw").await?;
+        for step in 0..12 {
+            if step >= 4 {
+                if let Some(w) = app.get_webview_window("sp_search") {
+                    let _ = w.eval("window.__awaseSpScrapeMadeForYou && window.__awaseSpScrapeMadeForYou();");
+                }
+            }
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_millis(450),
+                notify_mfy().notified(),
+            )
+            .await;
+            if step >= 5 && !MFY_BUFFER.lock().is_empty() {
+                break;
+            }
         }
     }
 

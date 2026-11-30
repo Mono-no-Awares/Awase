@@ -4,9 +4,9 @@ import type { AppLanguage } from "../types";
 import { TRANSLATIONS } from "../lib/i18n";
 import {
   AwaseLogo,
-  IconBolt,
   IconFullscreen,
   IconSearch,
+  IconSources,
   IconWinClose,
   IconWinMax,
   IconWinMin,
@@ -20,9 +20,9 @@ interface TitleBarProps {
   isSearching: boolean;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
-  gamingMode: boolean;
-  onToggleGamingMode: () => void;
   onOpenMiniPlayer?: () => void;
+  settingsActive?: boolean;
+  onOpenSettings?: () => void;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = React.memo(({
@@ -33,9 +33,9 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   isSearching,
   isFullscreen,
   onToggleFullscreen,
-  gamingMode,
-  onToggleGamingMode,
   onOpenMiniPlayer,
+  settingsActive = false,
+  onOpenSettings,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -98,14 +98,14 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         <div
           className={`relative flex items-center overflow-hidden rounded-full border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             expanded
-              ? "w-72 sm:w-96 h-8 bg-white/[0.07] border-white/[0.16] shadow-[0_4px_20px_rgba(0,0,0,0.28)]"
-              : "w-56 sm:w-64 h-8 bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.07]"
+              ? "w-[340px] sm:w-[460px] md:w-[540px] h-9 bg-white/[0.08] border-white/[0.18] shadow-[0_4px_24px_rgba(0,0,0,0.34)]"
+              : "w-[290px] sm:w-[400px] md:w-[460px] h-9 bg-white/[0.04] hover:bg-white/[0.07] border-white/[0.08]"
           }`}
         >
           {expanded ? (
             <>
-              <span className="w-8 h-8 shrink-0 flex items-center justify-center text-slate-400 pointer-events-none">
-                <IconSearch size={14} />
+              <span className="w-9 h-9 shrink-0 flex items-center justify-center text-slate-400 pointer-events-none">
+                <IconSearch size={15} />
               </span>
               <input
                 ref={inputRef}
@@ -116,7 +116,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                   if (!searchQuery.trim()) setSearchOpen(false);
                 }}
                 placeholder={t.searchPlaceholder}
-                className="flex-1 h-8 bg-transparent pr-8 text-xs text-white placeholder:text-slate-400/75 focus:outline-none"
+                className="flex-1 h-9 bg-transparent pr-9 text-[13px] text-white placeholder:text-slate-400/75 focus:outline-none"
               />
               <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
                 {isSearching ? (
@@ -147,27 +147,31 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               aria-label="Search"
               className="w-full h-full flex items-center px-3 gap-2 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
             >
-              <IconSearch size={14} className="shrink-0" />
-              <span className="text-xs truncate">{t.searchPlaceholder}</span>
+              <IconSearch size={15} className="shrink-0" />
+              <span className="text-[13px] truncate">{t.searchPlaceholder}</span>
             </button>
           )}
         </div>
       </form>
 
       <div className="flex items-center gap-1 justify-end">
-        <button
-          type="button"
-          onClick={onToggleGamingMode}
-          aria-label={t.gamingModeLabel}
-          className={`h-7 px-2.5 mr-1 flex items-center gap-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
-            gamingMode
-              ? "bg-white border-white text-[#050507] shadow-[0_0_16px_rgba(255,255,255,0.28)]"
-              : "bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.08]"
-          }`}
-        >
-          <IconBolt size={13} />
-          <span className="hidden md:inline">{t.gamingModeLabel}</span>
-        </button>
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label={t.navSettings}
+            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-all duration-200 cursor-pointer ${
+              settingsActive
+                ? "text-white bg-white/[0.14]"
+                : "text-slate-300 hover:text-white hover:bg-white/[0.09]"
+            }`}
+          >
+            <IconSources
+              size={15}
+              className="transition-transform duration-200 group-hover:scale-110"
+            />
+          </button>
+        )}
         {onOpenMiniPlayer && (
           <button
             type="button"

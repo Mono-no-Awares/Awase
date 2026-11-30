@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Отдельная вкладка «Твои миксы»",
-    desc: "Официальные персональные подборки из Spotify (Daily Mix, Discover Weekly), Яндекс Музыки (Плейлист дня, Премьера) и SoundCloud (Daily Drops) с витриной и фильтрацией.",
+    title: "Новый дизайн Awase Violet, иконка и тосты",
+    desc: "Обновлённая иконка приложения и фирменная тема Awase Violet по умолчанию (с опцией подстройки под обложку), прозрачное стекло в Resonance и компактные тосты сверху по центру.",
   },
   {
-    title: "Редизайн навигации и умные статусы",
-    desc: "Обновлённые вкладки бокового меню с акцентной подсветкой, а неподключённые площадки в «Миксах» и «Моей волне» подсвечиваются серым и ведут в настройки.",
+    title: "Лёгкая OAuth-авторизация SoundCloud и персональные миксы",
+    desc: "Встроенный вход в аккаунт SoundCloud для загрузки персональных миксов (Mixed for You), секционное разделение платформ в «Твоих миксах», параллакс-эффект карточек и отдельный экран микса с кнопкой «Назад».",
   },
   {
-    title: "Полноценный Spotify Premium + WebView-синхронизация",
-    desc: "Прямое управление воспроизведением, перемоткой и громкостью без ошибок 429, поиск треков и плейлистов Spotify, а также неактивное состояние EQ/DSP для треков Spotify.",
+    title: "Переработка Настроек, Эквалайзера и Очереди",
+    desc: "Двухколоночный интерфейс настроек с разделением на «Воспроизведение и вывод» и «Эквалайзер и DSP», перенос Discord RPC в «Система», перетаскивание треков в очереди (drag & drop) и превью шрифтов.",
   },
   {
-    title: "Новый компактный экран поиска и плейлисты VK",
-    desc: "Поиск полностью отделён от библиотеки: классические табы Tracks/Playlists, компактная шапка, поиск плейлистов и альбомов VK и автосброс при возврате в библиотеку.",
+    title: "Stats и обновлённая Карта галактики",
+    desc: "Полный экран для Galaxy Map с цветами звёзд по платформам, легендой, пульсацией текущего трека и улучшенными подписями, а также аватарки артистов и активность библиотеки в Stats.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Dedicated «Your Mixes» Tab",
-    desc: "Official personalized mixes from Spotify (Daily Mix, Discover Weekly), Yandex Music (Playlist of the Day, Premiere), and SoundCloud (Daily Drops) with a featured showcase.",
+    title: "New Awase Violet Theme, App Icon & Top Toasts",
+    desc: "Refreshed Awase app icon and signature Awase Violet static theme by default (with optional Cover-Adaptive mode), true glassmorphism in Resonance, and compact top-center toast notifications.",
   },
   {
-    title: "Redesigned Sidebar Tabs & Smart Source States",
-    desc: "Refreshed sidebar navigation with accent indicators; disconnected services in Mixes and My Wave appear dimmed and redirect straight to Sources.",
+    title: "SoundCloud OAuth Sign-In & Personalized Mixes",
+    desc: "Built-in SoundCloud sign-in to unlock personalized Mixed for You playlists, platform sections in Your Mixes, smooth card parallax, and a dedicated playlist/mix view with Back navigation.",
   },
   {
-    title: "Spotify Premium Playback, Seek & Search",
-    desc: "Reliable playback, scrubbing, volume, library sync, and track/playlist search via the built-in Spotify Web Player without 429 rate-limit errors, plus disabled EQ/DSP UI for Spotify.",
+    title: "Redesigned Settings, Equalizer & Queue",
+    desc: "Clean two-column Settings separating Playback & Output from Equalizer & DSP, Discord RPC moved to System, live font previews, drag-and-drop Queue reordering, and compact EQ faders.",
   },
   {
-    title: "Dedicated Search View & VK Playlists",
-    desc: "Search is now cleanly separated from Library with underline tabs, compact header layout, VK playlist/album search, and automatic reset when navigating back to Library.",
+    title: "Stats Dashboard & Full-Canvas Galaxy Map",
+    desc: "Expanded borderless Galaxy Map with platform-colored stars, source legend, radar pulse on the playing track, and artist avatars + weekly library activity in Stats.",
   },
 ];
 

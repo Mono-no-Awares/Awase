@@ -41,7 +41,6 @@ interface PlayerDockProps {
   lyricsOpen: boolean;
   resonanceActive: boolean;
   miniVisualizer: MiniVisualizerMode;
-  gamingMode?: boolean;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -70,7 +69,6 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
   lyricsOpen,
   resonanceActive,
   miniVisualizer,
-  gamingMode = false,
   onTogglePlay,
   onPrev,
   onNext,
@@ -148,7 +146,6 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
           isPlaying={telemetry.isPlaying}
           accentColor={coverPalette.primary}
           mode={miniVisualizer}
-          gamingMode={gamingMode}
         />
       </div>
 
@@ -183,7 +180,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
           )}
         </button>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <div className="font-medium text-sm text-white truncate">
             {currentTrack ? currentTrack.title : t.notPlaying}
           </div>
@@ -197,13 +194,13 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
             type="button"
             onClick={() => onToggleLike(currentTrack.id)}
             aria-label="Like track"
-            className={`p-2.5 rounded-full transition-all active:scale-95 cursor-pointer ${
+            className={`p-2 rounded-full shrink-0 transition-all active:scale-95 cursor-pointer ${
               currentTrack.liked
                 ? "text-cyanpulse bg-white/[0.09]"
                 : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
             }`}
           >
-            <IconHeart size={19} filled={currentTrack.liked} />
+            <IconHeart size={18} filled={currentTrack.liked} />
           </button>
         )}
       </div>

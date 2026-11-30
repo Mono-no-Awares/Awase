@@ -13,7 +13,6 @@ import { TRANSLATIONS } from "../lib/i18n";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
   IconFolder,
-  IconPause,
   IconPlay,
   IconResonance,
   SourceIcon,
@@ -29,7 +28,6 @@ interface StageViewProps {
   telemetry: AudioTelemetry;
   statuses: SourceStatus[];
   coverPalette: CoverPalette;
-  gamingMode?: boolean;
   onPlayTrack: (track: Track, list: Track[]) => void;
   onTogglePlay: () => void;
   onToggleLike: (trackId: string) => void;
@@ -48,9 +46,7 @@ export const StageView: React.FC<StageViewProps> = ({
   telemetry,
   statuses,
   coverPalette,
-  gamingMode = false,
   onPlayTrack,
-  onTogglePlay,
   onToggleLike,
   onQueueTrack,
   playlists = [],
@@ -64,7 +60,7 @@ export const StageView: React.FC<StageViewProps> = ({
   const recentTracks = tracks.slice(0, 16);
 
   return (
-    <div className="space-y-8 pb-8 max-w-6xl mx-auto awase-view-enter">
+    <div className="space-y-8 pb-8 max-w-[1520px] mx-auto awase-view-enter">
       <section className="relative rounded-3xl overflow-hidden border border-white/[0.08] bg-[#0D0E12] min-h-[230px] flex flex-col justify-between p-7">
         <div
           className="absolute inset-0 opacity-65 pointer-events-none transition-all duration-1000"
@@ -80,7 +76,6 @@ export const StageView: React.FC<StageViewProps> = ({
             isPlaying={telemetry.isPlaying}
             accentColor={coverPalette.primary}
             secondaryColor={coverPalette.secondary}
-            gamingMode={gamingMode}
           />
         </div>
         <div className="absolute inset-0 bg-gradient-to-r from-[#050507]/90 via-[#050507]/55 to-transparent pointer-events-none" />
@@ -121,50 +116,41 @@ export const StageView: React.FC<StageViewProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectView("resonance")}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/[0.1] hover:bg-white/[0.16] text-sm font-medium text-white transition-all active:scale-[0.98] cursor-pointer"
+                className="group inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-slate-200 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] backdrop-blur-md transition-all duration-200 active:scale-[0.98] cursor-pointer"
               >
-                <IconResonance size={16} />
+                <IconResonance size={15} className="text-slate-300 group-hover:text-white transition-colors" />
                 <span>{t.openWave}</span>
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={onAddLocalFolder}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm text-[#050507] bg-white hover:bg-slate-200 transition-all active:scale-[0.98] cursor-pointer"
-              >
-                <IconFolder size={16} />
-                <span>{t.addFolder}</span>
-              </button>
-            )}
-
-            {currentTrack ? (
-              <button
-                type="button"
-                onClick={onTogglePlay}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm text-[#050507] transition-all active:scale-[0.98] hover:brightness-110 cursor-pointer"
-                style={{ backgroundColor: coverPalette.primary }}
-              >
-                {telemetry.isPlaying ? <IconPause size={15} /> : <IconPlay size={15} />}
-                <span>{telemetry.isPlaying ? t.pause : t.resume}</span>
-              </button>
-            ) : tracks.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => onPlayTrack(tracks[0], tracks)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm text-[#050507] transition-all active:scale-[0.98] hover:brightness-110 cursor-pointer"
-                style={{ backgroundColor: coverPalette.primary }}
-              >
-                <IconPlay size={15} />
-                <span>{t.playAll}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onSelectView("sources")}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm text-white bg-white/[0.1] hover:bg-white/[0.16] transition-all cursor-pointer"
-              >
-                <span>{t.connectServices}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onAddLocalFolder}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm text-[#050507] bg-white hover:bg-slate-200 transition-all active:scale-[0.98] cursor-pointer"
+                >
+                  <IconFolder size={16} />
+                  <span>{t.addFolder}</span>
+                </button>
+                {tracks.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onPlayTrack(tracks[0], tracks)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm text-[#050507] transition-all active:scale-[0.98] hover:brightness-110 cursor-pointer"
+                    style={{ backgroundColor: coverPalette.primary }}
+                  >
+                    <IconPlay size={15} />
+                    <span>{t.playAll}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onSelectView("sources")}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm text-white bg-white/[0.1] hover:bg-white/[0.16] transition-all cursor-pointer"
+                  >
+                    <span>{t.connectServices}</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -182,7 +168,7 @@ export const StageView: React.FC<StageViewProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {SOURCE_ORDER.map((sourceId) => {
             const meta = SOURCE_META[sourceId];
             const status = statuses.find((s) => s.source === sourceId);
@@ -207,22 +193,22 @@ export const StageView: React.FC<StageViewProps> = ({
                     onSelectView("sources");
                   }
                 }}
-                className="awase-card awase-card-hover rounded-2xl p-4 text-left flex flex-col justify-between gap-3 cursor-pointer"
+                className={`group relative rounded-xl px-3 py-2.5 text-left flex items-center gap-2.5 transition-all duration-200 cursor-pointer border ${
+                  connected
+                    ? "bg-white/[0.035] hover:bg-white/[0.065] border-white/[0.09] hover:border-white/[0.16]"
+                    : "bg-white/[0.015] hover:bg-white/[0.04] border-white/[0.05] opacity-55 hover:opacity-100"
+                }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="w-10 h-10 rounded-xl flex items-center justify-center bg-white/[0.05]">
-                    <SourceIcon source={sourceId} size={23} />
-                  </span>
-                  <span
-                    className={`w-2.5 h-2.5 rounded-full ${
-                      connected ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]" : "bg-slate-600"
-                    }`}
-                  />
-                </div>
-
-                <div>
-                  <div className="font-medium text-sm text-white">{meta.name}</div>
-                  <div className="text-xs text-slate-300 mt-0.5 truncate">{subtitle}</div>
+                <span
+                  className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${
+                    connected ? "bg-white/[0.07]" : "bg-white/[0.03]"
+                  }`}
+                >
+                  <SourceIcon source={sourceId} size={18} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-xs text-white truncate">{meta.name}</div>
+                  <div className="text-[11px] text-slate-400 truncate mt-0.5">{subtitle}</div>
                 </div>
               </button>
             );

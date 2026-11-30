@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 export interface SelectOption {
   value: string;
   label: string;
+  fontFamily?: string;
 }
 
 interface CustomSelectProps {
@@ -48,7 +49,17 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
-    const onScrollOrResize = () => setOpen(false);
+    const onScrollOrResize = (e: Event) => {
+      if (
+        e.type === "scroll" &&
+        menuRef.current &&
+        e.target instanceof Node &&
+        menuRef.current.contains(e.target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
     document.addEventListener("mousedown", onDocClick);
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onScrollOrResize);
@@ -127,6 +138,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                       onChange(opt.value);
                       setOpen(false);
                     }}
+                    style={opt.fontFamily ? { fontFamily: opt.fontFamily } : undefined}
                     className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
                       active
                         ? "bg-white/[0.14] text-white font-medium"

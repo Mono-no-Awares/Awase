@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { AppLanguage, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { formatDuration, SOURCE_META } from "../lib/sources";
-import { IconPlay, IconQueue, IconTrash, IconWinClose, SourceIcon } from "./AwaseIcons";
+import { IconPlay, IconQueue, IconWinClose, SourceIcon } from "./AwaseIcons";
 
 interface QueueDrawerProps {
   open: boolean;
@@ -14,6 +14,7 @@ interface QueueDrawerProps {
   onClose: () => void;
   onSelectIndex: (index: number) => void;
   onRemoveIndex: (index: number) => void;
+  onReorderIndex?: (fromIndex: number, toIndex: number) => void;
   onClearUpcoming: () => void;
 }
 
@@ -26,10 +27,52 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   onClose,
   onSelectIndex,
   onRemoveIndex,
+  onReorderIndex,
   onClearUpcoming,
 }) => {
   const t = TRANSLATIONS[language];
   const [confirmClear, setConfirmClear] = useState(false);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dropIdx, setDropIdx] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{ from: number | null; to: number | null }>({ from: null, to: null });
+
+  useEffect(() => {
+    if (dragIdx === null) return;
+    const onMove = (e: PointerEvent) => {
+      const container = listRef.current;
+      if (!container) return;
+      const rows = container.querySelectorAll<HTMLElement>("[data-queue-idx]");
+      let bestIdx: number | null = null;
+      for (const row of rows) {
+        const rect = row.getBoundingClientRect();
+        if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+          const val = Number(row.dataset.queueIdx);
+          if (!Number.isNaN(val)) bestIdx = val;
+          break;
+        }
+      }
+      if (bestIdx !== null && bestIdx !== dragStateRef.current.to) {
+        dragStateRef.current.to = bestIdx;
+        setDropIdx(bestIdx);
+      }
+    };
+    const onUp = () => {
+      const { from, to } = dragStateRef.current;
+      if (onReorderIndex && from !== null && to !== null && from !== to) {
+        onReorderIndex(from, to);
+      }
+      dragStateRef.current = { from: null, to: null };
+      setDragIdx(null);
+      setDropIdx(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [dragIdx, onReorderIndex]);
 
   useEffect(() => {
     if (!confirmClear) return;
@@ -48,11 +91,11 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
     <aside
       className={`shrink-0 border-l border-white/[0.08] awase-glass flex flex-col overflow-hidden transition-[width,opacity,transform] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open
-          ? "w-[340px] opacity-100 translate-x-0"
+          ? "w-[310px] opacity-100 translate-x-0"
           : "w-0 opacity-0 translate-x-4 border-l-0 pointer-events-none"
       }`}
     >
-      <div className="w-[340px] h-full flex flex-col relative bg-[#0A0B0E]">
+      <div className="w-[310px] h-full flex flex-col relative bg-[#0A0B0E]">
         <div className="relative z-10 px-4 py-3.5 border-b border-white/[0.07] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-white/[0.07] border border-white/[0.1] flex items-center justify-center text-white">
@@ -78,7 +121,13 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
           </button>
         </div>
 
-        <div className="relative z-10 flex-1 overflow-y-auto awase-scroll p-3 space-y-4">
+        <div
+          className="relative z-10 flex-1 overflow-y-auto awase-scroll p-3 pb-6 space-y-4"
+          style={{
+            WebkitMaskImage: "linear-gradient(to bottom, black 0%, black 92%, transparent 100%)",
+            maskImage: "linear-gradient(to bottom, black 0%, black 92%, transparent 100%)",
+          }}
+        >
           {queue.length === 0 ? (
             <div className="p-8 text-center flex flex-col items-center gap-2.5">
               <div className="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-slate-400">
@@ -136,18 +185,74 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
 
               {upcomingItems.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                    {t.upNext} ({upcomingItems.length})
+                  <div className="px-1 flex items-center justify-between">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                      {t.upNext} ({upcomingItems.length})
+                    </span>
+                    {queue.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!confirmClear) {
+                            setConfirmClear(true);
+                          } else {
+                            setConfirmClear(false);
+                            onClearUpcoming();
+                          }
+                        }}
+                        className={`text-[11px] font-medium transition-colors cursor-pointer ${
+                          confirmClear
+                            ? "text-rose-300"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        {confirmClear ? t.confirmClear : language === "ru" ? "Очистить" : "Clear"}
+                      </button>
+                    )}
                   </div>
-                  <div className="space-y-1">
+                  <div ref={listRef} className="space-y-1">
                     {upcomingItems.map(({ track, idx }) => {
                       const meta = SOURCE_META[track.source];
+                      const isDragOver = dropIdx === idx && dragIdx !== idx;
+                      const isDragging = dragIdx === idx;
                       return (
                         <div
                           key={`${track.id}-${idx}`}
-                          onClick={() => onSelectIndex(idx)}
-                          className="group flex items-center gap-2.5 p-2 rounded-xl text-xs border border-transparent hover:border-white/[0.08] hover:bg-white/[0.05] transition-all duration-200 cursor-pointer"
+                          data-queue-idx={idx}
+                          onClick={() => {
+                            if (dragIdx === null) onSelectIndex(idx);
+                          }}
+                          className={`group flex items-center gap-2 p-2 rounded-xl text-xs border transition-all duration-200 cursor-pointer select-none ${
+                            isDragging
+                              ? "opacity-50 border-white/[0.18] bg-white/[0.08]"
+                              : isDragOver
+                                ? "border-cyanpulse/60 bg-white/[0.08]"
+                                : "border-transparent hover:border-white/[0.08] hover:bg-white/[0.05]"
+                          }`}
                         >
+                          {onReorderIndex && (
+                            <span
+                              className="w-4 h-6 shrink-0 flex items-center justify-center text-slate-500 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing touch-none"
+                              onClick={(e) => e.stopPropagation()}
+                              onPointerDown={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                dragStateRef.current = { from: idx, to: idx };
+                                setDragIdx(idx);
+                                setDropIdx(idx);
+                              }}
+                            >
+                              <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+                                <circle cx="3" cy="3" r="1" />
+                                <circle cx="7" cy="3" r="1" />
+                                <circle cx="3" cy="7" r="1" />
+                                <circle cx="7" cy="7" r="1" />
+                                <circle cx="3" cy="11" r="1" />
+                                <circle cx="7" cy="11" r="1" />
+                              </svg>
+                            </span>
+                          )}
+
                           <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-[#101217] border border-white/[0.06] shrink-0 flex items-center justify-center">
                             {track.coverUrl ? (
                               <img
@@ -185,7 +290,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                               aria-label="Remove from queue"
                               className="hidden group-hover:flex w-7 h-7 rounded-lg items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
                             >
-                              <IconTrash size={13} />
+                              <IconWinClose size={10} />
                             </button>
                           </div>
                         </div>
@@ -197,29 +302,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             </>
           )}
         </div>
-
-        {queue.length > 1 && (
-          <div className="relative z-10 p-3 border-t border-white/[0.07] shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmClear) {
-                  setConfirmClear(true);
-                } else {
-                  setConfirmClear(false);
-                  onClearUpcoming();
-                }
-              }}
-              className={`w-full py-2.5 rounded-xl text-xs font-medium border transition-all active:scale-[0.98] cursor-pointer ${
-                confirmClear
-                  ? "bg-rose-500/20 text-rose-200 border-rose-500/40"
-                  : "bg-white/[0.05] hover:bg-white/[0.09] text-slate-200 border-white/[0.08]"
-              }`}
-            >
-              {confirmClear ? t.confirmClear : t.clearQueue}
-            </button>
-          </div>
-        )}
       </div>
     </aside>
   );

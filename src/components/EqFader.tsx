@@ -23,7 +23,7 @@ export const EqFader: React.FC<EqFaderProps> = ({ label, value, onChange }) => {
   const centerDiff = pct - 50;
 
   return (
-    <div className="flex flex-col items-center gap-2 p-2.5 rounded-xl bg-[#0B0C10] border border-white/[0.07]">
+    <div className="flex flex-col items-center gap-1.5 py-1">
       <span className="text-[11px] font-semibold text-cyanpulse tabular-nums">
         {value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1)}
       </span>
@@ -48,7 +48,7 @@ export const EqFader: React.FC<EqFaderProps> = ({ label, value, onChange }) => {
           onChange(next);
         }}
         onDoubleClick={() => onChange(0)}
-        className="relative h-28 w-8 flex items-center justify-center cursor-pointer touch-none"
+        className="relative h-24 w-8 flex items-center justify-center cursor-pointer touch-none"
       >
         <div className="w-1.5 h-full rounded-full bg-white/[0.1]" />
         <div className="absolute left-1.5 right-1.5 top-1/2 h-[1px] bg-white/[0.25] pointer-events-none" />

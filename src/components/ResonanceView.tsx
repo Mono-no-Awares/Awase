@@ -23,14 +23,17 @@ import {
   IconNext,
   IconPause,
   IconPlay,
+  IconPlus,
   IconPrev,
   IconQueue,
   IconRepeat,
   IconResonance,
   IconShuffle,
+  IconSparkles,
   IconVolume,
   SourceIcon,
 } from "./AwaseIcons";
+import { PlaylistCover } from "./PlaylistCover";
 import { VisualizerCanvas } from "./VisualizerCanvas";
 import { LiquidAuroraCanvas } from "./LiquidAuroraCanvas";
 
@@ -45,7 +48,6 @@ interface ResonanceViewProps {
   repeat: RepeatMode;
   queueOpen: boolean;
   eqOpen: boolean;
-  gamingMode?: boolean;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -68,6 +70,7 @@ interface ResonanceViewProps {
   onShareCard?: () => void;
   playlists?: Playlist[];
   onAddToPlaylist?: (playlistId: string, track: Track) => void;
+  onCreatePlaylist?: (name: string) => void;
   statuses?: SourceStatus[];
   onOpenSources?: () => void;
 }
@@ -83,7 +86,6 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   repeat,
   queueOpen,
   eqOpen,
-  gamingMode = false,
   onTogglePlay,
   onPrev,
   onNext,
@@ -106,6 +108,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   onShareCard,
   playlists = [],
   onAddToPlaylist,
+  onCreatePlaylist,
   statuses = [],
   onOpenSources,
 }) => {
@@ -116,6 +119,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const seekHoldRef = useRef<{ target: number; until: number } | null>(null);
   const [openMenu, setOpenMenu] = useState<"wave" | "style" | "playlist" | null>(null);
+  const [plFilter, setPlFilter] = useState("");
+  const [creatingPl, setCreatingPl] = useState(false);
+  const [newPlName, setNewPlName] = useState("");
+  const [addedPlSet, setAddedPlSet] = useState<Set<string>>(new Set());
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
   const menusRef = useRef<HTMLDivElement | null>(null);
@@ -188,12 +195,12 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
     {
       id: "orbital",
       label: t.vizOrbital,
-      desc: language === "ru" ? "Орбитальные частицы" : "Orbital particle field",
+      desc: language === "ru" ? "Парящее поле частиц" : "Floating particle field",
     },
     {
       id: "liquid",
       label: t.vizLiquid,
-      desc: language === "ru" ? "Шейдерный фон с реакцией на бас" : "WebGL bass-reactive shader",
+      desc: language === "ru" ? "Живые переливы света" : "Fluid ambient waves",
     },
   ];
 
@@ -202,10 +209,14 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   const isWaveSourceAvailable = (id: WaveSource) =>
     id === "yandex" ? yandexConnected : id === "soundcloud" ? scConnected : yandexConnected || scConnected;
 
+  useEffect(() => {
+    setAddedPlSet(new Set());
+  }, [currentTrack?.id]);
+
   const waveSources: Array<{ id: WaveSource; label: string }> = [
     { id: "yandex", label: language === "ru" ? "Яндекс Музыка" : "Yandex Music" },
     { id: "soundcloud", label: "SoundCloud" },
-    { id: "mix", label: language === "ru" ? "Микс (оба)" : "Mix (Both)" },
+    { id: "mix", label: language === "ru" ? "Смарт Микс" : "Smart Mix" },
   ];
 
   const activeStyleLabel = styles.find((s) => s.id === visualizerStyle)?.label ?? t.vizAura;
@@ -247,7 +258,6 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             isPlaying={telemetry.isPlaying}
             accentColor={coverPalette.primary}
             secondaryColor={coverPalette.secondary}
-            gamingMode={gamingMode}
             mousePos={mousePos}
           />
         ) : (
@@ -258,7 +268,6 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             isPlaying={telemetry.isPlaying}
             accentColor={coverPalette.primary}
             secondaryColor={coverPalette.secondary}
-            gamingMode={gamingMode}
           />
         )}
       </div>
@@ -279,72 +288,103 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
 
         <div
           ref={menusRef}
-          className="relative flex items-center gap-1 p-1 rounded-full bg-black/45 border border-white/[0.08] backdrop-blur-xl shadow-[0_10px_32px_rgba(0,0,0,0.45)]"
+          className="relative flex items-center gap-2"
         >
-          {currentTrack && onShareCard && (
+          <div className="flex items-center gap-1">
+            {currentTrack && onShareCard && (
+              <button
+                type="button"
+                onClick={onShareCard}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white/60 hover:text-white hover:bg-white/[0.08] transition-all duration-200 active:scale-95 cursor-pointer"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="4" />
+                  <circle cx="9" cy="9" r="1.5" />
+                  <path d="m21 15-5-5L5 21" />
+                </svg>
+                <span>{language === "ru" ? "Карточка" : "Share"}</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={onShareCard}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-all duration-200 active:scale-95 cursor-pointer"
+              onClick={onOpenLyrics}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white/60 hover:text-white hover:bg-white/[0.08] transition-all duration-200 active:scale-95 cursor-pointer"
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="4" />
-                <circle cx="9" cy="9" r="1.5" />
-                <path d="m21 15-5-5L5 21" />
-              </svg>
-              <span>{language === "ru" ? "Карточка" : "Share"}</span>
+              <IconLyrics size={14} className="opacity-75" />
+              <span>{language === "ru" ? "Текст" : "Lyrics"}</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenLyrics}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-all duration-200 active:scale-95 cursor-pointer"
-          >
-            <IconLyrics size={14} className="text-slate-400" />
-            <span>{language === "ru" ? "Текст" : "Lyrics"}</span>
-          </button>
+          </div>
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setOpenMenu((m) => (m === "wave" ? null : "wave"))}
-              style={
-                activeWave
-                  ? {
-                      backgroundColor: `${coverPalette.primary}1A`,
-                      boxShadow: `0 0 18px -4px ${coverPalette.glow}`,
-                    }
-                  : undefined
-              }
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
-                activeWave || openMenu === "wave"
-                  ? "bg-white/[0.1] text-white"
-                  : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
-              }`}
-            >
-              <IconResonance
-                size={14}
-                className={activeWave ? "text-cyanpulse" : "text-slate-400"}
-              />
-              <span>{language === "ru" ? "Моя волна" : "My Wave"}</span>
-              {activeWave && (
-                <span
-                  className="w-1.5 h-1.5 rounded-full animate-pulse"
-                  style={{ backgroundColor: coverPalette.primary }}
+          <div className="flex items-center gap-1">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu((m) => (m === "wave" ? null : "wave"))}
+                style={
+                  activeWave
+                    ? {
+                        backgroundColor: `${coverPalette.primary}22`,
+                        boxShadow: `0 0 18px -4px ${coverPalette.glow}`,
+                      }
+                    : undefined
+                }
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
+                  activeWave || openMenu === "wave"
+                    ? "bg-white/[0.1] text-white"
+                    : "text-white/60 hover:text-white hover:bg-white/[0.08]"
+                }`}
+              >
+                {waveLoading ? (
+                  <span className="w-3 h-3 rounded-full border-[1.5px] border-white/70 border-t-transparent animate-spin" />
+                ) : activeWave ? (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full animate-pulse"
+                    style={{ backgroundColor: coverPalette.primary }}
+                  />
+                ) : (
+                  <IconResonance size={14} className="opacity-75" />
+                )}
+                <span>{language === "ru" ? "Моя волна" : "My Wave"}</span>
+                <IconChevronDown
+                  size={12}
+                  className={`opacity-60 transition-transform duration-200 ${openMenu === "wave" ? "rotate-180" : ""}`}
                 />
-              )}
-              <IconChevronDown
-                size={12}
-                className={`text-slate-400 transition-transform duration-200 ${openMenu === "wave" ? "rotate-180" : ""}`}
-              />
-            </button>
+              </button>
 
             {openMenu === "wave" && (
-              <div className="awase-menu-pop absolute right-0 mt-2.5 w-64 max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-2xl awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-2 z-50 space-y-1.5">
-                <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
-                  {language === "ru" ? "Источник волны" : "Wave Source"}
+              <div className="awase-menu-pop absolute right-0 mt-2.5 w-60 max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-[14px] awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-1">
+                <div className="px-2.5 pt-1 pb-1 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
+                    {language === "ru" ? "Моя волна" : "My Wave"}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(activeWave)}
+                    onClick={() => {
+                      if (activeWave) {
+                        onStopWave();
+                      } else {
+                        if (!isWaveSourceAvailable(waveSource)) {
+                          setOpenMenu(null);
+                          onOpenSources?.();
+                          return;
+                        }
+                        onStartWave(waveSource);
+                      }
+                    }}
+                    className={`w-8 h-4.5 rounded-full p-0.5 transition-colors duration-200 flex items-center cursor-pointer ${
+                      activeWave ? "bg-cyanpulse" : "bg-white/[0.15]"
+                    }`}
+                  >
+                    <span
+                      className={`w-3.5 h-3.5 rounded-full bg-white shadow transition-transform duration-200 ${
+                        activeWave ? "translate-x-3.5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
                 </div>
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   {waveSources.map((src) => {
                     const available = isWaveSourceAvailable(src.id);
                     const selected = waveSource === src.id && available;
@@ -358,9 +398,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                             onOpenSources?.();
                           } else {
                             onChangeWaveSource(src.id);
+                            onStartWave(src.id);
                           }
                         }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer ${
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-[8px] text-xs transition-all cursor-pointer ${
                           !available
                             ? "text-slate-400 opacity-45 hover:opacity-80 hover:bg-white/[0.04]"
                             : selected
@@ -380,55 +421,6 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                     );
                   })}
                 </div>
-                <div className="pt-2 border-t border-white/[0.07] flex gap-1.5">
-                  <button
-                    type="button"
-                    disabled={waveLoading}
-                    onClick={() => {
-                      if (!isWaveSourceAvailable(waveSource)) {
-                        setOpenMenu(null);
-                        onOpenSources?.();
-                        return;
-                      }
-                      onStartWave(waveSource);
-                      setOpenMenu(null);
-                    }}
-                    style={{
-                      backgroundColor: `${coverPalette.primary}24`,
-                      borderColor: `${coverPalette.primary}55`,
-                    }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium text-white hover:brightness-125 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-                  >
-                    <span style={{ color: coverPalette.primary }}>
-                      <IconPlay size={12} />
-                    </span>
-                    <span>
-                      {waveLoading
-                        ? language === "ru"
-                          ? "Подбор..."
-                          : "Loading..."
-                        : activeWave
-                          ? language === "ru"
-                            ? "Обновить"
-                            : "Refresh"
-                          : language === "ru"
-                            ? "Запустить"
-                            : "Start"}
-                    </span>
-                  </button>
-                  {activeWave && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onStopWave();
-                        setOpenMenu(null);
-                      }}
-                      className="py-2 px-3 rounded-xl bg-white/[0.07] hover:bg-rose-500/20 text-xs font-medium text-slate-300 hover:text-rose-200 transition-all cursor-pointer"
-                    >
-                      {language === "ru" ? "Стоп" : "Stop"}
-                    </button>
-                  )}
-                </div>
               </div>
             )}
           </div>
@@ -440,23 +432,20 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
                 openMenu === "style"
                   ? "bg-white/[0.1] text-white"
-                  : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
+                  : "text-white/60 hover:text-white hover:bg-white/[0.08]"
               }`}
             >
-              <span
-                className="w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: coverPalette.primary }}
-              />
+              <IconSparkles size={14} className="opacity-75" />
               <span>{activeStyleLabel}</span>
               <IconChevronDown
                 size={12}
-                className={`text-slate-400 transition-transform duration-200 ${openMenu === "style" ? "rotate-180" : ""}`}
+                className={`opacity-60 transition-transform duration-200 ${openMenu === "style" ? "rotate-180" : ""}`}
               />
             </button>
 
             {openMenu === "style" && (
               <div className="awase-menu-pop absolute right-0 mt-2.5 w-60 max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-2xl awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-2 z-50 space-y-1">
-                <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
+                <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
                   {language === "ru" ? "Стиль визуализации" : "Visualizer Style"}
                 </div>
                 {styles.map((s) => {
@@ -469,7 +458,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                         onSelectVisualizerStyle(s.id);
                         setOpenMenu(null);
                       }}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition-all cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-all cursor-pointer ${
                         selected
                           ? "bg-white/[0.1] text-white"
                           : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
@@ -485,6 +474,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                 })}
               </div>
             )}
+          </div>
           </div>
         </div>
       </div>
@@ -528,7 +518,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
         </div>
       </div>
 
-      <div className="relative z-10 w-full max-w-2xl mx-auto rounded-2xl bg-[#0A0B0E]/80 backdrop-blur-xl border border-white/[0.1] px-5 py-3.5 space-y-2.5">
+      <div className="relative z-10 w-full max-w-2xl mx-auto rounded-2xl bg-[#0c0c10]/75 backdrop-blur-2xl border border-white/[0.04] shadow-[0_14px_40px_rgba(0,0,0,0.45)] px-5 py-3.5 space-y-2.5">
         <div className="w-full flex items-center gap-3">
           <span className="text-xs font-medium text-slate-300 tabular-nums w-10 text-right">
             {formatDuration(displayPos)}
@@ -559,7 +549,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               onMouseUp={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
               onTouchEnd={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
               aria-label="Seek timeline"
-              className="awase-range relative z-10 w-full bg-transparent"
+              className="awase-range awase-range-hover relative z-10 w-full bg-transparent"
               style={{
                 background: "transparent",
                 height: "6px",
@@ -636,31 +626,92 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                   </svg>
                 </button>
                 {openMenu === "playlist" && (
-                  <div className="awase-menu-pop absolute left-0 bottom-full mb-2.5 w-56 max-h-60 overflow-y-auto awase-scroll rounded-2xl awase-glass border border-white/[0.1] shadow-[0_20px_50px_rgba(0,0,0,0.88)] p-2 z-50 space-y-1">
-                    <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  <div className="awase-menu-pop absolute left-0 bottom-[calc(100%+46px)] w-64 rounded-2xl awase-glass border border-white/[0.1] shadow-[0_20px_50px_rgba(0,0,0,0.92)] p-2 z-50 space-y-1.5">
+                    <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
                       {language === "ru" ? "Добавить в плейлист" : "Add to Playlist"}
                     </div>
-                    {playlists.length === 0 ? (
-                      <div className="px-2.5 py-2 text-xs text-slate-400">
-                        {language === "ru" ? "Нет плейлистов" : "No playlists yet"}
+                    {playlists.length > 5 && (
+                      <input
+                        type="text"
+                        value={plFilter}
+                        onChange={(e) => setPlFilter(e.target.value)}
+                        placeholder={language === "ru" ? "Фильтр..." : "Filter..."}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-xs text-white placeholder:text-slate-500 focus:outline-none"
+                      />
+                    )}
+                    <div className="max-h-[240px] overflow-y-auto awase-scroll space-y-0.5">
+                      {playlists
+                        .filter((pl) =>
+                          pl.name.toLowerCase().includes(plFilter.trim().toLowerCase())
+                        )
+                        .map((pl) => {
+                          const isAdded = addedPlSet.has(pl.id);
+                          return (
+                            <button
+                              key={pl.id}
+                              type="button"
+                              onClick={() => {
+                                onAddToPlaylist(pl.id, currentTrack);
+                                setAddedPlSet((prev) => new Set(prev).add(pl.id));
+                                setOpenMenu(null);
+                              }}
+                              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl text-xs text-slate-200 hover:bg-white/[0.08] hover:text-white transition-colors text-left cursor-pointer"
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <PlaylistCover
+                                  coverUrl={pl.coverUrl}
+                                  previewCovers={pl.previewCovers}
+                                  size="sm"
+                                  className="!w-7 !h-7 !rounded-[4px]"
+                                />
+                                <span className="truncate">{pl.name}</span>
+                              </span>
+                              {isAdded && (
+                                <IconCheck size={13} className="text-cyanpulse shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      {playlists.length === 0 && (
+                        <div className="px-2.5 py-2 text-xs text-slate-400">
+                          {language === "ru" ? "Нет плейлистов" : "No playlists yet"}
+                        </div>
+                      )}
+                    </div>
+                    {onCreatePlaylist && (
+                      <div className="pt-1 border-t border-white/[0.07]">
+                        {creatingPl ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const trimmed = newPlName.trim();
+                              if (!trimmed) return;
+                              onCreatePlaylist(trimmed);
+                              setNewPlName("");
+                              setCreatingPl(false);
+                            }}
+                            className="flex items-center gap-1"
+                          >
+                            <input
+                              type="text"
+                              autoFocus
+                              value={newPlName}
+                              onChange={(e) => setNewPlName(e.target.value)}
+                              placeholder={t.playlistPlaceholder}
+                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white/[0.07] text-xs text-white placeholder:text-slate-500 focus:outline-none"
+                            />
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setCreatingPl(true)}
+                            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                          >
+                            <IconPlus size={13} />
+                            <span>{language === "ru" ? "Новый плейлист" : "New playlist"}</span>
+                          </button>
+                        )}
                       </div>
-                    ) : (
-                      playlists.map((pl) => (
-                        <button
-                          key={pl.id}
-                          type="button"
-                          onClick={() => {
-                            onAddToPlaylist(pl.id, currentTrack);
-                            setOpenMenu(null);
-                          }}
-                          className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs text-slate-200 hover:bg-white/[0.08] hover:text-white transition-colors text-left cursor-pointer"
-                        >
-                          <span className="truncate">{pl.name}</span>
-                          <span className="text-[10px] text-slate-400 ml-2 shrink-0">
-                            {pl.trackCount}
-                          </span>
-                        </button>
-                      ))
                     )}
                   </div>
                 )}
@@ -682,12 +733,12 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-center gap-3">
             <button
               type="button"
               onClick={onToggleShuffle}
               aria-label="Shuffle"
-              className={`p-2 rounded-full transition-colors cursor-pointer ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 shuffle
                   ? "text-cyanpulse bg-white/[0.1]"
                   : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
@@ -699,7 +750,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               type="button"
               onClick={onPrev}
               aria-label="Previous track"
-              className="p-2 rounded-full text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
             >
               <IconPrev size={20} />
             </button>
@@ -715,7 +766,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               type="button"
               onClick={onNext}
               aria-label="Next track"
-              className="p-2 rounded-full text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
             >
               <IconNext size={20} />
             </button>
@@ -723,7 +774,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               type="button"
               onClick={onCycleRepeat}
               aria-label="Repeat"
-              className={`p-2 rounded-full transition-colors cursor-pointer ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 repeat !== "off"
                   ? "text-cyanpulse bg-white/[0.1]"
                   : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
@@ -754,7 +805,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               value={telemetry.muted ? 0 : telemetry.volume}
               onChange={(e) => onVolumeChange(Number(e.target.value))}
               aria-label="Volume"
-              className="awase-range w-20"
+              className="awase-range awase-range-hover w-20"
               style={{
                 background: `linear-gradient(to right, ${coverPalette.primary} ${(telemetry.muted ? 0 : telemetry.volume) * 100}%, rgba(255,255,255,0.2) ${(telemetry.muted ? 0 : telemetry.volume) * 100}%)`,
                 height: "5px",

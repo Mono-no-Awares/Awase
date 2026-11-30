@@ -5,7 +5,7 @@ import { api } from "../lib/ipc";
 import { SOURCE_META } from "../lib/sources";
 import { CoverArt } from "./CoverArt";
 import { GalaxyMap } from "./GalaxyMap";
-import { IconResonance, SourceIcon } from "./AwaseIcons";
+import { IconPlay, IconResonance, SourceIcon } from "./AwaseIcons";
 
 interface WrappedViewProps {
   language: AppLanguage;
@@ -61,22 +61,50 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
       ? SOURCE_META[stats.topSource as keyof typeof SOURCE_META]
       : null;
 
+  const topSourceCount = topSourceMeta
+    ? tracks.filter((tr) => tr.source === topSourceMeta.id).length
+    : 0;
+  const topSourcePct =
+    topSourceMeta && tracks.length > 0
+      ? Math.round((topSourceCount / tracks.length) * 100)
+      : 0;
+
+  const weekdayActivity = React.useMemo(() => {
+    const counts = [0, 0, 0, 0, 0, 0, 0];
+    for (const tr of tracks) {
+      if (tr.addedAt > 0) {
+        const d = new Date(tr.addedAt > 1e12 ? tr.addedAt : tr.addedAt * 1000).getDay();
+        const idx = d === 0 ? 6 : d - 1;
+        counts[idx] += 1;
+      }
+    }
+    const max = Math.max(1, ...counts);
+    const labels = isRu
+      ? ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+      : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return labels.map((label, i) => ({
+      label,
+      count: counts[i],
+      pct: Math.max(10, Math.round((counts[i] / max) * 100)),
+    }));
+  }, [tracks, isRu]);
+
   return (
-    <div className="flex-1 h-full overflow-y-auto awase-scroll px-6 py-6 space-y-6 awase-view-enter">
+    <div className="flex-1 h-full overflow-y-auto awase-scroll px-6 py-6 space-y-6 max-w-[1520px] mx-auto awase-view-enter">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div
             className="text-xs font-semibold uppercase tracking-widest mb-1"
             style={{ color: coverPalette.primary }}
           >
-            Awase Wrapped
+            Awase Stats
           </div>
           <h1 className="font-display text-2xl font-bold text-white">
             {isRu ? "Твоя статистика прослушиваний" : "Your Listening Stats"}
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => setShowGalaxy((g) => !g)}
@@ -87,29 +115,30 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     borderColor: `${coverPalette.primary}66`,
                     boxShadow: `0 0 18px -4px ${coverPalette.glow}`,
                   }
-                : undefined
+                : {
+                    boxShadow: `0 0 16px -6px ${coverPalette.glow}`,
+                  }
             }
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
               showGalaxy
                 ? "text-white"
-                : "bg-white/[0.06] hover:bg-white/[0.1] border-white/[0.1] text-slate-200 hover:text-white"
+                : "bg-white/[0.07] hover:bg-white/[0.12] border-white/[0.14] text-white"
             }`}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="2" />
-              <circle cx="5" cy="7" r="1.5" />
-              <circle cx="19" cy="8" r="1.5" />
-              <circle cx="7" cy="18" r="1.5" />
-              <circle cx="18" cy="17" r="1.5" />
-              <path d="M6.3 8.1 10.4 10.9M17.7 8.9 13.6 11M8.2 16.8l2.7-3.4M16.7 16l-3.3-2.9" />
-            </svg>
+            {showGalaxy ? (
+              <span>←</span>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ color: coverPalette.primary }}>
+                <path d="M12 3L14 9L20 11L14 13L12 19L10 13L4 11L10 9L12 3Z" />
+              </svg>
+            )}
             <span>
               {showGalaxy
                 ? isRu
-                  ? "Назад к Wrapped"
-                  : "Back to Wrapped"
+                  ? "Назад к Stats"
+                  : "Back to Stats"
                 : isRu
-                  ? "Созвездие библиотеки"
+                  ? "Карта галактики"
                   : "Galaxy Map"}
             </span>
           </button>
@@ -177,13 +206,20 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
           <div className="text-xs text-slate-400">
             {isRu ? "Главный источник" : "Top Source"}
           </div>
-          <div className="flex items-center gap-2 pt-0.5">
+          <div className="flex items-center justify-between gap-2 pt-0.5">
             {topSourceMeta ? (
               <>
-                <SourceIcon source={topSourceMeta.id} size={18} />
-                <span className="font-display text-xl font-bold text-white">
-                  {topSourceMeta.name}
-                </span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <SourceIcon source={topSourceMeta.id} size={18} />
+                  <span className="font-display text-xl font-bold text-white truncate">
+                    {topSourceMeta.name}
+                  </span>
+                </div>
+                {topSourcePct > 0 && (
+                  <span className="text-xs font-medium text-slate-400 shrink-0 tabular-nums">
+                    {topSourcePct}% {isRu ? "библиотеки" : "of library"}
+                  </span>
+                )}
               </>
             ) : (
               <span className="font-display text-xl font-bold text-slate-400">—</span>
@@ -205,82 +241,144 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div className="awase-card rounded-2xl p-5 space-y-4">
-            <h2 className="font-display font-semibold text-base text-white">
-              {isRu ? "Топ-5 треков" : "Top 5 Tracks"}
-            </h2>
-            <div className="space-y-3">
-              {topTracks.map((tr, i) => (
-                <div
-                  key={tr.trackId}
-                  className="flex items-center gap-3 p-2 rounded-xl bg-white/[0.03] border border-white/[0.06]"
-                >
-                  <span
-                    className="w-6 text-center font-display font-bold text-sm tabular-nums"
-                    style={{ color: i === 0 ? coverPalette.primary : "#94A3B8" }}
-                  >
-                    #{i + 1}
-                  </span>
-                  <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#101217] border border-white/[0.08] shrink-0 flex items-center justify-center">
-                    <CoverArt
-                      url={tr.coverUrl}
-                      alt={tr.title}
-                      fallback={<IconResonance size={16} className="text-slate-400" />}
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-white truncate">{tr.title}</div>
-                    <div className="text-[11px] text-slate-400 truncate">{tr.artist}</div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-xs font-semibold text-white tabular-nums">
-                      {tr.plays}×
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="awase-card rounded-2xl p-5 space-y-4">
+              <h2 className="font-display font-semibold text-base text-white">
+                {isRu ? "Топ-5 треков" : "Top 5 Tracks"}
+              </h2>
+              <div className="space-y-1">
+                {topTracks.map((tr, i) => {
+                  const matchedTrack = tracks.find((tItem) => tItem.id === tr.trackId);
+                  return (
+                    <div
+                      key={tr.trackId}
+                      onClick={() => {
+                        if (matchedTrack) onPlayTrack(matchedTrack, tracks);
+                      }}
+                      className={`group flex items-center gap-3 px-2.5 py-2 rounded-xl transition-colors ${
+                        matchedTrack ? "hover:bg-white/[0.04] cursor-pointer" : ""
+                      }`}
+                    >
+                      <span
+                        className="w-6 text-center font-display font-bold text-sm tabular-nums"
+                        style={{ color: i === 0 ? coverPalette.primary : "#94A3B8" }}
+                      >
+                        #{i + 1}
+                      </span>
+                      <div className="relative w-10 h-10 rounded-xl overflow-hidden bg-[#101217] shrink-0 flex items-center justify-center">
+                        <CoverArt
+                          url={tr.coverUrl}
+                          alt={tr.title}
+                          fallback={<IconResonance size={16} className="text-slate-400" />}
+                        />
+                        {matchedTrack && (
+                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                            <IconPlay size={13} />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-white truncate">{tr.title}</div>
+                        <div className="text-[11px] text-slate-400 truncate">{tr.artist}</div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-xs font-semibold text-white tabular-nums">
+                          {Math.max(1, Math.round(tr.totalMs / 60000))}{isRu ? "м" : "m"}
+                        </div>
+                        <div className="text-[10px] text-slate-400 tabular-nums">
+                          {tr.plays} {isRu ? "раз" : "plays"}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-400 tabular-nums">
-                      {Math.max(1, Math.round(tr.totalMs / 60000))} {isRu ? "мин" : "m"}
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="awase-card rounded-2xl p-5 space-y-4">
+              <h2 className="font-display font-semibold text-base text-white">
+                {isRu ? "Топ-5 артистов" : "Top 5 Artists"}
+              </h2>
+              <div className="space-y-3.5">
+                {topArtists.map((ar, i) => {
+                  const pct = Math.max(4, Math.min(100, Math.round((ar.totalMs / maxArtistMs) * 100)));
+                  const artistCover =
+                    tracks.find(
+                      (tItem) =>
+                        tItem.coverUrl &&
+                        tItem.artist.toLowerCase().includes(ar.artist.toLowerCase())
+                    )?.coverUrl ??
+                    topTracks.find((tt) =>
+                      tt.artist.toLowerCase().includes(ar.artist.toLowerCase())
+                    )?.coverUrl ??
+                    null;
+                  return (
+                    <div key={ar.artist} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-5 font-display font-bold tabular-nums shrink-0"
+                            style={{ color: i === 0 ? coverPalette.primary : "#94A3B8" }}
+                          >
+                            #{i + 1}
+                          </span>
+                          <div className="w-7 h-7 rounded-full overflow-hidden bg-[#101217] border border-white/[0.08] shrink-0 flex items-center justify-center">
+                            <CoverArt
+                              url={artistCover}
+                              alt={ar.artist}
+                              fallback={<IconResonance size={12} className="text-slate-400" />}
+                            />
+                          </div>
+                          <span className="font-medium text-white truncate">{ar.artist}</span>
+                        </div>
+                        <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                          {formatHoursMinutes(ar.totalMs, language)} · {ar.plays}×
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${pct}%`,
+                            background: `linear-gradient(90deg, ${coverPalette.primary}, ${coverPalette.secondary})`,
+                          }}
+                        />
+                      </div>
                     </div>
-                  </div>
-                </div>
-              ))}
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          <div className="awase-card rounded-2xl p-5 space-y-4">
-            <h2 className="font-display font-semibold text-base text-white">
-              {isRu ? "Топ-5 артистов" : "Top 5 Artists"}
-            </h2>
-            <div className="space-y-3.5">
-              {topArtists.map((ar, i) => {
-                const pct = Math.max(8, Math.round((ar.totalMs / maxArtistMs) * 100));
-                return (
-                  <div key={ar.artist} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-3 text-xs">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="font-display font-bold tabular-nums"
-                          style={{ color: i === 0 ? coverPalette.primary : "#94A3B8" }}
-                        >
-                          #{i + 1}
-                        </span>
-                        <span className="font-medium text-white truncate">{ar.artist}</span>
-                      </div>
-                      <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
-                        {formatHoursMinutes(ar.totalMs, language)} · {ar.plays}×
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-500"
-                        style={{
-                          width: `${pct}%`,
-                          background: `linear-gradient(90deg, ${coverPalette.primary}, ${coverPalette.secondary})`,
-                        }}
-                      />
-                    </div>
+          <div className="awase-card rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-semibold text-sm text-white">
+                {isRu ? "Активность библиотеки по дням недели" : "Library Activity by Day"}
+              </h2>
+              <span className="text-[11px] text-slate-400">
+                {tracks.length} {isRu ? "треков" : "tracks"}
+              </span>
+            </div>
+            <div className="grid grid-cols-7 gap-3 items-end h-20 pt-2">
+              {weekdayActivity.map((day) => (
+                <div key={day.label} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                  <div className="w-full max-w-[36px] flex-1 flex items-end">
+                    <div
+                      className="w-full rounded-t-lg transition-all duration-500"
+                      style={{
+                        height: `${day.pct}%`,
+                        background:
+                          day.count > 0
+                            ? `linear-gradient(180deg, ${coverPalette.primary}, ${coverPalette.secondary}66)`
+                            : "rgba(255,255,255,0.06)",
+                      }}
+                    />
                   </div>
-                );
-              })}
+                  <span className="text-[10px] font-medium text-slate-400">{day.label}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>

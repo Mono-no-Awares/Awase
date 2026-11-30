@@ -105,12 +105,12 @@ export interface AppPreferences {
   accentColor: string;
   bgColor: string;
   coverAdaptiveTheme: boolean;
+  themeMode?: "adaptive" | "static";
   motionStyle: MotionStyle;
   shareCardEnabled?: boolean;
   wrappedEnabled?: boolean;
   cacheAutoCleanDays?: number;
   lastSeenVersion?: string;
-  gamingMode: boolean;
   discordRpc: boolean;
   discordAppId: string;
   rpcStyle?: RpcStyle;

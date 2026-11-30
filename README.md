@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src-tauri/icons/128x128.png" alt="Awase Logo" width="84" />
+<img src="assets/awase-logo.svg" alt="Awase Logo" width="84" />
 
 # Awase
 
@@ -23,8 +23,8 @@
 | Resonance — Aura | Fullscreen Lyrics |
 | :---: | :---: |
 | ![Awase Resonance — Aura](assets/resonance-aura-v2.png) | ![Awase Fullscreen Lyrics](assets/lyrics-v2.png) |
-| **Library** | **Settings & Equalizer** |
-| ![Awase Library](assets/library-v2.png) | ![Awase Settings & Equalizer](assets/settings-v2.png) |
+| **Home** | **Your Mixes** |
+| ![Awase Home](assets/home-v2.png) | ![Awase Your Mixes](assets/mixes-v2.png) |
 
 ---
 
@@ -37,9 +37,9 @@
 - **Dynamic Island + Edge Glow** — Top-centered Always-on-Top floating island with live spectrum bars, hover-reveal controls, and bass-reactive Edge Glow.
 - **Awase Wrapped & Interactive Galaxy Map** — Listening stats (`This Week` / `All Time`) plus an interactive constellation map of your library where you can pan, zoom, and click any star to play.
 - **Spotify Premium SDK & Native SoundCloud HLS/fMP4** — Direct Spotify Premium playback via official Web Playback SDK (`>100` track playlists, likes & `.csv`/`.json` import), plus native Rust MPEG-TS & fMP4-to-ADTS-AAC demuxing and built-in RU ISP bypass for SoundCloud streams.
-- **Cover-Adaptive OLED Theme** — Pure OLED obsidian interface (`#050507`) that adapts accents to the current track's album art, with custom typography and motion presets (`Fluid`, `Snappy`, `Silk`).
-- **Discord Rich Presence** — Native Windows Named Pipe IPC (`Listening to ...`) with track title, artist, cover art, and live progress bar (toggleable in Settings).
-- **Gaming Mode & System Tray** — One-click **Gaming Mode** disables canvas rendering & view animations and throttles telemetry for minimal background RAM/CPU. Closing the window minimizes smoothly to the Windows system tray.
+- **Awase Violet & Cover-Adaptive OLED Theme** — Pure OLED obsidian interface (`#050507`) with the signature **Awase Violet** accent theme by default (or optional **Cover-Adaptive** mode), live font previews, and motion presets (`Fluid`, `Snappy`, `Silk`).
+- **Your Mixes & SoundCloud OAuth** — Dedicated **Your Mixes** showcase pulling personalized mixes from **Spotify** (Made For You), **Yandex Music**, and **SoundCloud** (Mixed for You via built-in OAuth sign-in).
+- **Discord Rich Presence & System Tray** — Native Windows Named Pipe IPC (`Listening to ...`) with track title, artist, cover art, and live progress bar (configurable in System Settings). Closing the window minimizes smoothly to the Windows system tray.
 - **Full Settings Backup** — Export and import your UI preferences, EQ curve, local folders, playlists, and connected tokens as a single `.json` file.
 
 ---

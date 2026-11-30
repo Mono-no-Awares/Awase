@@ -3,7 +3,7 @@ import type { AppLanguage, Playlist, SourceKind, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
-import { IconPlay, IconSearch, SourceIcon } from "./AwaseIcons";
+import { IconPlay, SourceIcon } from "./AwaseIcons";
 import { PlaylistCover } from "./PlaylistCover";
 import { TrackList, type SortDir, type SortField } from "./TrackList";
 
@@ -12,11 +12,13 @@ interface SearchViewProps {
   searchQuery: string;
   searchResults: Track[];
   searchPlaylists?: Playlist[] | null;
+  openedRemotePlaylist?: { playlist: Playlist; tracks: Track[] } | null;
+  onCloseRemotePlaylist?: () => void;
   currentTrackId: string | null;
   isPlaying: boolean;
   coverPalette: CoverPalette;
   playlists: Playlist[];
-  onClearSearch: () => void;
+  onClearSearch?: () => void;
   onOpenRemotePlaylist?: (playlist: Playlist) => void;
   onPlayTrack: (track: Track, list: Track[]) => void;
   onToggleLike: (trackId: string) => void;
@@ -29,11 +31,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
   searchQuery,
   searchResults,
   searchPlaylists = null,
+  openedRemotePlaylist = null,
+  onCloseRemotePlaylist,
   currentTrackId,
   isPlaying,
   coverPalette,
   playlists,
-  onClearSearch,
   onOpenRemotePlaylist,
   onPlayTrack,
   onToggleLike,
@@ -42,7 +45,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
 }) => {
   const [searchTab, setSearchTab] = useState<SourceKind | "all">("all");
   const [searchKind, setSearchKind] = useState<"tracks" | "playlists">("tracks");
-  const [localFilter, setLocalFilter] = useState("");
   const [sortField, setSortField] = useState<SortField>("added");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
 
@@ -51,7 +53,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   useEffect(() => {
     setSearchTab("all");
-    setLocalFilter("");
     setSearchKind("tracks");
   }, [searchQuery]);
 
@@ -65,20 +66,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
   };
 
   const displayedTracks = useMemo(() => {
-    let base =
+    const base =
       searchTab === "all"
         ? searchResults
         : searchResults.filter((item) => item.source === searchTab);
-
-    const q = localFilter.trim().toLowerCase();
-    if (q) {
-      base = base.filter(
-        (item) =>
-          item.title.toLowerCase().includes(q) ||
-          item.artist.toLowerCase().includes(q) ||
-          item.album.toLowerCase().includes(q)
-      );
-    }
 
     return [...base].sort((a, b) => {
       let cmp = 0;
@@ -93,22 +84,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
       }
       return sortDir === "asc" ? cmp : -cmp;
     });
-  }, [searchResults, searchTab, localFilter, sortField, sortDir]);
+  }, [searchResults, searchTab, sortField, sortDir]);
 
   const displayedSearchPlaylists = useMemo(() => {
     if (!searchPlaylists) return [];
-    const list =
-      searchTab === "all"
-        ? searchPlaylists
-        : searchPlaylists.filter((pl) => pl.source === searchTab);
-    const q = localFilter.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (pl) =>
-        pl.name.toLowerCase().includes(q) ||
-        (pl.description ?? "").toLowerCase().includes(q)
-    );
-  }, [searchPlaylists, searchTab, localFilter]);
+    return searchTab === "all"
+      ? searchPlaylists
+      : searchPlaylists.filter((pl) => pl.source === searchTab);
+  }, [searchPlaylists, searchTab]);
 
   const sourceChips = (
     <div className="flex flex-wrap items-center gap-2">
@@ -129,23 +112,20 @@ export const SearchView: React.FC<SearchViewProps> = ({
           searchKind === "playlists" && searchPlaylists
             ? searchPlaylists.filter((pl) => pl.source === id).length
             : searchResults.filter((item) => item.source === id).length;
+        if (count === 0) return null;
         const active = searchTab === id;
-        const empty = count === 0;
         return (
           <button
             key={id}
             type="button"
-            disabled={empty}
             onClick={() => setSearchTab(id)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
-              empty
-                ? "bg-white/[0.05] text-slate-300 opacity-35 pointer-events-none"
-                : active
-                  ? "text-white cursor-pointer"
-                  : "bg-white/[0.07] text-slate-200 hover:bg-white/[0.12] cursor-pointer"
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+              active
+                ? "text-white"
+                : "bg-white/[0.07] text-slate-200 hover:bg-white/[0.12]"
             }`}
             style={
-              active && !empty
+              active
                 ? { backgroundColor: meta.badgeBg, color: meta.accent }
                 : undefined
             }
@@ -159,26 +139,81 @@ export const SearchView: React.FC<SearchViewProps> = ({
     </div>
   );
 
-  const filterInput = (
-    <div className="relative w-full sm:w-64 shrink-0">
-      <IconSearch
-        size={14}
-        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-      />
-      <input
-        type="text"
-        value={localFilter}
-        onChange={(e) => setLocalFilter(e.target.value)}
-        placeholder={t.filterInList}
-        className="w-full pl-9 pr-3 py-1.5 rounded-full bg-white/[0.06] border border-white/[0.09] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-cyanpulse/50"
-      />
-    </div>
-  );
+  if (openedRemotePlaylist) {
+    const { playlist, tracks: plTracks } = openedRemotePlaylist;
+    const meta = SOURCE_META[playlist.source];
+    return (
+      <div className="space-y-6 pb-8 max-w-[1520px] mx-auto awase-view-enter">
+        <div className="space-y-4">
+          {onCloseRemotePlaylist && (
+            <button
+              type="button"
+              onClick={onCloseRemotePlaylist}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-slate-200 hover:text-white transition-colors cursor-pointer"
+            >
+              <span>←</span>
+              <span>{language === "ru" ? "Назад к поиску" : "Back to Search"}</span>
+            </button>
+          )}
+          <div className="flex flex-col sm:flex-row sm:items-end gap-6">
+            <div className="w-[140px] h-[140px] rounded-2xl overflow-hidden shrink-0 border border-white/[0.1] bg-[#101116] shadow-2xl">
+              <PlaylistCover
+                coverUrl={playlist.coverUrl}
+                size="lg"
+                className="w-full h-full rounded-none border-0"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                <SourceIcon source={playlist.source} size={13} />
+                <span>{meta?.name}</span>
+              </div>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight truncate">
+                {playlist.name}
+              </h1>
+              {playlist.description && (
+                <p className="text-xs text-slate-400 max-w-2xl line-clamp-2">
+                  {playlist.description}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <span className="text-xs font-medium text-slate-300">
+                  {plTracks.length} {t.tracksCount}
+                </span>
+                {plTracks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onPlayTrack(plTracks[0], plTracks)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyanpulse text-[#050507] font-semibold text-xs hover:brightness-110 transition-all cursor-pointer"
+                  >
+                    <IconPlay size={14} />
+                    <span>{t.playAll}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+        <TrackList
+          language={language}
+          tracks={plTracks}
+          currentTrackId={currentTrackId}
+          isPlaying={isPlaying}
+          coverPalette={coverPalette}
+          onPlayTrack={onPlayTrack}
+          onToggleLike={onToggleLike}
+          onQueueTrack={onQueueTrack}
+          playlists={playlists}
+          onAddToPlaylist={onAddToPlaylist}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
       key={`search-${searchQuery}`}
-      className="space-y-3.5 pb-8 max-w-6xl mx-auto awase-view-enter"
+      className="space-y-3.5 pb-8 max-w-[1520px] mx-auto awase-view-enter"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
@@ -191,14 +226,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onClearSearch}
-            className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors cursor-pointer"
-          >
-            {t.clearSearch}
-          </button>
-
           {searchKind === "tracks" && displayedTracks.length > 0 && (
             <button
               type="button"
@@ -243,14 +270,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
                 </span>
               </button>
             </div>
-            {filterInput}
           </div>
           {sourceChips}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           {sourceChips}
-          {filterInput}
         </div>
       )}
 

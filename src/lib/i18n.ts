@@ -105,8 +105,6 @@ export const TRANSLATIONS: Record<
     motionFluid: string;
     motionSnappy: string;
     motionSilk: string;
-    gamingModeLabel: string;
-    gamingModeDesc: string;
     discordRpcLabel: string;
     discordRpcDesc: string;
     discordAppIdPlaceholder: string;
@@ -133,7 +131,7 @@ export const TRANSLATIONS: Record<
     navSettings: "Настройки",
     sourcesTitle: "Источники",
     allMusic: "Вся музыка",
-    favorites: "Мне нравится",
+    favorites: "Liked Songs",
     playlists: "Плейлисты",
     noPlaylists: "Пока нет плейлистов",
     playlistPlaceholder: "Название плейлиста...",
@@ -147,7 +145,7 @@ export const TRANSLATIONS: Record<
     openWave: "Открыть Резонанс",
     resume: "Продолжить",
     pause: "Пауза",
-    playAll: "Включить всё",
+    playAll: "Включить",
     recentTracks: "Недавние треки",
     seeAll: "Показать все",
     emptyLibraryTitle: "Здесь пока пусто",
@@ -232,8 +230,6 @@ export const TRANSLATIONS: Record<
     motionFluid: "Плавный",
     motionSnappy: "Чёткий",
     motionSilk: "Мягкий",
-    gamingModeLabel: "Игровой режим",
-    gamingModeDesc: "Отключает тяжёлые эффекты и фоновый рендер для минимума RAM и CPU",
     discordRpcLabel: "Discord Rich Presence",
     discordRpcDesc: "Показывать текущий трек и обложку в статусе Discord",
     discordAppIdPlaceholder: "Discord Application ID (из Developer Portal)...",
@@ -261,7 +257,7 @@ export const TRANSLATIONS: Record<
     navSettings: "Settings",
     sourcesTitle: "Sources",
     allMusic: "All Music",
-    favorites: "Favorites",
+    favorites: "Liked Songs",
     playlists: "Playlists",
     noPlaylists: "No playlists yet",
     playlistPlaceholder: "Playlist name...",
@@ -275,7 +271,7 @@ export const TRANSLATIONS: Record<
     openWave: "Open Resonance",
     resume: "Resume",
     pause: "Pause",
-    playAll: "Play All",
+    playAll: "Play",
     recentTracks: "Recent Tracks",
     seeAll: "See all",
     emptyLibraryTitle: "Nothing here yet",
@@ -360,8 +356,6 @@ export const TRANSLATIONS: Record<
     motionFluid: "Fluid",
     motionSnappy: "Snappy",
     motionSilk: "Silk",
-    gamingModeLabel: "Gaming Mode",
-    gamingModeDesc: "Disables blur & heavy canvas effects for ultra-low RAM and CPU",
     discordRpcLabel: "Discord Rich Presence",
     discordRpcDesc: "Display current track and cover art in your Discord status",
     discordAppIdPlaceholder: "Discord Application ID (from Developer Portal)...",

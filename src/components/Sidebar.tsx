@@ -6,14 +6,13 @@ import { api } from "../lib/ipc";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
   IconChevronDown,
-  IconHeart,
   IconLibrary,
   IconMixes,
   IconPlus,
   IconResonance,
-  IconSources,
   IconStage,
   IconTrash,
+  IconWinClose,
   SourceIcon,
 } from "./AwaseIcons";
 import { PlaylistCover } from "./PlaylistCover";
@@ -25,6 +24,7 @@ interface SidebarProps {
   sourceFilter: SourceKind | "all" | "liked";
   onSelectSourceFilter: (filter: SourceKind | "all" | "liked") => void;
   statuses: SourceStatus[];
+  sourceCounts?: Partial<Record<SourceKind, number>>;
   playlists: Playlist[];
   selectedPlaylistId: string | null;
   onSelectPlaylist: (id: string) => void;
@@ -42,6 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   sourceFilter,
   onSelectSourceFilter,
   statuses,
+  sourceCounts = {},
   playlists,
   selectedPlaylistId,
   onSelectPlaylist,
@@ -105,7 +106,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
       <div className="shrink-0 px-3 pt-3 pb-2.5 space-y-2.5 border-b border-white/[0.06]">
         <nav className="space-y-0.5">
           {navItems.map((item) => {
-            const active = activeView === item.id;
+            const active =
+              activeView === item.id && !(item.id === "library" && selectedPlaylistId);
             return (
               <button
                 key={item.id}
@@ -134,50 +136,41 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         </nav>
 
         <div>
-          <button
-            type="button"
-            onClick={() => setSourcesOpen((v) => !v)}
-            className="w-full px-3.5 py-1.5 rounded-lg flex items-center justify-between text-xs font-semibold tracking-wide text-slate-300 hover:text-white hover:bg-white/[0.04] uppercase transition-colors cursor-pointer"
-          >
-            <span>{t.sourcesTitle}</span>
-            <IconChevronDown
-              size={14}
-              className={`text-slate-400 transition-transform duration-200 ${
-                sourcesOpen ? "rotate-180" : ""
-              }`}
-            />
-          </button>
+          <div className="px-3 py-1 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setSourcesOpen((v) => !v)}
+              className="flex items-center gap-1.5 py-1 rounded-md text-[11px] font-semibold tracking-[0.08em] text-slate-500 hover:text-slate-300 uppercase transition-colors cursor-pointer"
+            >
+              <span>{t.sourcesTitle}</span>
+              <IconChevronDown
+                size={12}
+                className={`text-slate-500 transition-transform duration-200 ${
+                  sourcesOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          </div>
 
           <div
             className={`grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              sourcesOpen ? "grid-rows-[1fr] opacity-100 mt-1.5" : "grid-rows-[0fr] opacity-0 mt-0"
+              sourcesOpen ? "grid-rows-[1fr] opacity-100 mt-1" : "grid-rows-[0fr] opacity-0 mt-0"
             }`}
           >
             <div className="overflow-hidden space-y-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectSourceFilter("liked");
-                  onSelectView("library");
-                }}
-                className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer ${
-                  activeView === "library" && sourceFilter === "liked" && !selectedPlaylistId
-                    ? "bg-white/[0.1] text-white font-medium"
-                    : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <IconHeart size={15} filled={likedCount > 0} className="text-cyanpulse" />
-                  <span>{t.favorites}</span>
-                </span>
-                <span className="text-xs font-medium text-slate-300 tabular-nums">{likedCount}</span>
-              </button>
-
               {SOURCE_ORDER.filter((sourceId) => {
                 const status = statuses.find((s) => s.source === sourceId);
                 return status?.connected ?? false;
               }).map((sourceId) => {
                 const meta = SOURCE_META[sourceId];
+                const status = statuses.find((s) => s.source === sourceId);
+                const count = sourceCounts[sourceId] ?? 0;
+                const detailLower = (status?.details ?? "").toLowerCase();
+                const hasAuthIssue =
+                  detailLower.includes("expired") ||
+                  detailLower.includes("error") ||
+                  detailLower.includes("relog") ||
+                  detailLower.includes("invalid");
                 const active =
                   activeView === "library" && sourceFilter === sourceId && !selectedPlaylistId;
 
@@ -189,7 +182,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       onSelectSourceFilter(sourceId);
                       onSelectView("library");
                     }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer ${
                       active
                         ? "bg-white/[0.1] text-white font-medium"
                         : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
@@ -199,7 +192,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       <SourceIcon source={sourceId} size={16} />
                       <span className="truncate">{meta.name}</span>
                     </span>
-                    <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]" />
+                    {hasAuthIssue ? (
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-amber-400" />
+                    ) : count > 0 ? (
+                      <span className="text-[11px] font-medium text-white/35 tabular-nums shrink-0">
+                        {count}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -208,17 +207,17 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col px-3.5 pt-3 pb-3">
-        <div className="px-2 mb-2 flex items-center justify-between shrink-0">
+      <div className="flex-1 min-h-0 flex flex-col px-3 pt-3 pb-3">
+        <div className="px-3 mb-1.5 flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={() => setPlaylistsOpen((v) => !v)}
-            className="flex items-center gap-1.5 px-1.5 py-1 rounded-md text-xs font-semibold tracking-wide text-slate-300 hover:text-white uppercase cursor-pointer"
+            className="flex items-center gap-1.5 py-1 rounded-md text-[11px] font-semibold tracking-[0.08em] text-slate-500 hover:text-slate-300 uppercase transition-colors cursor-pointer"
           >
             <span>{t.playlists}</span>
             <IconChevronDown
-              size={13}
-              className={`text-slate-400 transition-transform duration-200 ${
+              size={12}
+              className={`text-slate-500 transition-transform duration-200 ${
                 playlistsOpen ? "rotate-180" : ""
               }`}
             />
@@ -226,25 +225,31 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           <button
             type="button"
             onClick={() => {
-              setPlaylistsOpen(true);
-              setCreating((v) => !v);
+              if (creating) {
+                setCreating(false);
+                setDraftName("");
+                setDraftCover(null);
+              } else {
+                setPlaylistsOpen(true);
+                setCreating(true);
+              }
             }}
-            aria-label="Create playlist"
-            className="p-1 rounded-md text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+            aria-label={creating ? "Cancel" : "Create playlist"}
+            className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
-            <IconPlus size={15} />
+            {creating ? <IconWinClose size={12} /> : <IconPlus size={14} />}
           </button>
         </div>
 
         {playlistsOpen && (
           <>
             {creating && (
-              <form onSubmit={handleSubmitPlaylist} className="mb-2 px-1 shrink-0 flex items-center gap-1.5">
+              <form onSubmit={handleSubmitPlaylist} className="mb-1.5 px-3 py-1 shrink-0 flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => void pickDraftCover()}
                   aria-label={language === "ru" ? "Выбрать обложку" : "Choose cover"}
-                  className="w-8 h-8 rounded-lg bg-[#12151C] border border-white/[0.14] hover:border-cyanpulse/50 overflow-hidden shrink-0 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                  className="w-8 h-8 rounded-[6px] bg-white/[0.06] border border-white/[0.1] hover:border-white/[0.25] overflow-hidden shrink-0 flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer"
                 >
                   {draftCover ? (
                     <img src={draftCover} alt="" className="w-full h-full object-cover" />
@@ -256,18 +261,30 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                     </svg>
                   )}
                 </button>
-                <input
-                  type="text"
-                  autoFocus
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  placeholder={t.playlistPlaceholder}
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-[#12151C] border border-cyanpulse/40 text-xs text-white placeholder:text-slate-400 focus:outline-none"
-                />
+                <div className="relative flex-1 min-w-0 flex items-center">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setCreating(false);
+                        setDraftName("");
+                        setDraftCover(null);
+                      }
+                    }}
+                    placeholder={t.playlistPlaceholder}
+                    className="w-full h-8 pl-2.5 pr-6 rounded-[6px] bg-white/[0.06] border border-transparent focus:border-white/[0.22] text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors"
+                  />
+                  <span className="absolute right-2 text-[11px] text-slate-500 pointer-events-none select-none">
+                    ↵
+                  </span>
+                </div>
               </form>
             )}
 
-            <div className="flex-1 min-h-0 overflow-y-auto awase-scroll space-y-0.5 pr-1">
+            <div className="flex-1 min-h-0 overflow-y-auto awase-scroll space-y-0.5">
               <div
                 onClick={() => {
                   onSelectSourceFilter("liked");
@@ -281,13 +298,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               >
                 <span className="flex items-center gap-2.5 truncate min-w-0">
                   <PlaylistCover isLiked size="sm" />
-                  <span className="truncate">
-                    {language === "ru" ? "Liked Songs" : "Liked Songs"}
+                  <span className="truncate">Liked Songs</span>
+                </span>
+                {likedCount > 0 && (
+                  <span className="text-[11px] font-medium text-white/35 tabular-nums shrink-0">
+                    {likedCount}
                   </span>
-                </span>
-                <span className="text-xs font-medium text-slate-400 tabular-nums shrink-0">
-                  {likedCount}
-                </span>
+                )}
               </div>
 
               {playlists.map((pl) => {
@@ -311,13 +328,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                         <span className="truncate">{pl.name}</span>
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
-                        <span
-                          className={`text-xs font-medium text-slate-400 tabular-nums ${
-                            confirmDeleteId === pl.id ? "hidden" : "group-hover:hidden"
-                          }`}
-                        >
-                          {pl.trackCount}
-                        </span>
+                        {pl.trackCount > 0 && (
+                          <span
+                            className={`text-[11px] font-medium text-white/35 tabular-nums ${
+                              confirmDeleteId === pl.id ? "hidden" : "group-hover:hidden"
+                            }`}
+                          >
+                            {pl.trackCount}
+                          </span>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -351,51 +370,42 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         )}
       </div>
 
-      <div className="shrink-0 px-3 py-2.5 border-t border-white/[0.06] flex items-center gap-1.5">
-        {wrappedEnabled && (
+      {wrappedEnabled && (
+        <div className="shrink-0 px-3 py-2 border-t border-white/[0.06]">
           <button
             type="button"
             onClick={() => onSelectView("wrapped")}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
+            className={`group relative w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-[13px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer ${
               activeView === "wrapped"
-                ? "bg-white/[0.09] border-white/[0.12] text-white"
-                : "border-transparent bg-white/[0.03] text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                ? "bg-white/[0.08] text-white"
+                : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
             }`}
           >
+            {activeView === "wrapped" && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-r-full bg-cyanpulse shadow-[0_0_8px_rgb(var(--awase-accent-rgb)/0.75)]" />
+            )}
             <svg
-              width="14"
-              height="14"
+              width="17"
+              height="17"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.9"
+              strokeWidth="1.85"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className={activeView === "wrapped" ? "text-cyanpulse" : "text-slate-400"}
+              className={`shrink-0 transition-colors ${
+                activeView === "wrapped" ? "text-cyanpulse" : "text-slate-400 group-hover:text-slate-200"
+              }`}
             >
               <path d="M3 3v18h18" />
               <path d="M18 17V9" />
               <path d="M13 17V5" />
               <path d="M8 17v-3" />
             </svg>
-            <span className="truncate">{language === "ru" ? "Итоги" : "Wrapped"}</span>
+            <span className="truncate">{language === "ru" ? "Статистика" : "Stats"}</span>
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => onSelectView("sources")}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
-            activeView === "sources"
-              ? "bg-white/[0.09] border-white/[0.12] text-white"
-              : "border-transparent bg-white/[0.03] text-slate-300 hover:text-white hover:bg-white/[0.06]"
-          }`}
-        >
-          <span className={activeView === "sources" ? "text-cyanpulse" : "text-slate-400"}>
-            <IconSources size={14} />
-          </span>
-          <span className="truncate">{t.navSettings}</span>
-        </button>
-      </div>
+        </div>
+      )}
     </aside>
   );
 });

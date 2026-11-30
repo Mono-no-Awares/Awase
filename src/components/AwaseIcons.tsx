@@ -9,7 +9,7 @@ interface IconProps {
   size?: number;
 }
 
-export const AwaseLogo: React.FC<IconProps> = ({ className = "", size = 28 }) => (
+export const AwaseLogoClassic: React.FC<IconProps> = ({ className = "", size = 28 }) => (
   <svg
     width={size}
     height={size}
@@ -38,6 +38,47 @@ export const AwaseLogo: React.FC<IconProps> = ({ className = "", size = 28 }) =>
     />
     <rect x="13" y="20.6" width="10" height="2.4" rx="1.2" fill="#FFFFFF" />
     <circle cx="18" cy="17.2" r="2.1" fill="#A78BFA" />
+  </svg>
+);
+
+export const AwaseLogo: React.FC<IconProps> = ({ className = "", size = 28 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 36 36"
+    fill="none"
+    shapeRendering="geometricPrecision"
+    className={className}
+  >
+    <defs>
+      <linearGradient id="awaseBg" x1="4" y1="3" x2="32" y2="33" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#1B1829" />
+        <stop offset="100%" stopColor="#0D0E14" />
+      </linearGradient>
+      <linearGradient id="awaseWing" x1="18" y1="7" x2="27" y2="27" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#DDD6FE" />
+        <stop offset="100%" stopColor="#A78BFA" />
+      </linearGradient>
+    </defs>
+    <rect
+      x="1.5"
+      y="1.5"
+      width="33"
+      height="33"
+      rx="9.5"
+      fill="url(#awaseBg)"
+      stroke="rgba(196,181,253,0.28)"
+      strokeWidth="1.2"
+    />
+    <path
+      d="M18 7.2L8.8 27H13.1L18 15.6V7.2Z"
+      fill="#FFFFFF"
+    />
+    <path
+      d="M18 7.2L27.2 27H22.9L18 15.6V7.2Z"
+      fill="url(#awaseWing)"
+    />
+    <rect x="12.6" y="20.4" width="10.8" height="2.5" rx="1.25" fill="#F8FAFC" />
   </svg>
 );
 
@@ -79,13 +120,14 @@ export const IconLibrary: React.FC<IconProps> = ({ className = "", size = 19 }) 
 
 export const IconSources: React.FC<IconProps> = ({ className = "", size = 19 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" shapeRendering="geometricPrecision" className={className}>
-    <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
     <path
-      d="M12 3.5V6M12 18V20.5M3.5 12H6M18 12H20.5M6 6L7.8 7.8M16.2 16.2L18 18M18 6L16.2 7.8M7.8 16.2L6 18"
+      d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.75"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
+    <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.75" />
   </svg>
 );
 
@@ -202,8 +244,9 @@ export const IconEqualizer: React.FC<IconProps> = ({ className = "", size = 19 }
 
 export const IconQueue: React.FC<IconProps> = ({ className = "", size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" shapeRendering="geometricPrecision" className={className}>
-    <path d="M4 6.5H19.5M4 11.5H19.5M11.5 16.5H19.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    <path d="M4.2 14.5L8.6 17L4.2 19.5V14.5Z" fill="currentColor" />
+    <rect x="4" y="4.5" width="16" height="4.8" rx="1.6" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M5.5 13.5H18.5" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeOpacity="0.8" />
+    <path d="M7.5 18H16.5" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeOpacity="0.5" />
   </svg>
 );
 
@@ -319,9 +362,43 @@ export const IconWinMin: React.FC<IconProps> = ({ className = "", size = 12 }) =
 
 export const IconLyrics: React.FC<IconProps> = ({ className = "", size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" shapeRendering="geometricPrecision" className={className}>
-    <path d="M5 7H19M5 12H15M5 17H11" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-    <circle cx="17.5" cy="16.5" r="2.5" stroke="currentColor" strokeWidth="1.8" />
-    <path d="M20 16.5V10.5L17 11.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="9" y="3.5" width="6" height="10" rx="3" stroke="currentColor" strokeWidth="1.85" />
+    <path d="M6.5 10.5C6.5 13.5 9 16 12 16C15 16 17.5 13.5 17.5 10.5" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" />
+    <path d="M12 16V20M9 20H15" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" />
+  </svg>
+);
+
+export const IconClock: React.FC<IconProps> = ({ className = "", size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" shapeRendering="geometricPrecision" className={className}>
+    <circle cx="12" cy="12.5" r="8.2" stroke="currentColor" strokeWidth="1.65" />
+    <path d="M12 8.2V12.5L15 14.3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="12" cy="12.5" r="1" fill="currentColor" />
+    <path d="M9.5 2.5H14.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" />
+  </svg>
+);
+
+export const IconMoreHorizontal: React.FC<IconProps> = ({ className = "", size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" shapeRendering="geometricPrecision" className={className}>
+    <circle cx="6" cy="12" r="1.75" />
+    <circle cx="12" cy="12" r="1.75" />
+    <circle cx="18" cy="12" r="1.75" />
+  </svg>
+);
+
+export const IconSparkles: React.FC<IconProps> = ({ className = "", size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" shapeRendering="geometricPrecision" className={className}>
+    <path
+      d="M12 3.5L13.9 9.1L19.5 11L13.9 12.9L12 18.5L10.1 12.9L4.5 11L10.1 9.1L12 3.5Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M18.5 16.5L19.3 18.7L21.5 19.5L19.3 20.3L18.5 22.5L17.7 20.3L15.5 19.5L17.7 18.7L18.5 16.5Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
   </svg>
 );
 

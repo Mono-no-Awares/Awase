@@ -6,7 +6,6 @@ interface LiquidAuroraCanvasProps {
   isPlaying: boolean;
   accentColor: string;
   secondaryColor: string;
-  gamingMode?: boolean;
   mousePos?: { x: number; y: number } | null;
 }
 
@@ -129,7 +128,6 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
   isPlaying,
   accentColor,
   secondaryColor,
-  gamingMode = false,
   mousePos = null,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -162,7 +160,7 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || gamingMode) return;
+    if (!canvas) return;
 
     const gl = canvas.getContext("webgl", {
       alpha: false,
@@ -290,9 +288,7 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, [gamingMode]);
-
-  if (gamingMode) return null;
+  }, []);
 
   return <canvas ref={canvasRef} className="w-full h-full block" />;
 };

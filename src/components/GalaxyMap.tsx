@@ -43,13 +43,11 @@ function hashStr(s: string): number {
   return h >>> 0;
 }
 
-function colorForArtist(artist: string, source: Track["source"]): { core: string; glow: string } {
-  const h = hashStr(artist.toLowerCase());
-  const hue = h % 360;
-  const sat = source === "yandex" ? 86 : source === "soundcloud" ? 90 : 78;
+function colorForSource(source: Track["source"]): { core: string; glow: string } {
+  const hex = SOURCE_META[source]?.accent ?? "#E2E8F0";
   return {
-    core: `hsl(${hue}, ${sat}%, 76%)`,
-    glow: `hsla(${hue}, ${sat}%, 64%, 0.45)`,
+    core: hex,
+    glow: `${hex}73`,
   };
 }
 
@@ -115,7 +113,7 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
       const localR = 12 + ((h >> 8) % 52);
       const isHub = !seenHub.has(artistKey);
       seenHub.add(artistKey);
-      const col = colorForArtist(track.artist, track.source);
+      const col = colorForSource(track.source);
       return {
         track,
         x: center.x + Math.cos(localA) * localR,
@@ -323,16 +321,6 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
         }
       }
 
-      if (cam.zoom >= 1.08) {
-        const labelAlpha = Math.min(0.65, (cam.zoom - 1.05) * 0.9);
-        ctx.font = `600 ${Math.max(8, 10.5 / cam.zoom)}px "Space Grotesk", sans-serif`;
-        ctx.textAlign = "center";
-        ctx.fillStyle = `rgba(226, 232, 240, ${labelAlpha.toFixed(2)})`;
-        for (const lbl of artistLabels) {
-          ctx.fillText(lbl.name, lbl.x, lbl.y - 16 / cam.zoom);
-        }
-      }
-
       for (const st of stars) {
         const isCurrent = currentTrack?.id === st.track.id;
         const isHover = hovId === st.track.id;
@@ -370,15 +358,40 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
         ctx.fill();
 
         if (isCurrent) {
+          const radarPhase = (t * 0.7) % 1;
+          const radarR = r * (1.8 + radarPhase * 3.4);
+          const radarAlpha = Math.max(0, (1 - radarPhase) * 0.75);
           ctx.save();
+          ctx.strokeStyle = `${coverPalette.primary}`;
+          ctx.globalAlpha = radarAlpha;
+          ctx.lineWidth = 1.6 / cam.zoom;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, radarR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.85;
           ctx.strokeStyle = `${coverPalette.primary}CC`;
           ctx.lineWidth = 1.35 / cam.zoom;
           ctx.setLineDash([4 / cam.zoom, 4 / cam.zoom]);
           ctx.beginPath();
-          ctx.arc(st.x, st.y, r * 2.7, t * 0.8, t * 0.8 + Math.PI * 2);
+          ctx.arc(st.x, st.y, r * 2.5, t * 0.8, t * 0.8 + Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
+      }
+
+      if (cam.zoom >= 1.08) {
+        const labelAlpha = Math.min(0.85, (cam.zoom - 1.05) * 0.95);
+        ctx.save();
+        ctx.font = `600 ${Math.max(8, 10.5 / cam.zoom)}px "Space Grotesk", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.shadowColor = "rgba(0,0,0,0.92)";
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = `rgba(241, 245, 249, ${labelAlpha.toFixed(2)})`;
+        for (const lbl of artistLabels) {
+          ctx.fillText(lbl.name, lbl.x, lbl.y - 10 / cam.zoom);
+        }
+        ctx.restore();
       }
 
       ctx.restore();
@@ -428,8 +441,16 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
 
   const isRu = language === "ru";
 
+  const presentSources = Array.from(new Set(stars.map((s) => s.track.source)));
+
   return (
-    <div className="relative w-full h-[560px] rounded-3xl overflow-hidden border border-white/[0.08] bg-[#050507] select-none shadow-[inset_0_0_80px_rgba(0,0,0,0.9)]">
+    <div
+      className="relative w-full h-[calc(100vh-200px)] min-h-[520px] rounded-3xl overflow-hidden bg-[#050507] select-none"
+      style={{
+        WebkitMaskImage: "radial-gradient(ellipse 96% 94% at 50% 50%, black 75%, transparent 100%)",
+        maskImage: "radial-gradient(ellipse 96% 94% at 50% 50%, black 75%, transparent 100%)",
+      }}
+    >
       {stars.length === 0 ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-sm">
           {isRu
@@ -494,49 +515,73 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
         />
       )}
 
-      <div className="absolute top-4 left-4 pointer-events-none flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/55 border border-white/[0.08] backdrop-blur-xl text-[11px] text-slate-300">
-        <span
-          className="w-2 h-2 rounded-full animate-pulse"
-          style={{
-            backgroundColor: coverPalette.primary,
-            boxShadow: `0 0 8px ${coverPalette.primary}`,
-          }}
-        />
-        <span>
-          {isRu
-            ? `${stars.length} звёзд · тяни и приближай, клик — играть`
-            : `${stars.length} stars · drag & zoom to explore, click to play`}
-        </span>
+      <div className="absolute top-4 left-4 pointer-events-none space-y-2">
+        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/55 border border-white/[0.08] backdrop-blur-xl text-[11px] text-slate-300 w-fit">
+          <span
+            className="w-2 h-2 rounded-full animate-pulse"
+            style={{
+              backgroundColor: coverPalette.primary,
+              boxShadow: `0 0 8px ${coverPalette.primary}`,
+            }}
+          />
+          <span>
+            {isRu
+              ? `${stars.length} звёзд · тяни и приближай, клик — играть`
+              : `${stars.length} stars · drag & zoom to explore, click to play`}
+          </span>
+        </div>
+
+        {presentSources.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md text-[10px] text-slate-300/85 w-fit">
+            {presentSources.map((srcId) => {
+              const meta = SOURCE_META[srcId];
+              return (
+                <span key={srcId} className="inline-flex items-center gap-1.5">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: meta.accent }}
+                  />
+                  <span>{meta.name}</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      <div className="absolute bottom-4 right-4 flex items-center gap-1 p-1 rounded-full bg-black/60 border border-white/[0.1] backdrop-blur-xl">
+      <div className="absolute bottom-4 right-4 flex items-center p-1 rounded-full bg-black/60 border border-white/[0.1] backdrop-blur-xl">
         {currentTrack && stars.some((s) => s.track.id === currentTrack.id) && (
-          <button
-            type="button"
-            onClick={focusCurrentTrack}
-            className="px-2.5 h-7 rounded-full text-[11px] font-medium text-white/85 hover:text-white hover:bg-white/[0.1] cursor-pointer"
-          >
-            {isRu ? "К треку" : "Focus"}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={focusCurrentTrack}
+              className="px-3 h-8 rounded-full text-[11px] font-medium text-white/85 hover:text-white hover:bg-white/[0.1] cursor-pointer"
+            >
+              {isRu ? "К треку" : "Focus"}
+            </button>
+            <span className="w-px h-4 bg-white/[0.1]" />
+          </>
         )}
         <button
           type="button"
           onClick={() => {
             camRef.current.targetZoom = Math.min(2.9, camRef.current.targetZoom * 1.25);
           }}
-          className="w-7 h-7 rounded-full text-xs font-semibold text-white/80 hover:text-white hover:bg-white/[0.1] cursor-pointer"
+          className="w-9 h-8 rounded-full text-xs font-semibold text-white/80 hover:text-white hover:bg-white/[0.1] cursor-pointer"
         >
           +
         </button>
+        <span className="w-px h-4 bg-white/[0.1]" />
         <button
           type="button"
           onClick={() => {
             camRef.current.targetZoom = Math.max(0.55, camRef.current.targetZoom * 0.8);
           }}
-          className="w-7 h-7 rounded-full text-xs font-semibold text-white/80 hover:text-white hover:bg-white/[0.1] cursor-pointer"
+          className="w-9 h-8 rounded-full text-xs font-semibold text-white/80 hover:text-white hover:bg-white/[0.1] cursor-pointer"
         >
           −
         </button>
+        <span className="w-px h-4 bg-white/[0.1]" />
         <button
           type="button"
           onClick={() => {
@@ -544,7 +589,7 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
             camRef.current.targetY = 0;
             camRef.current.targetZoom = 1;
           }}
-          className="px-2.5 h-7 rounded-full text-[11px] font-medium text-white/80 hover:text-white hover:bg-white/[0.1] cursor-pointer"
+          className="px-3 h-8 rounded-full text-[11px] font-medium text-white/80 hover:text-white hover:bg-white/[0.1] cursor-pointer"
         >
           {isRu ? "Центр" : "Reset"}
         </button>

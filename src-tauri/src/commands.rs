@@ -694,10 +694,8 @@ pub fn get_source_statuses(state: State<'_, AppState>) -> Result<Vec<SourceStatu
             details: "SoundCloud".to_string(),
             has_credentials: sc
                 .as_ref()
-                .map(|c| {
-                    c.0.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false)
-                        || c.2.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false)
-                })
+                .and_then(|c| c.0.as_deref())
+                .map(|s| !s.trim().is_empty())
                 .unwrap_or(false),
         },
         SourceStatus {
@@ -2444,6 +2442,74 @@ pub async fn connect_vk_webview(
 }
 
 #[tauri::command]
+pub async fn open_soundcloud_auth(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SourceStatus, String> {
+    if let Some(existing) = app.get_webview_window("sc-auth") {
+        let _ = existing.close();
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    }
+
+    let auth_url = "https://soundcloud.com/signin";
+    let parsed_url: Url = auth_url.parse().map_err(|e: url::ParseError| e.to_string())?;
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
+    let tx_slot = Arc::new(Mutex::new(Some(tx)));
+
+    let win = tauri::WebviewWindowBuilder::new(
+        &app,
+        "sc-auth",
+        tauri::WebviewUrl::External(parsed_url.clone()),
+    )
+    .title("SoundCloud Login — Awase")
+    .inner_size(920.0, 700.0)
+    .center()
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    let tx_close = Arc::clone(&tx_slot);
+    let win_clone = win.clone();
+    let win_poll = win.clone();
+    let tx_poll = Arc::clone(&tx_slot);
+    win.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            if let Some(sender) = tx_close.lock().take() {
+                let _ = sender.send(Err("SoundCloud login window closed".to_string()));
+            }
+        }
+    });
+
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+            if tx_poll.lock().is_none() {
+                break;
+            }
+            let all_cookies = win_poll
+                .cookies()
+                .or_else(|_| win_poll.cookies_for_url(parsed_url.clone()))
+                .unwrap_or_default();
+            if let Some(tok_cookie) = all_cookies.into_iter().find(|c| {
+                let d = c.domain().unwrap_or("");
+                (d.is_empty() || d.contains("soundcloud.com"))
+                    && c.name() == "oauth_token"
+                    && !c.value().trim().is_empty()
+            }) {
+                let val = tok_cookie.value().trim().to_string();
+                if let Some(sender) = tx_poll.lock().take() {
+                    let _ = sender.send(Ok(val));
+                }
+                break;
+            }
+        }
+    });
+
+    let token = rx.await.map_err(|_| "SoundCloud login canceled".to_string())??;
+    let _ = win_clone.close();
+    connect_soundcloud_token(state, token, None).await
+}
+
+#[tauri::command]
 pub async fn sync_vk_library(state: State<'_, AppState>) -> Result<usize, String> {
     let token = state
         .db
@@ -2551,9 +2617,11 @@ pub async fn open_remote_playlist(
 ) -> Result<Vec<Track>, String> {
     match source {
         SourceKind::SoundCloud => {
-            let cached = state.db.get_credentials(SourceKind::SoundCloud)?.and_then(|c| c.1);
+            let sc_creds = state.db.get_credentials(SourceKind::SoundCloud)?;
+            let sc_oauth = sc_creds.as_ref().and_then(|c| c.0.clone());
+            let cached = sc_creds.and_then(|c| c.1);
             let cid = soundcloud::resolve_client_id(&state.http, cached.as_deref()).await?;
-            soundcloud::fetch_playlist_tracks(&state.http, &cid, &playlist_id).await
+            soundcloud::fetch_playlist_tracks(&state.http, &cid, &playlist_id, sc_oauth.as_deref()).await
         }
         SourceKind::YouTube => youtube::fetch_playlist_tracks(&state.http, &playlist_id).await,
         SourceKind::Vk => {

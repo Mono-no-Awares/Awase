@@ -87,11 +87,11 @@ export const api = {
       token,
       profileHandle: profileHandle ?? null,
     }),
+  openSoundcloudAuth: () => invoke<SourceStatus>("open_soundcloud_auth"),
   syncSoundcloudLibrary: () => invoke<number>("sync_soundcloud_library"),
   disconnectSource: (source: SourceKind) => invoke<void>("disconnect_source", { source }),
   getProcessMemoryMb: () => invoke<number>("get_process_memory_mb"),
   showMainWindow: () => invoke<void>("show_main_window"),
-  setGamingMode: (enabled: boolean) => invoke<void>("set_gaming_mode", { enabled }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
   updateDiscordPresence: (payload: {
     enabled: boolean;

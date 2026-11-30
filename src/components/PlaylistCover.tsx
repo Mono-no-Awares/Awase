@@ -21,7 +21,7 @@ export const PlaylistCover: React.FC<PlaylistCoverProps> = ({
     return (
       <div
         className={`flex items-center justify-center shrink-0 overflow-hidden ${
-          size === "lg" ? "w-20 h-20 rounded-2xl" : "w-6 h-6 rounded-lg"
+          size === "lg" ? "w-20 h-20 rounded-2xl" : "w-8 h-8 rounded-[6px]"
         } ${className}`}
         style={{
           background:
@@ -43,7 +43,7 @@ export const PlaylistCover: React.FC<PlaylistCoverProps> = ({
     return (
       <div
         className={`shrink-0 overflow-hidden bg-[#12151C] border border-white/[0.1] flex items-center justify-center ${
-          size === "lg" ? "w-20 h-20 rounded-2xl" : "w-6 h-6 rounded-lg"
+          size === "lg" ? "w-20 h-20 rounded-2xl" : "w-8 h-8 rounded-[6px]"
         } ${className}`}
       >
         <CoverArt
@@ -63,7 +63,7 @@ export const PlaylistCover: React.FC<PlaylistCoverProps> = ({
     return (
       <div
         className={`shrink-0 overflow-hidden bg-[#12151C] border border-white/[0.1] grid grid-cols-2 grid-rows-2 ${
-          size === "lg" ? "w-20 h-20 rounded-2xl" : "w-6 h-6 rounded-lg"
+          size === "lg" ? "w-20 h-20 rounded-2xl" : "w-8 h-8 rounded-[6px]"
         } ${className}`}
       >
         {tiles.map((url, idx) => (
@@ -82,7 +82,7 @@ export const PlaylistCover: React.FC<PlaylistCoverProps> = ({
   return (
     <div
       className={`shrink-0 overflow-hidden bg-white/[0.07] border border-white/[0.08] flex items-center justify-center ${
-        size === "lg" ? "w-20 h-20 rounded-2xl" : "w-6 h-6 rounded-lg"
+        size === "lg" ? "w-20 h-20 rounded-2xl" : "w-8 h-8 rounded-[6px]"
       } ${className}`}
     >
       <IconLibrary size={size === "lg" ? 28 : 13} className="text-slate-400" />

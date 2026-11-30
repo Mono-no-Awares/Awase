@@ -1243,24 +1243,71 @@ pub async fn fetch_playlist_tracks(
     client: &Client,
     client_id: &str,
     playlist_id: &str,
+    oauth_token: Option<&str>,
 ) -> Result<Vec<Track>, String> {
     let pid = playlist_id.strip_prefix("sc_pl_").unwrap_or(playlist_id);
-    let url = format!("https://api-v2.soundcloud.com/playlists/{}", pid);
-    let resp = client
-        .get(&url)
-        .query(&[("client_id", client_id)])
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("SoundCloud playlist HTTP {}", resp.status()));
+    let mut urls = Vec::new();
+    if pid.contains("system-playlists") {
+        let encoded = pid.replace(':', "%3A");
+        urls.push(format!("https://api-v2.soundcloud.com/system-playlists/{}", encoded));
+        urls.push(format!("https://api-v2.soundcloud.com/system-playlists/{}", pid));
+        urls.push(format!("https://api-v2.soundcloud.com/playlists/{}", pid));
+    } else {
+        urls.push(format!("https://api-v2.soundcloud.com/playlists/{}", pid));
+        let encoded = pid.replace(':', "%3A");
+        urls.push(format!("https://api-v2.soundcloud.com/system-playlists/{}", encoded));
     }
-    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+
+    let mut json_opt: Option<Value> = None;
+    let mut last_status = 0u16;
+    for url in urls {
+        let mut req = client.get(&url).query(&[("client_id", client_id)]);
+        if let Some(tok) = oauth_token.filter(|s| !s.is_empty()) {
+            req = req.header("Authorization", format!("OAuth {}", tok));
+        }
+        if let Ok(resp) = req.send().await {
+            if resp.status().is_success() {
+                if let Ok(j) = resp.json::<Value>().await {
+                    json_opt = Some(j);
+                    break;
+                }
+            } else {
+                last_status = resp.status().as_u16();
+            }
+        }
+    }
+
+    let json = json_opt.ok_or_else(|| format!("SoundCloud playlist HTTP {}", last_status))?;
     let mut out = Vec::new();
+    let mut missing_ids = Vec::new();
     if let Some(items) = json.get("tracks").and_then(|t| t.as_array()) {
         for item in items {
             if let Some(tr) = parse_track(item, false) {
                 out.push(tr);
+            } else if let Some(id) = item.get("id").and_then(|v| v.as_i64()) {
+                missing_ids.push(id.to_string());
+            }
+        }
+    }
+    if !missing_ids.is_empty() {
+        for chunk in missing_ids.chunks(50) {
+            let ids_param = chunk.join(",");
+            let mut req = client
+                .get("https://api-v2.soundcloud.com/tracks")
+                .query(&[("ids", ids_param.as_str()), ("client_id", client_id)]);
+            if let Some(tok) = oauth_token.filter(|s| !s.is_empty()) {
+                req = req.header("Authorization", format!("OAuth {}", tok));
+            }
+            if let Ok(resp) = req.send().await {
+                if resp.status().is_success() {
+                    if let Ok(arr) = resp.json::<Vec<Value>>().await {
+                        for item in arr {
+                            if let Some(tr) = parse_track(&item, false) {
+                                out.push(tr);
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1268,20 +1315,33 @@ pub async fn fetch_playlist_tracks(
 }
 
 fn parse_sc_playlist_item(item: &Value) -> Option<crate::models::Playlist> {
-    let pid_str = if let Some(n) = item.get("id").and_then(|v| v.as_i64()) {
+    let urn_str = item.get("urn").and_then(|v| v.as_str()).unwrap_or("");
+    let is_sys = item.get("kind").and_then(|v| v.as_str()) == Some("system-playlist")
+        || urn_str.contains("system-playlists");
+    let pid_str = if is_sys && !urn_str.is_empty() {
+        urn_str.to_string()
+    } else if let Some(n) = item.get("id").and_then(|v| v.as_i64()) {
         n.to_string()
     } else if let Some(s) = item.get("id").and_then(|v| v.as_str()) {
         s.to_string()
+    } else if !urn_str.is_empty() {
+        urn_str.to_string()
     } else {
         return None;
     };
-    let title = item.get("title").and_then(|v| v.as_str())?.trim().to_string();
+    let title = item
+        .get("short_title")
+        .or_else(|| item.get("title"))
+        .and_then(|v| v.as_str())?
+        .trim()
+        .to_string();
     if title.is_empty() {
         return None;
     }
     let count = item.get("track_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
     let cover = item
-        .get("artwork_url")
+        .get("calculated_artwork_url")
+        .or_else(|| item.get("artwork_url"))
         .and_then(|v| v.as_str())
         .or_else(|| {
             item.pointer("/tracks/0/artwork_url")
@@ -1317,35 +1377,101 @@ pub async fn fetch_mixed_selections(
     client_id: &str,
     oauth_token: Option<&str>,
 ) -> Result<Vec<crate::models::Playlist>, String> {
-    let mut req = client
-        .get("https://api-v2.soundcloud.com/mixed-selections")
-        .query(&[("client_id", client_id), ("limit", "12")]);
-    if let Some(tok) = oauth_token.filter(|s| !s.is_empty()) {
-        req = req.header("Authorization", format!("OAuth {}", tok));
-    }
-    let resp = req.send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Ok(Vec::new());
-    }
-    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
+    let mut mixed_for = Vec::new();
+    let mut personal = Vec::new();
+    let mut fallback = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    if let Some(selections) = json.get("collection").and_then(|c| c.as_array()) {
-        for sel in selections {
-            if let Some(items) = sel.pointer("/items/collection").and_then(|v| v.as_array()) {
-                for item in items {
-                    if let Some(pl) = parse_sc_playlist_item(item) {
-                        if seen.insert(pl.id.clone()) {
-                            out.push(pl);
+    let is_mixed_for = |s: &str| {
+        let l = s.to_lowercase();
+        l.contains("mixed for")
+            || l.contains("mixed-for")
+            || l.contains("personalized-mixes")
+            || l.contains("system-playlists")
+    };
+    let is_personal_str = |s: &str| {
+        let l = s.to_lowercase();
+        l.contains("made-for")
+            || l.contains("made for")
+            || l.contains("for-you")
+            || l.contains("for you")
+            || l.contains("your")
+            || l.contains("daily")
+            || l.contains("discover")
+            || l.contains("personal")
+            || l.contains("weekly")
+            || l.contains("system-playlist")
+    };
+
+    for endpoint in [
+        "https://api-v2.soundcloud.com/mixed-selections",
+        "https://api-v2.soundcloud.com/selections",
+    ] {
+        let mut req = client
+            .get(endpoint)
+            .query(&[("client_id", client_id), ("limit", "30")]);
+        if let Some(tok) = oauth_token.filter(|s| !s.is_empty()) {
+            req = req.header("Authorization", format!("OAuth {}", tok));
+        }
+        let Ok(resp) = req.send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(json) = resp.json::<Value>().await else {
+            continue;
+        };
+        if let Some(selections) = json.get("collection").and_then(|c| c.as_array()) {
+            for sel in selections {
+                let sel_urn = sel.get("urn").and_then(|v| v.as_str()).unwrap_or("");
+                let sel_title = sel.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let sel_feat = sel
+                    .get("tracking_feature_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let sel_mf = is_mixed_for(sel_urn) || is_mixed_for(sel_title) || is_mixed_for(sel_feat);
+                let sel_personal =
+                    is_personal_str(sel_urn) || is_personal_str(sel_title) || is_personal_str(sel_feat);
+
+                if let Some(items) = sel.pointer("/items/collection").and_then(|v| v.as_array()) {
+                    for item in items {
+                        if let Some(pl) = parse_sc_playlist_item(item) {
+                            if seen.insert(pl.id.clone()) {
+                                let item_kind = item.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+                                let item_urn = item.get("urn").and_then(|v| v.as_str()).unwrap_or("");
+                                if sel_mf || item_kind == "system-playlist" || is_mixed_for(item_urn) {
+                                    mixed_for.push(pl);
+                                } else if sel_personal || is_personal_str(item_urn) || is_personal_str(&pl.name) {
+                                    personal.push(pl);
+                                } else {
+                                    fallback.push(pl);
+                                }
+                            }
+                        }
+                    }
+                } else if let Some(pl) = parse_sc_playlist_item(sel) {
+                    if seen.insert(pl.id.clone()) {
+                        if sel_mf {
+                            mixed_for.push(pl);
+                        } else if sel_personal || is_personal_str(&pl.name) {
+                            personal.push(pl);
+                        } else {
+                            fallback.push(pl);
                         }
                     }
                 }
-            } else if let Some(pl) = parse_sc_playlist_item(sel) {
-                if seen.insert(pl.id.clone()) {
-                    out.push(pl);
-                }
             }
         }
+        if !mixed_for.is_empty() {
+            break;
+        }
     }
-    Ok(out)
+
+    if !mixed_for.is_empty() {
+        Ok(mixed_for)
+    } else if !personal.is_empty() {
+        Ok(personal)
+    } else {
+        Ok(fallback)
+    }
 }

@@ -2,6 +2,7 @@ import React from "react";
 import type { AppLanguage, EqualizerState } from "../types";
 import { TRANSLATIONS } from "../lib/i18n";
 import { IconEqualizer, IconWinClose } from "./AwaseIcons";
+import { CustomSelect } from "./CustomSelect";
 import { EqFader } from "./EqFader";
 
 interface EqualizerPopoverProps {
@@ -64,10 +65,20 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const curveD = buildEqCurvePath(eqState.bands, 340, 44);
+  const activePreset = EQ_PRESETS.find((p) => isPresetActive(eqState.bands, p.bands))?.name ?? "Custom";
+  const presetOptions = [
+    ...EQ_PRESETS.map((p) => ({
+      value: p.name,
+      label: `${language === "ru" ? "Пресет" : "Preset"}: ${language === "ru" ? p.ruName : p.name}`,
+    })),
+    ...(activePreset === "Custom"
+      ? [{ value: "Custom", label: language === "ru" ? "Пресет: Свой" : "Preset: Custom" }]
+      : []),
+  ];
 
   return (
     <div
-      className={`fixed right-6 bottom-28 z-50 w-[430px] rounded-2xl awase-glass border border-white/[0.12] shadow-2xl p-5 space-y-3.5 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`fixed right-10 bottom-28 z-50 w-[400px] rounded-2xl awase-glass border border-white/[0.12] shadow-2xl p-5 space-y-3.5 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open
           ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
           : "opacity-0 translate-y-3 scale-95 pointer-events-none"
@@ -85,9 +96,9 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => onUpdate({ ...eqState, bands: [0, 0, 0, 0, 0] })}
-              className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
+              className="text-[11px] font-medium text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              0 dB
+              {language === "ru" ? "Сброс" : "Reset"}
             </button>
             <button
               type="button"
@@ -130,63 +141,55 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
         </div>
       )}
 
-      <div className={disabled ? "space-y-3.5 opacity-35 pointer-events-none select-none grayscale" : "space-y-3.5"}>
+      <div className={disabled ? "space-y-3 opacity-35 pointer-events-none select-none grayscale" : "space-y-3"}>
+        <div className={`space-y-3 transition-opacity duration-200 ${eqState.enabled ? "opacity-100" : "opacity-45"}`}>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex-1 rounded-xl bg-[#0B0C10]/90 border border-white/[0.07] px-3 py-1.5">
+              <svg viewBox="0 0 340 44" className="w-full h-10 overflow-visible">
+                <defs>
+                  <linearGradient id="eqCurveFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="rgb(var(--awase-accent-rgb))" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="rgb(var(--awase-accent-rgb))" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <line x1="0" y1="22" x2="340" y2="22" stroke="rgba(255,255,255,0.12)" strokeDasharray="3 3" strokeWidth="1" />
+                <path d={`${curveD} L 340 44 L 0 44 Z`} fill="url(#eqCurveFill)" />
+                <path
+                  d={curveD}
+                  fill="none"
+                  stroke="rgb(var(--awase-accent-rgb))"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+            <div className="w-36 shrink-0">
+              <CustomSelect
+                value={activePreset}
+                options={presetOptions}
+                onChange={(val) => {
+                  const found = EQ_PRESETS.find((p) => p.name === val);
+                  if (found) onUpdate({ enabled: true, bands: found.bands });
+                }}
+              />
+            </div>
+          </div>
 
-      <div className="rounded-xl bg-[#0B0C10]/90 border border-white/[0.07] px-3 py-2">
-        <svg viewBox="0 0 340 44" className="w-full h-11 overflow-visible">
-          <defs>
-            <linearGradient id="eqCurveFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="rgb(var(--awase-accent-rgb))" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="rgb(var(--awase-accent-rgb))" stopOpacity="0.0" />
-            </linearGradient>
-          </defs>
-          <line x1="0" y1="22" x2="340" y2="22" stroke="rgba(255,255,255,0.12)" strokeDasharray="3 3" strokeWidth="1" />
-          <path d={`${curveD} L 340 44 L 0 44 Z`} fill="url(#eqCurveFill)" opacity={eqState.enabled ? 1 : 0.3} />
-          <path
-            d={curveD}
-            fill="none"
-            stroke="rgb(var(--awase-accent-rgb))"
-            strokeWidth="2"
-            strokeLinecap="round"
-            opacity={eqState.enabled ? 1 : 0.35}
-          />
-        </svg>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        {EQ_PRESETS.map((preset) => {
-          const active = isPresetActive(eqState.bands, preset.bands);
-          return (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => onUpdate({ enabled: true, bands: preset.bands })}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
-                active
-                  ? "bg-cyanpulse text-[#050507] shadow-sm"
-                  : "bg-white/[0.07] hover:bg-white/[0.15] text-slate-200"
-              }`}
-            >
-              {language === "ru" ? preset.ruName : preset.name}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-5 gap-2.5">
-        {BAND_LABELS.map((label, idx) => (
-          <EqFader
-            key={label}
-            label={label}
-            value={eqState.bands[idx]}
-            onChange={(nextVal) => {
-              const next = [...eqState.bands] as [number, number, number, number, number];
-              next[idx] = nextVal;
-              onUpdate({ ...eqState, bands: next });
-            }}
-          />
-        ))}
-      </div>
+          <div className="grid grid-cols-5 gap-2">
+            {BAND_LABELS.map((label, idx) => (
+              <EqFader
+                key={label}
+                label={label}
+                value={eqState.bands[idx]}
+                onChange={(nextVal) => {
+                  const next = [...eqState.bands] as [number, number, number, number, number];
+                  next[idx] = nextVal;
+                  onUpdate({ ...eqState, bands: next });
+                }}
+              />
+            ))}
+          </div>
+        </div>
 
       <div className="pt-2 border-t border-white/[0.08] space-y-1.5">
         <div className="text-[11px] font-medium text-slate-300">
@@ -195,9 +198,9 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
         <div className="grid grid-cols-2 gap-1.5">
           {[
             { id: 0, label: language === "ru" ? "Обычный" : "Normal" },
-            { id: 1, label: "Slowed + Reverb" },
-            { id: 2, label: "Nightcore" },
-            { id: 3, label: "8D Audio" },
+            { id: 1, label: language === "ru" ? "Слоуд + Реверб" : "Slowed + Reverb" },
+            { id: 2, label: language === "ru" ? "Найткор" : "Nightcore" },
+            { id: 3, label: language === "ru" ? "8D Аудио" : "8D Audio" },
           ].map((fx) => (
             <button
               key={fx.id}

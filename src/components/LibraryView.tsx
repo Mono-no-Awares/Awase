@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AppLanguage, Playlist, SourceKind, SourceStatus, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
@@ -7,6 +7,7 @@ import { api } from "../lib/ipc";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
   IconCheck,
+  IconMoreHorizontal,
   IconPlay,
   IconSearch,
   IconTrash,
@@ -70,8 +71,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [confirmDeletePlaylist, setConfirmDeletePlaylist] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const t = TRANSLATIONS[language];
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+        setConfirmClearAll(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [moreMenuOpen]);
 
   useEffect(() => {
     if (!confirmClearAll) return;
@@ -142,11 +157,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   return (
     <div
       key={`${sourceFilter}-${selectedPlaylist?.id ?? "main"}`}
-      className="space-y-5 pb-8 max-w-6xl mx-auto awase-view-enter"
+      className="space-y-5 pb-8 max-w-[1520px] mx-auto awase-view-enter"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          {(selectedPlaylist || sourceFilter === "liked") && (
+          {selectedPlaylist || sourceFilter === "liked" ? (
             <button
               type="button"
               disabled={!selectedPlaylist || selectedPlaylist.source !== "local" || !onUpdatePlaylistCover}
@@ -171,28 +186,52 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   : "cursor-default"
               }`}
             >
-              <PlaylistCover
-                isLiked={!selectedPlaylist && sourceFilter === "liked"}
-                coverUrl={selectedPlaylist?.coverUrl}
-                previewCovers={
-                  selectedPlaylist?.previewCovers?.length
-                    ? selectedPlaylist.previewCovers
-                    : displayedTracks
-                        .map((tr) => tr.coverUrl)
-                        .filter((u): u is string => Boolean(u))
-                        .slice(0, 4)
+              <div
+                className={
+                  selectedPlaylist && selectedPlaylist.source === "local"
+                    ? "w-[132px] h-[132px]"
+                    : "w-20 h-20"
                 }
-                size="lg"
-              />
+              >
+                <PlaylistCover
+                  isLiked={!selectedPlaylist && sourceFilter === "liked"}
+                  coverUrl={selectedPlaylist?.coverUrl}
+                  previewCovers={
+                    selectedPlaylist?.previewCovers?.length
+                      ? selectedPlaylist.previewCovers
+                      : displayedTracks
+                          .map((tr) => tr.coverUrl)
+                          .filter((u): u is string => Boolean(u))
+                          .slice(0, 4)
+                  }
+                  size="lg"
+                  className="w-full h-full rounded-2xl"
+                />
+              </div>
               {selectedPlaylist && selectedPlaylist.source === "local" && onUpdatePlaylistCover && (
-                <div className="absolute inset-0 rounded-2xl bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[11px] font-medium text-white">
-                  {language === "ru" ? "Обложка" : "Cover"}
+                <div className="absolute inset-0 rounded-2xl bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-white">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                  <span>{language === "ru" ? "Обложка" : "Edit cover"}</span>
                 </div>
               )}
             </button>
-          )}
+          ) : sourceFilter !== "all" ? (
+            <div
+              className="w-20 h-20 rounded-2xl shrink-0 border border-white/[0.1] flex items-center justify-center"
+              style={{ backgroundColor: SOURCE_META[sourceFilter].badgeBg }}
+            >
+              <SourceIcon source={sourceFilter} size={36} />
+            </div>
+          ) : null}
           <div className="min-w-0">
-            <h1 className="font-display text-2xl font-bold text-white truncate">
+            <h1
+              className={`font-display font-bold text-white truncate ${
+                selectedPlaylist ? "text-2xl sm:text-3xl" : "text-2xl"
+              }`}
+            >
               {!selectedPlaylist && sourceFilter === "liked"
                 ? "Liked Songs"
                 : title}
@@ -204,34 +243,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {selectedPlaylist && onDeletePlaylist && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmDeletePlaylist) {
-                  setConfirmDeletePlaylist(true);
-                } else {
-                  setConfirmDeletePlaylist(false);
-                  onDeletePlaylist(selectedPlaylist.id);
-                }
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-all active:scale-95 cursor-pointer ${
-                confirmDeletePlaylist
-                  ? "bg-rose-500/35 hover:bg-rose-500/45 border-rose-400 text-white"
-                  : "bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-200"
-              }`}
-            >
-              <IconTrash size={13} />
-              <span>
-                {confirmDeletePlaylist
-                  ? language === "ru"
-                    ? "Точно удалить?"
-                    : "Confirm delete?"
-                  : t.deletePlaylist}
-              </span>
-            </button>
-          )}
-
           {displayedTracks.length > 0 && (
             <button
               type="button"
@@ -241,6 +252,75 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <IconPlay size={13} />
               <span>{t.playAll}</span>
             </button>
+          )}
+
+          {(tracks.length > 0 || (selectedPlaylist && onDeletePlaylist)) && (
+            <div ref={moreMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                aria-label="More options"
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <IconMoreHorizontal size={15} />
+              </button>
+              {moreMenuOpen && (
+                <div className="awase-menu-pop absolute right-0 mt-2 w-52 rounded-2xl awase-glass border border-white/[0.1] shadow-[0_18px_48px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-1">
+                  {selectedPlaylist && onDeletePlaylist && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!confirmDeletePlaylist) {
+                          setConfirmDeletePlaylist(true);
+                        } else {
+                          setConfirmDeletePlaylist(false);
+                          setMoreMenuOpen(false);
+                          onDeletePlaylist(selectedPlaylist.id);
+                        }
+                      }}
+                      className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                        confirmDeletePlaylist
+                          ? "bg-rose-500/25 text-rose-100"
+                          : "text-rose-300 hover:bg-rose-500/15"
+                      }`}
+                    >
+                      <IconTrash size={13} />
+                      <span>
+                        {confirmDeletePlaylist
+                          ? language === "ru"
+                            ? "Точно удалить?"
+                            : "Confirm delete?"
+                          : t.deletePlaylist}
+                      </span>
+                    </button>
+                  )}
+                  {tracks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!confirmClearAll) {
+                          setConfirmClearAll(true);
+                        } else {
+                          setConfirmClearAll(false);
+                          setMoreMenuOpen(false);
+                          setSelectMode(false);
+                          setSelectedIds(new Set());
+                          onClearLibrary();
+                        }
+                      }}
+                      className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                        confirmClearAll
+                          ? "bg-rose-500/25 text-rose-100"
+                          : "text-rose-300 hover:bg-rose-500/15"
+                      }`}
+                    >
+                      <IconTrash size={13} />
+                      <span>{confirmClearAll ? t.confirmClearLibrary : t.clearLibrary}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -340,28 +420,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <span>{selectedIds.size}</span>
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (!confirmClearAll) {
-                    setConfirmClearAll(true);
-                  } else {
-                    setConfirmClearAll(false);
-                    setSelectMode(false);
-                    setSelectedIds(new Set());
-                    onClearLibrary();
-                  }
-                }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium border transition-all cursor-pointer ${
-                  confirmClearAll
-                    ? "bg-rose-500/25 border-rose-500/50 text-rose-100"
-                    : "bg-white/[0.04] hover:bg-rose-500/15 border-white/[0.06] text-slate-400 hover:text-rose-300"
-                }`}
-              >
-                <IconTrash size={12} />
-                <span>{confirmClearAll ? t.confirmClearLibrary : t.clearLibrary}</span>
-              </button>
             </div>
           )}
 

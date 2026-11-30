@@ -248,6 +248,7 @@ pub fn run() {
             commands::import_spotify_playlist_url,
             commands::import_spotify_file,
             commands::connect_soundcloud_token,
+            commands::open_soundcloud_auth,
             commands::sync_soundcloud_library,
             commands::disconnect_source,
             commands::get_process_memory_mb,

@@ -106,10 +106,7 @@ impl Database {
                 listened_ms INTEGER NOT NULL,
                 played_at INTEGER NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS idx_history_played_at ON listening_history(played_at);
-             DELETE FROM tracks WHERE source = 'youtube';
-             DELETE FROM playlists WHERE source = 'youtube';
-             DELETE FROM credentials WHERE source = 'youtube';",
+             CREATE INDEX IF NOT EXISTS idx_history_played_at ON listening_history(played_at);",
         )
         .map_err(|e| e.to_string())?;
         Ok(Self {

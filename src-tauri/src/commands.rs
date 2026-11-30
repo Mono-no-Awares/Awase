@@ -2245,7 +2245,11 @@ pub async fn connect_vk_token(
     state: State<'_, AppState>,
     token: String,
 ) -> Result<SourceStatus, String> {
-    let clean = extract_yandex_token(&token);
+    let clean = if token.starts_with("cookie:") {
+        token
+    } else {
+        extract_yandex_token(&token)
+    };
     let (label, tracks, playlists) = vk::validate_and_sync(&state.http, &clean).await?;
     state.db.save_credentials(
         SourceKind::Vk,
@@ -2279,7 +2283,7 @@ pub async fn connect_vk_webview(
         tokio::time::sleep(std::time::Duration::from_millis(180)).await;
     }
 
-    let auth_url = "https://m.vk.com/audio";
+    let auth_url = "https://vk.com/audio";
     let parsed_url: Url = auth_url.parse().map_err(|e: url::ParseError| e.to_string())?;
     let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
     let tx_slot = Arc::new(Mutex::new(Some(tx)));
@@ -2290,7 +2294,7 @@ pub async fn connect_vk_webview(
         tauri::WebviewUrl::External(parsed_url.clone()),
     )
     .title("VK Music Login — Awase")
-    .inner_size(520.0, 680.0)
+    .inner_size(920.0, 700.0)
     .center()
     .build()
     .map_err(|e| e.to_string())?;
@@ -2347,13 +2351,19 @@ pub async fn connect_vk_webview(
 
             let has_sid = vk_cookies.iter().any(|c| {
                 let n = c.name();
-                (n == "remixsid" || n == "remixnsid" || n == "remixstid") && !c.value().is_empty()
+                (n == "remixsid" || n == "remixnsid") && !c.value().is_empty()
             });
 
-            if has_sid || (on_vk_ticks >= 3 && !vk_cookies.is_empty()) {
-                let cookie_str = vk_cookies
-                    .iter()
-                    .map(|c| format!("{}={}", c.name(), c.value()))
+            if has_sid && on_vk_ticks >= 2 {
+                let mut seen = std::collections::HashMap::<String, String>::new();
+                for c in &vk_cookies {
+                    if !c.value().is_empty() {
+                        seen.insert(c.name().to_string(), c.value().to_string());
+                    }
+                }
+                let cookie_str = seen
+                    .into_iter()
+                    .map(|(k, v)| format!("{}={}", k, v))
                     .collect::<Vec<_>>()
                     .join("; ");
                 if let Some(sender) = tx_poll.lock().take() {

@@ -4,8 +4,19 @@ use serde_json::Value;
 use crate::models::{Playlist, SourceKind, Track};
 
 const VK_UA: &str = "KateMobileAndroid/95-524 (Android 11; SDK 30; arm64-v8a; unknown; ru)";
-const WEB_UA: &str = "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+const DESKTOP_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const VK_API: &str = "https://api.vk.com/method";
+
+fn normalize_vk_audio_url(raw: &str) -> String {
+    if let Some(idx) = raw.find("/index.m3u8") {
+        let before = &raw[..idx];
+        if let Some(slash) = before.rfind('/') {
+            let query = &raw[idx + "/index.m3u8".len()..];
+            return format!("{}.mp3{}", &before[..slash], query);
+        }
+    }
+    raw.to_string()
+}
 
 fn html_unescape(s: &str) -> String {
     s.replace("&amp;", "&")
@@ -27,7 +38,7 @@ fn parse_data_audio_array(arr: &[Value]) -> Option<Track> {
         .get(2)
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty() && s.starts_with("http"))
-        .map(str::to_string);
+        .map(normalize_vk_audio_url);
 
     let hashes = arr.get(13).and_then(|v| v.as_str()).unwrap_or("");
     let hash_parts: Vec<&str> = hashes.split('/').collect();
@@ -176,46 +187,184 @@ fn parse_vk_track(item: &Value) -> Option<Track> {
     })
 }
 
+async fn exchange_cookie_for_web_token(client: &Client, cookie: &str) -> Option<(String, i64)> {
+    for endpoint in ["https://login.vk.com/?act=web_token", "https://login.vk.ru/?act=web_token"] {
+        for app_id in ["6287487", "7913379"] {
+            let Ok(resp) = client
+                .post(endpoint)
+                .header("User-Agent", DESKTOP_UA)
+                .header("Cookie", cookie)
+                .header("Origin", "https://vk.com")
+                .header("Referer", "https://vk.com/")
+                .form(&[("version", "1"), ("app_id", app_id)])
+                .send()
+                .await
+            else {
+                continue;
+            };
+            let Ok(json) = resp.json::<Value>().await else {
+                continue;
+            };
+            if json.get("type").and_then(|v| v.as_str()) == Some("okay") {
+                if let Some(tok) = json.pointer("/data/access_token").and_then(|v| v.as_str()) {
+                    if !tok.is_empty() {
+                        let uid = json.pointer("/data/user_id").and_then(|v| v.as_i64()).unwrap_or(0);
+                        return Some((tok.to_string(), uid));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_uid_from_html(html: &str) -> Option<i64> {
+    for marker in ["\"id\":", "id: ", "audios"] {
+        let mut pos = 0usize;
+        while let Some(idx) = html[pos..].find(marker) {
+            let start = pos + idx + marker.len();
+            let digits: String = html[start..]
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            if digits.len() >= 4 && digits.len() <= 12 {
+                if let Ok(uid) = digits.parse::<i64>() {
+                    if uid > 0 {
+                        return Some(uid);
+                    }
+                }
+            }
+            pos = start + 1;
+        }
+    }
+    None
+}
+
+async fn fetch_vk_web_audio(
+    client: &Client,
+    cookie: &str,
+) -> Result<(Option<i64>, Vec<Track>), String> {
+    let resp = client
+        .get("https://vk.com/audio")
+        .header("User-Agent", DESKTOP_UA)
+        .header("Cookie", cookie)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let final_url = resp.url().to_string();
+    if !resp.status().is_success() {
+        return Err(format!("VK web HTTP {}", resp.status()));
+    }
+    let html = resp.text().await.map_err(|e| e.to_string())?;
+    if final_url.contains("login.vk.") || final_url.contains("id.vk.") {
+        return Err("VK session expired or not logged in".to_string());
+    }
+    let uid = extract_uid_from_html(&html);
+    let tracks = extract_tracks_from_html(&html);
+    Ok((uid, tracks))
+}
+
+async fn post_al_audio(
+    client: &Client,
+    cookie: &str,
+    form: &[(&str, &str)],
+) -> Vec<Track> {
+    let mut tracks = Vec::new();
+    for endpoint in ["https://vk.com/al_audio.php", "https://m.vk.com/al_audio.php"] {
+        let origin = if endpoint.contains("m.vk.com") { "https://m.vk.com" } else { "https://vk.com" };
+        let referer = if endpoint.contains("m.vk.com") { "https://m.vk.com/audio" } else { "https://vk.com/audio" };
+        if let Ok(resp) = client
+            .post(endpoint)
+            .header("User-Agent", DESKTOP_UA)
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Origin", origin)
+            .header("Referer", referer)
+            .form(form)
+            .send()
+            .await
+        {
+            if let Ok(text) = resp.text().await {
+                let cleaned = text.strip_prefix("<!--").unwrap_or(&text);
+                if let Ok(json) = serde_json::from_str::<Value>(cleaned) {
+                    collect_audio_arrays(&json, &mut tracks);
+                }
+                if tracks.is_empty() {
+                    tracks = extract_tracks_from_html(&text);
+                }
+                if !tracks.is_empty() {
+                    return tracks;
+                }
+            }
+        }
+    }
+    tracks
+}
+
 pub async fn validate_and_sync(
     client: &Client,
     token: &str,
 ) -> Result<(String, Vec<Track>, Vec<Playlist>), String> {
     if let Some(cookie) = token.strip_prefix("cookie:") {
-        let resp = client
-            .get("https://m.vk.com/audio")
-            .header("User-Agent", WEB_UA)
-            .header("Cookie", cookie)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
-        if !resp.status().is_success() {
-            return Err(format!("VK web HTTP {}", resp.status()));
+        let web_auth = exchange_cookie_for_web_token(client, cookie).await;
+        if let Some((ref web_token, web_uid)) = web_auth {
+            if let Ok((label, tracks, playlists)) = validate_and_sync_api(client, web_token).await {
+                if !tracks.is_empty() {
+                    return Ok((label, tracks, playlists));
+                }
+                let uid_str = web_uid.to_string();
+                let mut al_tracks = post_al_audio(
+                    client,
+                    cookie,
+                    &[
+                        ("act", "section"),
+                        ("al", "1"),
+                        ("claim", "0"),
+                        ("is_layer", "0"),
+                        ("owner_id", uid_str.as_str()),
+                        ("section", "all"),
+                    ],
+                )
+                .await;
+                if al_tracks.is_empty() {
+                    if let Ok((_uid, html_tracks)) = fetch_vk_web_audio(client, cookie).await {
+                        al_tracks = html_tracks;
+                    }
+                }
+                return Ok((label, al_tracks, playlists));
+            }
         }
-        let html = resp.text().await.map_err(|e| e.to_string())?;
-        let mut tracks = extract_tracks_from_html(&html);
+
+        let (uid_opt, mut tracks) = fetch_vk_web_audio(client, cookie).await?;
+        if web_auth.is_none() && uid_opt.is_none() && tracks.is_empty() {
+            return Err("VK session invalid or expired. Please reconnect VK Music.".to_string());
+        }
         if tracks.is_empty() {
-            for endpoint in ["https://m.vk.com/al_audio.php", "https://vk.com/al_audio.php"] {
-                if let Ok(al_resp) = client
-                    .post(endpoint)
-                    .header("User-Agent", WEB_UA)
-                    .header("Cookie", cookie)
-                    .header("X-Requested-With", "XMLHttpRequest")
-                    .header("Origin", "https://m.vk.com")
-                    .header("Referer", "https://m.vk.com/audio")
-                    .form(&[("act", "section"), ("al", "1"), ("claim", "0"), ("is_layer", "0"), ("section", "all")])
-                    .send()
-                    .await
-                {
-                    if let Ok(al_text) = al_resp.text().await {
-                        let cleaned = al_text.strip_prefix("<!--").unwrap_or(&al_text);
-                        if let Ok(json) = serde_json::from_str::<Value>(cleaned) {
-                            collect_audio_arrays(&json, &mut tracks);
-                        }
-                        if tracks.is_empty() {
-                            tracks = extract_tracks_from_html(&al_text);
-                        }
-                        if !tracks.is_empty() {
-                            break;
+            if let Some(uid) = uid_opt {
+                let uid_str = uid.to_string();
+                tracks = post_al_audio(
+                    client,
+                    cookie,
+                    &[
+                        ("act", "section"),
+                        ("al", "1"),
+                        ("claim", "0"),
+                        ("is_layer", "0"),
+                        ("owner_id", uid_str.as_str()),
+                        ("section", "all"),
+                    ],
+                )
+                .await;
+                if tracks.is_empty() {
+                    if let Ok(resp) = client
+                        .get(format!("https://vk.com/audios{}", uid))
+                        .header("User-Agent", DESKTOP_UA)
+                        .header("Cookie", cookie)
+                        .send()
+                        .await
+                    {
+                        if let Ok(html) = resp.text().await {
+                            tracks = extract_tracks_from_html(&html);
                         }
                     }
                 }
@@ -223,6 +372,14 @@ pub async fn validate_and_sync(
         }
         return Ok(("VK Music".to_string(), tracks, Vec::new()));
     }
+
+    validate_and_sync_api(client, token).await
+}
+
+async fn validate_and_sync_api(
+    client: &Client,
+    token: &str,
+) -> Result<(String, Vec<Track>, Vec<Playlist>), String> {
 
     let profile_resp = client
         .get(format!("{}/users.get", VK_API))
@@ -345,47 +502,55 @@ pub async fn validate_and_sync(
 
 pub async fn search_tracks(client: &Client, token: &str, query: &str) -> Result<Vec<Track>, String> {
     if let Some(cookie) = token.strip_prefix("cookie:") {
-        let mut tracks = Vec::new();
-        for (act, extra_key, extra_val) in [("section", "section", "search"), ("search", "al", "1")] {
-            if let Ok(resp) = client
-                .post("https://m.vk.com/al_audio.php")
-                .header("User-Agent", WEB_UA)
-                .header("Cookie", cookie)
-                .header("X-Requested-With", "XMLHttpRequest")
-                .header("Origin", "https://m.vk.com")
-                .header("Referer", "https://m.vk.com/audio")
-                .form(&[("act", act), ("al", "1"), ("q", query), (extra_key, extra_val)])
-                .send()
-                .await
-            {
-                if let Ok(text) = resp.text().await {
-                    let cleaned = text.strip_prefix("<!--").unwrap_or(&text);
-                    if let Ok(json) = serde_json::from_str::<Value>(cleaned) {
-                        collect_audio_arrays(&json, &mut tracks);
-                    }
-                    if tracks.is_empty() {
-                        tracks = extract_tracks_from_html(&text);
-                    }
-                    if !tracks.is_empty() {
-                        return Ok(tracks);
-                    }
+        if let Some((web_token, _uid)) = exchange_cookie_for_web_token(client, cookie).await {
+            if let Ok(tracks) = search_tracks_api(client, &web_token, query).await {
+                if !tracks.is_empty() {
+                    return Ok(tracks);
                 }
             }
         }
-        if let Ok(resp) = client
-            .get("https://m.vk.com/audio")
-            .query(&[("q", query)])
-            .header("User-Agent", WEB_UA)
-            .header("Cookie", cookie)
-            .send()
-            .await
-        {
-            if let Ok(html) = resp.text().await {
-                tracks = extract_tracks_from_html(&html);
+        let mut tracks = post_al_audio(
+            client,
+            cookie,
+            &[
+                ("act", "section"),
+                ("al", "1"),
+                ("claim", "0"),
+                ("is_layer", "0"),
+                ("q", query),
+                ("section", "search"),
+            ],
+        )
+        .await;
+        if tracks.is_empty() {
+            tracks = post_al_audio(
+                client,
+                cookie,
+                &[("act", "search"), ("al", "1"), ("q", query)],
+            )
+            .await;
+        }
+        if tracks.is_empty() {
+            if let Ok(resp) = client
+                .get("https://vk.com/audio")
+                .query(&[("q", query)])
+                .header("User-Agent", DESKTOP_UA)
+                .header("Cookie", cookie)
+                .send()
+                .await
+            {
+                if let Ok(html) = resp.text().await {
+                    tracks = extract_tracks_from_html(&html);
+                }
             }
         }
         return Ok(tracks);
     }
+
+    search_tracks_api(client, token, query).await
+}
+
+async fn search_tracks_api(client: &Client, token: &str, query: &str) -> Result<Vec<Track>, String> {
 
     let resp = client
         .get(format!("{}/audio.search", VK_API))
@@ -424,26 +589,41 @@ pub async fn resolve_stream_url(
     external_id: &str,
 ) -> Result<String, String> {
     if let Some(cookie) = token.strip_prefix("cookie:") {
-        let resp = client
-            .post("https://m.vk.com/al_audio.php")
-            .header("User-Agent", WEB_UA)
-            .header("Cookie", cookie)
-            .header("X-Requested-With", "XMLHttpRequest")
-            .header("Origin", "https://m.vk.com")
-            .header("Referer", "https://m.vk.com/audio")
-            .form(&[("act", "reload_audio"), ("al", "1"), ("ids", external_id)])
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
-
-        let text = resp.text().await.map_err(|e| e.to_string())?;
-        let cleaned = text.strip_prefix("<!--").unwrap_or(&text);
-        if let Ok(json) = serde_json::from_str::<Value>(cleaned) {
-            if let Some(arr) = json.pointer("/payload/1/0").and_then(|v| v.as_array()) {
-                for item in arr {
-                    if let Some(u) = item.get(2).and_then(|v| v.as_str()) {
-                        if u.starts_with("http") && !u.contains("audio_api_unavailable") {
-                            return Ok(u.to_string());
+        if let Some((web_token, _uid)) = exchange_cookie_for_web_token(client, cookie).await {
+            if let Ok(u) = resolve_stream_url_api(client, &web_token, external_id).await {
+                return Ok(normalize_vk_audio_url(&u));
+            }
+        }
+        for endpoint in ["https://vk.com/al_audio.php", "https://m.vk.com/al_audio.php"] {
+            let origin = if endpoint.contains("m.vk.com") { "https://m.vk.com" } else { "https://vk.com" };
+            let referer = if endpoint.contains("m.vk.com") { "https://m.vk.com/audio" } else { "https://vk.com/audio" };
+            if let Ok(resp) = client
+                .post(endpoint)
+                .header("User-Agent", DESKTOP_UA)
+                .header("Cookie", cookie)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Origin", origin)
+                .header("Referer", referer)
+                .form(&[("act", "reload_audio"), ("al", "1"), ("ids", external_id)])
+                .send()
+                .await
+            {
+                if let Ok(text) = resp.text().await {
+                    let cleaned = text.strip_prefix("<!--").unwrap_or(&text);
+                    if let Ok(json) = serde_json::from_str::<Value>(cleaned) {
+                        if let Some(arr) = json.pointer("/payload/1/0").and_then(|v| v.as_array()) {
+                            for item in arr {
+                                if let Some(u) = item.get(2).and_then(|v| v.as_str()) {
+                                    if u.starts_with("http") && !u.contains("audio_api_unavailable") {
+                                        return Ok(normalize_vk_audio_url(u));
+                                    }
+                                }
+                            }
+                        }
+                        let mut found = Vec::new();
+                        collect_audio_arrays(&json, &mut found);
+                        if let Some(u) = found.into_iter().find_map(|t| t.stream_url) {
+                            return Ok(normalize_vk_audio_url(&u));
                         }
                     }
                 }
@@ -451,6 +631,16 @@ pub async fn resolve_stream_url(
         }
         return Err("VK audio stream URL unavailable for this track".to_string());
     }
+
+    let u = resolve_stream_url_api(client, token, external_id).await?;
+    Ok(normalize_vk_audio_url(&u))
+}
+
+async fn resolve_stream_url_api(
+    client: &Client,
+    token: &str,
+    external_id: &str,
+) -> Result<String, String> {
 
     let resp = client
         .get(format!("{}/audio.getById", VK_API))

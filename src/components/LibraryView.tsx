@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { AppLanguage, Playlist, SourceKind, SourceStatus, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
+import { api } from "../lib/ipc";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
   IconCheck,
@@ -12,12 +14,15 @@ import {
   IconTrash,
   SourceIcon,
 } from "./AwaseIcons";
+import { PlaylistCover } from "./PlaylistCover";
 import { TrackList, type SortDir, type SortField } from "./TrackList";
 
 interface LibraryViewProps {
   language: AppLanguage;
   tracks: Track[];
   searchResults: Track[] | null;
+  searchPlaylists?: Playlist[] | null;
+  onOpenRemotePlaylist?: (playlist: Playlist) => void;
   searchQuery: string;
   sourceFilter: SourceKind | "all" | "liked";
   selectedPlaylist: Playlist | null;
@@ -36,6 +41,7 @@ interface LibraryViewProps {
   onAddToPlaylist: (playlistId: string, track: Track) => void;
   onRemoveFromPlaylist?: (playlistId: string, track: Track) => void;
   onDeletePlaylist?: (playlistId: string) => void;
+  onUpdatePlaylistCover?: (playlistId: string, coverUrl: string | null) => void;
   onDeleteTracks: (trackIds: string[]) => void;
   onClearLibrary: () => void;
   onRescanLocal: () => void;
@@ -46,6 +52,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   language,
   tracks,
   searchResults,
+  searchPlaylists = null,
+  onOpenRemotePlaylist,
   searchQuery,
   sourceFilter,
   selectedPlaylist,
@@ -64,12 +72,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onAddToPlaylist,
   onRemoveFromPlaylist,
   onDeletePlaylist,
+  onUpdatePlaylistCover,
   onDeleteTracks,
   onClearLibrary,
   onRescanLocal,
   onAddLocalFolder,
 }) => {
   const [searchTab, setSearchTab] = useState<SourceKind | "all">("all");
+  const [searchKind, setSearchKind] = useState<"tracks" | "playlists">("tracks");
   const [localFilter, setLocalFilter] = useState("");
   const [sortField, setSortField] = useState<SortField>("added");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -139,6 +149,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     return sorted;
   }, [searchResults, searchTab, tracks, localFilter, sortField, sortDir]);
 
+  const displayedSearchPlaylists = useMemo(() => {
+    if (!searchPlaylists) return [];
+    const list =
+      searchTab === "all"
+        ? searchPlaylists
+        : searchPlaylists.filter((pl) => pl.source === searchTab);
+    if (!localFilter.trim()) return list;
+    const q = localFilter.trim().toLowerCase();
+    return list.filter(
+      (pl) =>
+        pl.name.toLowerCase().includes(q) ||
+        (pl.description ?? "").toLowerCase().includes(q)
+    );
+  }, [searchPlaylists, searchTab, localFilter]);
+
   const title = searchResults
     ? `"${searchQuery}"`
     : selectedPlaylist
@@ -158,11 +183,62 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       className="space-y-5 pb-8 max-w-6xl mx-auto awase-view-enter"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white">{title}</h1>
-          <p className="text-xs font-medium text-slate-300 mt-0.5">
-            {displayedTracks.length} {t.tracksCount}
-          </p>
+        <div className="flex items-center gap-4 min-w-0">
+          {(selectedPlaylist || (sourceFilter === "liked" && !searchResults)) && (
+            <button
+              type="button"
+              disabled={!selectedPlaylist || selectedPlaylist.source !== "local" || !onUpdatePlaylistCover}
+              onClick={async () => {
+                if (!selectedPlaylist || !onUpdatePlaylistCover) return;
+                try {
+                  const picked = await open({
+                    multiple: false,
+                    filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
+                  });
+                  if (typeof picked === "string") {
+                    const dataUrl = await api.readImageDataUrl(picked);
+                    onUpdatePlaylistCover(selectedPlaylist.id, dataUrl);
+                  }
+                } catch {
+                  return;
+                }
+              }}
+              className={`relative group shrink-0 ${
+                selectedPlaylist && selectedPlaylist.source === "local" && onUpdatePlaylistCover
+                  ? "cursor-pointer"
+                  : "cursor-default"
+              }`}
+            >
+              <PlaylistCover
+                isLiked={!selectedPlaylist && sourceFilter === "liked"}
+                coverUrl={selectedPlaylist?.coverUrl}
+                previewCovers={
+                  selectedPlaylist?.previewCovers?.length
+                    ? selectedPlaylist.previewCovers
+                    : displayedTracks
+                        .map((tr) => tr.coverUrl)
+                        .filter((u): u is string => Boolean(u))
+                        .slice(0, 4)
+                }
+                size="lg"
+              />
+              {selectedPlaylist && selectedPlaylist.source === "local" && onUpdatePlaylistCover && (
+                <div className="absolute inset-0 rounded-2xl bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[11px] font-medium text-white">
+                  {language === "ru" ? "Обложка" : "Cover"}
+                </div>
+              )}
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold text-white truncate">
+              {!selectedPlaylist && sourceFilter === "liked" && !searchResults
+                ? "Liked Songs"
+                : title}
+            </h1>
+            <p className="text-xs font-medium text-slate-300 mt-0.5">
+              {displayedTracks.length} {t.tracksCount}
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -313,7 +389,36 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         {searchResults ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full flex flex-wrap items-center justify-between gap-3">
+            {searchPlaylists && searchPlaylists.length > 0 && onOpenRemotePlaylist && (
+              <div className="inline-flex items-center p-1 rounded-full bg-white/[0.06] border border-white/[0.1] gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSearchKind("tracks")}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    searchKind === "tracks"
+                      ? "bg-white text-[#050507]"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {language === "ru" ? `Треки (${searchResults.length})` : `Tracks (${searchResults.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchKind("playlists")}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    searchKind === "playlists"
+                      ? "bg-white text-[#050507]"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {language === "ru"
+                    ? `Плейлисты (${displayedSearchPlaylists.length})`
+                    : `Playlists (${displayedSearchPlaylists.length})`}
+                </button>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setSearchTab("all")}
@@ -351,6 +456,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </button>
               );
             })}
+            </div>
           </div>
         ) : !selectedPlaylist ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -412,7 +518,45 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       </div>
 
-      {!searchResults &&
+      {searchResults &&
+      searchKind === "playlists" &&
+      searchPlaylists &&
+      onOpenRemotePlaylist ? (
+        displayedSearchPlaylists.length === 0 ? (
+          <div className="awase-card rounded-2xl p-10 text-center text-xs text-slate-400">
+            {language === "ru"
+              ? "На этой платформе плейлисты по запросу не найдены"
+              : "No playlists found for this source"}
+          </div>
+        ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+          {displayedSearchPlaylists.map((pl) => (
+            <button
+              key={pl.id}
+              type="button"
+              onClick={() => {
+                setSearchKind("tracks");
+                onOpenRemotePlaylist(pl);
+              }}
+              className="group rounded-2xl awase-card awase-card-hover p-3 text-left transition-all cursor-pointer space-y-2.5"
+            >
+              <PlaylistCover
+                coverUrl={pl.coverUrl}
+                size="lg"
+                className="w-full aspect-square h-auto rounded-xl"
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-white truncate">{pl.name}</div>
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
+                  <SourceIcon source={pl.source} size={12} />
+                  <span className="truncate">{pl.description || SOURCE_META[pl.source].name}</span>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+        )
+      ) : !searchResults &&
       !selectedPlaylist &&
       displayedTracks.length === 0 &&
       !statuses.some((s) => s.connected) ? (

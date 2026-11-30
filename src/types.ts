@@ -2,7 +2,9 @@ export type SourceKind =
   | "local"
   | "yandex"
   | "spotify"
-  | "soundcloud";
+  | "soundcloud"
+  | "youtube"
+  | "vk";
 
 export type ActiveView = "stage" | "resonance" | "library" | "sources" | "wrapped";
 
@@ -146,6 +148,7 @@ export interface Playlist {
   trackCount: number;
   coverUrl: string | null;
   description: string | null;
+  previewCovers?: string[];
 }
 
 export interface SourceStatus {

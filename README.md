@@ -4,7 +4,7 @@
 
 # Awase
 
-**Fast, low-RAM Windows desktop music player in Rust — unifying Local Lossless, Yandex Music, Spotify & SoundCloud.**
+**Fast, low-RAM Windows desktop music player in Rust — unifying Local Lossless, Yandex Music, Spotify, SoundCloud, YouTube Music & VK Music.**
 
 **English** | [Русский](README.ru.md) 
 

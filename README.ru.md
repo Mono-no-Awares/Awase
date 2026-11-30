@@ -4,7 +4,7 @@
 
 # Awase
 
-**Быстрый и лёгкий музыкальный плеер для Windows на Rust — объединяет локальные файлы, Яндекс Музыку, Spotify и SoundCloud.**
+**Быстрый и лёгкий музыкальный плеер для Windows на Rust — объединяет локальные файлы, Яндекс Музыку, Spotify, SoundCloud, YouTube Music и VK Музыку.**
 
 [English](README.md) | **Русский**
 

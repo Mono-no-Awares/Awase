@@ -25,8 +25,11 @@ export const api = {
   getPlaylists: () => invoke<Playlist[]>("get_playlists"),
   getPlaylistTracks: (playlistId: string) =>
     invoke<Track[]>("get_playlist_tracks", { playlistId }),
-  createPlaylist: (name: string, description?: string) =>
-    invoke<Playlist>("create_playlist", { name, description: description ?? null }),
+  createPlaylist: (name: string, description?: string, coverUrl?: string | null) =>
+    invoke<Playlist>("create_playlist", { name, description: description ?? null, coverUrl: coverUrl ?? null }),
+  updatePlaylistCover: (playlistId: string, coverUrl: string | null) =>
+    invoke<void>("update_playlist_cover", { playlistId, coverUrl }),
+  readImageDataUrl: (path: string) => invoke<string>("read_image_data_url", { path }),
   addTrackToPlaylist: (playlistId: string, track: Track) =>
     invoke<void>("add_track_to_playlist", { playlistId, track }),
   removeTrackFromPlaylist: (playlistId: string, trackId: string) =>
@@ -140,4 +143,12 @@ export const api = {
     format: "mp3" | "wav" | "flac" | "ogg" | "original",
     destPath: string
   ) => invoke<string>("export_track_audio", { track, format, destPath }),
+  connectYoutube: () => invoke<SourceStatus>("connect_youtube"),
+  connectVkToken: (token: string) => invoke<SourceStatus>("connect_vk_token", { token }),
+  connectVkWebview: () => invoke<SourceStatus>("connect_vk_webview"),
+  syncVkLibrary: () => invoke<number>("sync_vk_library"),
+  searchPlaylistsAllSources: (query: string) =>
+    invoke<Playlist[]>("search_playlists_all_sources", { query }),
+  openRemotePlaylist: (source: SourceKind, playlistId: string) =>
+    invoke<Track[]>("open_remote_playlist", { source, playlistId }),
 };

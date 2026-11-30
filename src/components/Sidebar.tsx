@@ -1,6 +1,8 @@
 import React, { useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { ActiveView, AppLanguage, Playlist, SourceKind, SourceStatus } from "../types";
 import { TRANSLATIONS } from "../lib/i18n";
+import { api } from "../lib/ipc";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
   IconChevronDown,
@@ -13,6 +15,7 @@ import {
   IconTrash,
   SourceIcon,
 } from "./AwaseIcons";
+import { PlaylistCover } from "./PlaylistCover";
 
 interface SidebarProps {
   language: AppLanguage;
@@ -24,7 +27,7 @@ interface SidebarProps {
   playlists: Playlist[];
   selectedPlaylistId: string | null;
   onSelectPlaylist: (id: string) => void;
-  onCreatePlaylist: (name: string) => void;
+  onCreatePlaylist: (name: string, coverUrl?: string | null) => void;
   onDeletePlaylist: (id: string) => void;
   likedCount: number;
   totalCount: number;
@@ -44,11 +47,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onCreatePlaylist,
   onDeletePlaylist,
   likedCount,
-  totalCount,
   wrappedEnabled = true,
 }) => {
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState("");
+  const [draftCover, setDraftCover] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [playlistsOpen, setPlaylistsOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -91,9 +94,25 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
     e.preventDefault();
     const trimmed = draftName.trim();
     if (!trimmed) return;
-    onCreatePlaylist(trimmed);
+    onCreatePlaylist(trimmed, draftCover);
     setDraftName("");
+    setDraftCover(null);
     setCreating(false);
+  };
+
+  const pickDraftCover = async () => {
+    try {
+      const picked = await open({
+        multiple: false,
+        filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
+      });
+      if (typeof picked === "string") {
+        const dataUrl = await api.readImageDataUrl(picked);
+        setDraftCover(dataUrl);
+      }
+    } catch {
+      return;
+    }
   };
 
   return (
@@ -146,22 +165,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => {
-                  onSelectSourceFilter("all");
-                  onSelectView("library");
-                }}
-                className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer ${
-                  activeView === "library" && sourceFilter === "all" && !selectedPlaylistId
-                    ? "bg-white/[0.1] text-white font-medium"
-                    : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
-                }`}
-              >
-                <span>{t.allMusic}</span>
-                <span className="text-xs font-medium text-slate-300 tabular-nums">{totalCount}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
                   onSelectSourceFilter("liked");
                   onSelectView("library");
                 }}
@@ -178,10 +181,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 <span className="text-xs font-medium text-slate-300 tabular-nums">{likedCount}</span>
               </button>
 
-              {SOURCE_ORDER.map((sourceId) => {
-                const meta = SOURCE_META[sourceId];
+              {SOURCE_ORDER.filter((sourceId) => {
                 const status = statuses.find((s) => s.source === sourceId);
-                const connected = status?.connected ?? false;
+                return status?.connected ?? false;
+              }).map((sourceId) => {
+                const meta = SOURCE_META[sourceId];
                 const active =
                   activeView === "library" && sourceFilter === sourceId && !selectedPlaylistId;
 
@@ -203,11 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       <SourceIcon source={sourceId} size={16} />
                       <span className="truncate">{meta.name}</span>
                     </span>
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        connected ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]" : "bg-slate-600"
-                      }`}
-                    />
+                    <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]" />
                   </button>
                 );
               })}
@@ -247,36 +247,75 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         {playlistsOpen && (
           <>
             {creating && (
-              <form onSubmit={handleSubmitPlaylist} className="mb-2 px-1 shrink-0">
+              <form onSubmit={handleSubmitPlaylist} className="mb-2 px-1 shrink-0 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void pickDraftCover()}
+                  aria-label={language === "ru" ? "Выбрать обложку" : "Choose cover"}
+                  className="w-8 h-8 rounded-lg bg-[#12151C] border border-white/[0.14] hover:border-cyanpulse/50 overflow-hidden shrink-0 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                >
+                  {draftCover ? (
+                    <img src={draftCover} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="3" width="18" height="18" rx="4" />
+                      <circle cx="9" cy="9" r="1.5" />
+                      <path d="m21 15-5-5L5 21" />
+                    </svg>
+                  )}
+                </button>
                 <input
                   type="text"
                   autoFocus
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   placeholder={t.playlistPlaceholder}
-                  className="w-full px-3 py-1.5 rounded-lg bg-[#12151C] border border-cyanpulse/40 text-xs text-white placeholder:text-slate-400 focus:outline-none"
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-[#12151C] border border-cyanpulse/40 text-xs text-white placeholder:text-slate-400 focus:outline-none"
                 />
               </form>
             )}
 
             <div className="flex-1 min-h-0 overflow-y-auto awase-scroll space-y-0.5 pr-1">
-              {playlists.length === 0 ? (
-                <div className="px-3.5 py-2 text-xs text-slate-400">{t.noPlaylists}</div>
-              ) : (
-                playlists.map((pl) => {
+              <div
+                onClick={() => {
+                  onSelectSourceFilter("liked");
+                  onSelectView("library");
+                }}
+                className={`group w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer ${
+                  activeView === "library" && sourceFilter === "liked" && !selectedPlaylistId
+                    ? "bg-white/[0.1] text-white font-medium"
+                    : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
+                }`}
+              >
+                <span className="flex items-center gap-2.5 truncate min-w-0">
+                  <PlaylistCover isLiked size="sm" />
+                  <span className="truncate">
+                    {language === "ru" ? "Liked Songs" : "Liked Songs"}
+                  </span>
+                </span>
+                <span className="text-xs font-medium text-slate-400 tabular-nums shrink-0">
+                  {likedCount}
+                </span>
+              </div>
+
+              {playlists.map((pl) => {
                   const active = activeView === "library" && selectedPlaylistId === pl.id;
                   return (
                     <div
                       key={pl.id}
                       onClick={() => onSelectPlaylist(pl.id)}
-                      className={`group w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] transition-colors cursor-pointer ${
+                      className={`group w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer ${
                         active
                           ? "bg-white/[0.1] text-white font-medium"
                           : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
                       }`}
                     >
                       <span className="flex items-center gap-2.5 truncate min-w-0">
-                        <IconLibrary size={14} className="text-slate-400 shrink-0" />
+                        <PlaylistCover
+                          coverUrl={pl.coverUrl}
+                          previewCovers={pl.previewCovers}
+                          size="sm"
+                        />
                         <span className="truncate">{pl.name}</span>
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
@@ -314,8 +353,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       </div>
                     </div>
                   );
-                })
-              )}
+                })}
             </div>
           </>
         )}

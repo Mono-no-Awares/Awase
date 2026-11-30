@@ -7,6 +7,8 @@ pub enum SourceKind {
     Yandex,
     Spotify,
     SoundCloud,
+    YouTube,
+    Vk,
 }
 
 impl SourceKind {
@@ -16,6 +18,8 @@ impl SourceKind {
             SourceKind::Yandex => "yandex",
             SourceKind::Spotify => "spotify",
             SourceKind::SoundCloud => "soundcloud",
+            SourceKind::YouTube => "youtube",
+            SourceKind::Vk => "vk",
         }
     }
 
@@ -24,6 +28,8 @@ impl SourceKind {
             "yandex" => SourceKind::Yandex,
             "spotify" => SourceKind::Spotify,
             "soundcloud" => SourceKind::SoundCloud,
+            "youtube" => SourceKind::YouTube,
+            "vk" => SourceKind::Vk,
             _ => SourceKind::Local,
         }
     }
@@ -58,6 +64,8 @@ pub struct Playlist {
     pub track_count: usize,
     pub cover_url: Option<String>,
     pub description: Option<String>,
+    #[serde(default)]
+    pub preview_covers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

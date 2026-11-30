@@ -267,6 +267,7 @@ pub async fn sync_library(
                     track_count: count,
                     cover_url: cover,
                     description: Some("Yandex Music".to_string()),
+                    preview_covers: Vec::new(),
                 };
                 playlists.push((pl, pl_tracks));
             }

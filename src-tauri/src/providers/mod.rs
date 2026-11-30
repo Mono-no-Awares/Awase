@@ -1,6 +1,8 @@
 pub mod soundcloud;
 pub mod spotify;
+pub mod vk;
 pub mod yandex;
+pub mod youtube;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -33,7 +35,7 @@ pub fn sanitize_cache_key(key: &str) -> String {
 
 pub fn find_cached_track(cache_dir: &Path, cache_key: &str) -> Option<PathBuf> {
     let safe_key = sanitize_cache_key(cache_key);
-    for ext in ["mp3", "m4a", "aac", "flac", "ogg"] {
+    for ext in ["mp3", "m4a", "mp4", "aac", "flac", "ogg"] {
         let p = cache_dir.join(format!("{}.{}", safe_key, ext));
         if let Ok(meta) = std::fs::metadata(&p) {
             if meta.len() > 4096 {

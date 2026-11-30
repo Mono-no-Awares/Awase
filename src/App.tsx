@@ -23,6 +23,7 @@ import { SOURCE_META } from "./lib/sources";
 import { api } from "./lib/ipc";
 import { AwaseLogo } from "./components/AwaseIcons";
 import { ChangelogModal } from "./components/ChangelogModal";
+import { OnboardingModal } from "./components/OnboardingModal";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
 import { StageView } from "./components/StageView";
@@ -119,6 +120,7 @@ function loadPrefs(): AppPreferences {
 export const App: React.FC = () => {
   const [booting, setBooting] = useState(true);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [miniPlayer, setMiniPlayer] = useState(false);
   const [dspEffect, setDspEffect] = useState(0);
   const [crossfadeSecs, setCrossfadeSecs] = useState(0);
@@ -127,9 +129,65 @@ export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<ActiveView>("stage");
   const [sourceFilter, setSourceFilter] = useState<SourceKind | "all" | "liked">("liked");
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
+  const navHistoryRef = useRef<Array<{ view: ActiveView; filter: SourceKind | "all" | "liked"; playlistId: string | null }>>([
+    { view: "stage", filter: "liked", playlistId: null },
+  ]);
+  const navIdxRef = useRef(0);
+  const navSkippingRef = useRef(false);
+
+  useEffect(() => {
+    if (navSkippingRef.current) {
+      navSkippingRef.current = false;
+      return;
+    }
+    const hist = navHistoryRef.current;
+    const cur = hist[navIdxRef.current];
+    if (
+      cur &&
+      cur.view === activeView &&
+      cur.filter === sourceFilter &&
+      cur.playlistId === selectedPlaylistId
+    ) {
+      return;
+    }
+    const nextHist = hist.slice(0, navIdxRef.current + 1);
+    nextHist.push({ view: activeView, filter: sourceFilter, playlistId: selectedPlaylistId });
+    if (nextHist.length > 40) nextHist.shift();
+    navHistoryRef.current = nextHist;
+    navIdxRef.current = nextHist.length - 1;
+  }, [activeView, sourceFilter, selectedPlaylistId]);
+
+  useEffect(() => {
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 3) {
+        e.preventDefault();
+        if (navIdxRef.current > 0) {
+          navIdxRef.current -= 1;
+          const entry = navHistoryRef.current[navIdxRef.current];
+          navSkippingRef.current = true;
+          setActiveView(entry.view);
+          setSourceFilter(entry.filter);
+          setSelectedPlaylistId(entry.playlistId);
+        }
+      } else if (e.button === 4) {
+        e.preventDefault();
+        if (navIdxRef.current < navHistoryRef.current.length - 1) {
+          navIdxRef.current += 1;
+          const entry = navHistoryRef.current[navIdxRef.current];
+          navSkippingRef.current = true;
+          setActiveView(entry.view);
+          setSourceFilter(entry.filter);
+          setSelectedPlaylistId(entry.playlistId);
+        }
+      }
+    };
+    window.addEventListener("mouseup", onMouseUp);
+    return () => window.removeEventListener("mouseup", onMouseUp);
+  }, []);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [playlistTracks, setPlaylistTracks] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [searchPlaylistResults, setSearchPlaylistResults] = useState<Playlist[] | null>(null);
   const [statuses, setStatuses] = useState<SourceStatus[]>([]);
   const [folders, setFolders] = useState<LocalFolder[]>([]);
   const [devices, setDevices] = useState<AudioDevice[]>([]);
@@ -298,7 +356,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.2.6") {
+        if (seenVer !== "0.2.7") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -809,14 +867,19 @@ export const App: React.FC = () => {
     const q = query.trim();
     if (!q) {
       setSearchResults(null);
+      setSearchPlaylistResults(null);
       return;
     }
     setIsSearching(true);
     setActiveView("library");
     setSelectedPlaylistId(null);
     try {
-      const results = await api.searchAllSources(q);
+      const [results, pls] = await Promise.all([
+        api.searchAllSources(q),
+        api.searchPlaylistsAllSources(q).catch(() => [] as Playlist[]),
+      ]);
       setSearchResults(results);
+      setSearchPlaylistResults(pls);
     } catch (err) {
       notify(`Search error: ${String(err)}`, "error");
     } finally {
@@ -1095,9 +1158,9 @@ export const App: React.FC = () => {
           playlists={playlists}
           selectedPlaylistId={selectedPlaylistId}
           onSelectPlaylist={handleSelectPlaylist}
-          onCreatePlaylist={async (name) => {
+          onCreatePlaylist={async (name, coverUrl) => {
             try {
-              const pl = await api.createPlaylist(name);
+              const pl = await api.createPlaylist(name, undefined, coverUrl);
               setPlaylists((prev) => [pl, ...prev]);
               notify(`Created "${pl.name}"`);
             } catch (err) {
@@ -1181,7 +1244,6 @@ export const App: React.FC = () => {
               onDislikeWave={handleDislikeWave}
               onOpenLyrics={() => setLyricsOpen(true)}
               onShareCard={preferences.shareCardEnabled !== false ? handleShareCard : undefined}
-              onNotify={notify}
               playlists={playlists}
               onAddToPlaylist={async (playlistId, track) => {
                 try {
@@ -1242,6 +1304,27 @@ export const App: React.FC = () => {
               searchQuery={searchQuery}
               sourceFilter={sourceFilter}
               selectedPlaylist={selectedPlaylist}
+              searchPlaylists={searchPlaylistResults}
+              onOpenRemotePlaylist={async (pl) => {
+                try {
+                  setIsSearching(true);
+                  const plTracks = await api.openRemotePlaylist(pl.source, pl.id);
+                  setSearchResults(plTracks);
+                  setSearchPlaylistResults(null);
+                  setSearchQuery(pl.name);
+                  if (plTracks.length === 0) {
+                    notify(
+                      preferences.language === "ru"
+                        ? "Плейлист пуст или недоступен"
+                        : "Playlist is empty or unavailable"
+                    );
+                  }
+                } catch (err) {
+                  notify(String(err), "error");
+                } finally {
+                  setIsSearching(false);
+                }
+              }}
               currentTrackId={currentTrack?.id ?? null}
               isPlaying={telemetry.isPlaying}
               coverPalette={coverPalette}
@@ -1256,6 +1339,7 @@ export const App: React.FC = () => {
               onClearSearch={() => {
                 setSearchQuery("");
                 setSearchResults(null);
+                setSearchPlaylistResults(null);
               }}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
@@ -1279,6 +1363,15 @@ export const App: React.FC = () => {
                   setPlaylistTracks(updated);
                   await refreshLibrary();
                   notify(`- ${track.title}`);
+                } catch (err) {
+                  notify(String(err), "error");
+                }
+              }}
+              onUpdatePlaylistCover={async (playlistId, coverUrl) => {
+                try {
+                  await api.updatePlaylistCover(playlistId, coverUrl);
+                  await refreshLibrary();
+                  notify(preferences.language === "ru" ? "Обложка обновлена" : "Cover updated");
                 } catch (err) {
                   notify(String(err), "error");
                 }
@@ -1433,6 +1526,54 @@ export const App: React.FC = () => {
                   setBusySource(null);
                 }
               }}
+              onConnectYoutube={async () => {
+                setBusySource("youtube");
+                try {
+                  await api.connectYoutube();
+                  notify("YouTube Music enabled");
+                  await refreshLibrary();
+                } catch (e) {
+                  notify(String(e), "error");
+                } finally {
+                  setBusySource(null);
+                }
+              }}
+              onConnectVkWebview={async () => {
+                setBusySource("vk");
+                try {
+                  const st = await api.connectVkWebview();
+                  notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
+                  await refreshLibrary();
+                } catch (e) {
+                  notify(String(e), "error");
+                } finally {
+                  setBusySource(null);
+                }
+              }}
+              onConnectVkToken={async (token) => {
+                setBusySource("vk");
+                try {
+                  const st = await api.connectVkToken(token);
+                  notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
+                  await refreshLibrary();
+                } catch (e) {
+                  notify(String(e), "error");
+                } finally {
+                  setBusySource(null);
+                }
+              }}
+              onSyncVk={async () => {
+                setBusySource("vk");
+                try {
+                  const n = await api.syncVkLibrary();
+                  notify(`Synced ${n} VK tracks`);
+                  await refreshLibrary();
+                } catch (e) {
+                  notify(String(e), "error");
+                } finally {
+                  setBusySource(null);
+                }
+              }}
               onDisconnectSource={async (src) => {
                 await api.disconnectSource(src);
                 await refreshLibrary();
@@ -1561,6 +1702,7 @@ export const App: React.FC = () => {
         language={preferences.language}
         currentTrack={currentTrack}
         telemetry={telemetry}
+        dspEffect={dspEffect}
         coverPalette={coverPalette}
         shuffle={shuffle}
         repeat={repeat}
@@ -1729,12 +1871,102 @@ export const App: React.FC = () => {
         }}
       />
       <ChangelogModal
-        open={changelogOpen}
-        version="0.2.6"
+        open={changelogOpen && !(!onboardingDismissed && statuses.length > 0 && !statuses.some((s) => s.connected))}
+        version="0.2.7"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.2.6" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.2.7" }));
+        }}
+      />
+      <OnboardingModal
+        open={!onboardingDismissed && statuses.length > 0 && !statuses.some((s) => s.connected)}
+        language={preferences.language}
+        statuses={statuses}
+        busySource={busySource}
+        onConnectYandexBrowser={async () => {
+          try {
+            await api.openYandexLoginBrowser();
+          } catch (e) {
+            notify(String(e), "error");
+          }
+        }}
+        onConnectYandexToken={async (token) => {
+          setBusySource("yandex");
+          try {
+            const st = await api.connectYandexToken(token);
+            notify(`Yandex Music connected (${st.accountLabel ?? "OK"})`);
+            await refreshLibrary();
+          } catch (e) {
+            notify(String(e), "error");
+          } finally {
+            setBusySource(null);
+          }
+        }}
+        onConnectSpotify={async () => {
+          setBusySource("spotify");
+          try {
+            await api.openSpotifyWebLogin();
+          } catch (e) {
+            notify(String(e), "error");
+          } finally {
+            setBusySource(null);
+          }
+        }}
+        onConnectVkWebview={async () => {
+          setBusySource("vk");
+          try {
+            const st = await api.connectVkWebview();
+            notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
+            await refreshLibrary();
+          } catch (e) {
+            notify(String(e), "error");
+          } finally {
+            setBusySource(null);
+          }
+        }}
+        onConnectVkToken={async (token) => {
+          setBusySource("vk");
+          try {
+            const st = await api.connectVkToken(token);
+            notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
+            await refreshLibrary();
+          } catch (e) {
+            notify(String(e), "error");
+          } finally {
+            setBusySource(null);
+          }
+        }}
+        onConnectSoundcloudToken={async (token, handle) => {
+          setBusySource("soundcloud");
+          try {
+            await api.connectSoundcloudToken(token, handle);
+            notify("SoundCloud linked");
+            await refreshLibrary();
+          } catch (e) {
+            notify(String(e), "error");
+          } finally {
+            setBusySource(null);
+          }
+        }}
+        onOpenSoundcloudBrowser={() => {
+          void api.openExternalUrl("https://soundcloud.com/signin").catch(() => {});
+        }}
+        onConnectYoutube={async () => {
+          setBusySource("youtube");
+          try {
+            await api.connectYoutube();
+            notify("YouTube Music enabled");
+            await refreshLibrary();
+          } catch (e) {
+            notify(String(e), "error");
+          } finally {
+            setBusySource(null);
+          }
+        }}
+        onAddLocalFolder={handleAddLocalFolder}
+        onClose={() => {
+          setOnboardingDismissed(true);
         }}
       />
     </div>

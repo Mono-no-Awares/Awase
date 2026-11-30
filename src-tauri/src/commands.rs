@@ -18,7 +18,7 @@ use crate::models::{
     AudioDevice, AudioTelemetry, EqualizerState, LocalFolder, OAuthEventPayload, Playlist,
     SourceKind, SourceStatus, Track,
 };
-use crate::providers::{self, soundcloud, spotify, yandex};
+use crate::providers::{self, soundcloud, spotify, vk, yandex, youtube};
 
 pub struct AppState {
     pub db: Arc<Database>,
@@ -91,6 +91,7 @@ pub fn create_playlist(
     state: State<'_, AppState>,
     name: String,
     description: Option<String>,
+    cover_url: Option<String>,
 ) -> Result<Playlist, String> {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -101,11 +102,40 @@ pub fn create_playlist(
         name,
         source: SourceKind::Local,
         track_count: 0,
-        cover_url: None,
+        cover_url,
         description,
+        preview_covers: Vec::new(),
     };
     state.db.upsert_playlist(&playlist)?;
     Ok(playlist)
+}
+
+#[tauri::command]
+pub fn update_playlist_cover(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    cover_url: Option<String>,
+) -> Result<(), String> {
+    state.db.update_playlist_cover(&playlist_id, cover_url)
+}
+
+#[tauri::command]
+pub fn read_image_data_url(path: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let ext = std::path::Path::new(&path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png")
+        .to_lowercase();
+    let mime = match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        _ => "image/png",
+    };
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:{mime};base64,{b64}"))
 }
 
 #[tauri::command]
@@ -367,6 +397,44 @@ pub async fn play_track(app: AppHandle, state: State<'_, AppState>, track: Track
             }
         }
         SourceKind::Spotify => unreachable!(),
+        SourceKind::YouTube => {
+            if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
+                cached_path
+            } else {
+                let http = state.http.clone();
+                let cache_dir = state.cache_dir.clone();
+                let tid = track.id.clone();
+                let ext_id = track.external_id.clone();
+                providers::run_dedup_download(&track.id, async move {
+                    youtube::resolve_and_download(&http, &cache_dir, &ext_id, &tid).await
+                })
+                .await?
+            }
+        }
+        SourceKind::Vk => {
+            if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
+                cached_path
+            } else {
+                let token = state
+                    .db
+                    .get_credentials(SourceKind::Vk)?
+                    .and_then(|c| c.0)
+                    .ok_or_else(|| "Connect VK Music first".to_string())?;
+                let http = state.http.clone();
+                let cache_dir = state.cache_dir.clone();
+                let tid = track.id.clone();
+                let ext_id = track.external_id.clone();
+                let direct_url = track.stream_url.clone();
+                providers::run_dedup_download(&track.id, async move {
+                    let url = match direct_url.filter(|s| !s.is_empty() && !s.contains(".m3u8")) {
+                        Some(u) => u,
+                        None => vk::resolve_stream_url(&http, &token, &ext_id).await?,
+                    };
+                    providers::download_to_cache(&http, &cache_dir, &tid, "mp3", &url, None).await
+                })
+                .await?
+            }
+        }
     };
 
     if state.play_seq.load(Ordering::SeqCst) != seq {
@@ -563,6 +631,8 @@ pub fn get_source_statuses(state: State<'_, AppState>) -> Result<Vec<SourceStatu
     let ym = state.db.get_credentials(SourceKind::Yandex)?;
     let sp = state.db.get_credentials(SourceKind::Spotify)?;
     let sc = state.db.get_credentials(SourceKind::SoundCloud)?;
+    let yt = state.db.get_credentials(SourceKind::YouTube)?;
+    let vk_creds = state.db.get_credentials(SourceKind::Vk)?;
 
     Ok(vec![
         SourceStatus {
@@ -609,6 +679,20 @@ pub fn get_source_statuses(state: State<'_, AppState>) -> Result<Vec<SourceStatu
                 })
                 .unwrap_or(false),
         },
+        SourceStatus {
+            source: SourceKind::YouTube,
+            connected: yt.as_ref().and_then(|c| c.0.as_ref()).is_some(),
+            account_label: yt.as_ref().and_then(|c| c.2.clone()),
+            details: "YouTube Music".to_string(),
+            has_credentials: yt.as_ref().and_then(|c| c.0.as_ref()).is_some(),
+        },
+        SourceStatus {
+            source: SourceKind::Vk,
+            connected: vk_creds.as_ref().and_then(|c| c.0.as_ref()).is_some(),
+            account_label: vk_creds.as_ref().and_then(|c| c.2.clone()),
+            details: "VK Music".to_string(),
+            has_credentials: vk_creds.as_ref().and_then(|c| c.0.as_ref()).is_some(),
+        },
     ])
 }
 
@@ -640,6 +724,15 @@ pub async fn search_source(
                 .save_credentials(SourceKind::SoundCloud, None, Some(&cid), None, None);
             soundcloud::search_tracks(&state.http, &cid, &query).await
         }
+        SourceKind::YouTube => youtube::search_tracks(&state.http, &query).await,
+        SourceKind::Vk => {
+            let token = state
+                .db
+                .get_credentials(SourceKind::Vk)?
+                .and_then(|c| c.0)
+                .ok_or_else(|| "Connect VK Music first".to_string())?;
+            vk::search_tracks(&state.http, &token, &query).await
+        }
     }
 }
 
@@ -653,15 +746,25 @@ pub async fn search_all_sources(
     let ym_token = state.db.get_credentials(SourceKind::Yandex)?.and_then(|c| c.0);
     let sp_token = state.db.get_credentials(SourceKind::Spotify)?.and_then(|c| c.0);
     let sc_cached = state.db.get_credentials(SourceKind::SoundCloud)?.and_then(|c| c.1);
+    let yt_enabled = state
+        .db
+        .get_credentials(SourceKind::YouTube)?
+        .and_then(|c| c.0)
+        .is_some();
+    let vk_token = state.db.get_credentials(SourceKind::Vk)?.and_then(|c| c.0);
 
     let http_ym = state.http.clone();
     let http_sp = state.http.clone();
     let http_sc = state.http.clone();
+    let http_yt = state.http.clone();
+    let http_vk = state.http.clone();
     let q_ym = query.clone();
     let q_sp = query.clone();
     let q_sc = query.clone();
+    let q_yt = query.clone();
+    let q_vk = query.clone();
 
-    let (ym_res, sp_res, sc_res) = tokio::join!(
+    let (ym_res, sp_res, sc_res, yt_res, vk_res) = tokio::join!(
         async move {
             yandex::search_tracks(&http_ym, ym_token.as_deref(), &q_ym)
                 .await
@@ -682,12 +785,31 @@ pub async fn search_all_sources(
                     .unwrap_or_default(),
                 Err(_) => Vec::new(),
             }
+        },
+        async move {
+            if yt_enabled {
+                youtube::search_tracks(&http_yt, &q_yt)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        },
+        async move {
+            match vk_token {
+                Some(tok) => vk::search_tracks(&http_vk, &tok, &q_vk)
+                    .await
+                    .unwrap_or_default(),
+                None => Vec::new(),
+            }
         }
     );
 
     all.extend(ym_res);
     all.extend(sp_res);
     all.extend(sc_res);
+    all.extend(yt_res);
+    all.extend(vk_res);
     Ok(all)
 }
 
@@ -1602,6 +1724,36 @@ pub async fn prefetch_track(state: State<'_, AppState>, track: Track) -> Result<
             })
             .await?;
         }
+        SourceKind::YouTube => {
+            let http = state.http.clone();
+            let cache_dir = state.cache_dir.clone();
+            let tid = track.id.clone();
+            let ext_id = track.external_id.clone();
+            let _ = providers::run_dedup_download(&track.id, async move {
+                youtube::resolve_and_download(&http, &cache_dir, &ext_id, &tid).await
+            })
+            .await?;
+        }
+        SourceKind::Vk => {
+            let token = state
+                .db
+                .get_credentials(SourceKind::Vk)?
+                .and_then(|c| c.0)
+                .ok_or_else(|| "Not connected".to_string())?;
+            let http = state.http.clone();
+            let cache_dir = state.cache_dir.clone();
+            let tid = track.id.clone();
+            let ext_id = track.external_id.clone();
+            let direct_url = track.stream_url.clone();
+            let _ = providers::run_dedup_download(&track.id, async move {
+                let url = match direct_url.filter(|s| !s.is_empty() && !s.contains(".m3u8")) {
+                    Some(u) => u,
+                    None => vk::resolve_stream_url(&http, &token, &ext_id).await?,
+                };
+                providers::download_to_cache(&http, &cache_dir, &tid, "mp3", &url, None).await
+            })
+            .await?;
+        }
         _ => {}
     }
     Ok(())
@@ -1975,6 +2127,44 @@ pub async fn export_track_audio(
             }
         }
         SourceKind::Spotify => unreachable!(),
+        SourceKind::YouTube => {
+            if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
+                cached_path
+            } else {
+                let http = state.http.clone();
+                let cache_dir = state.cache_dir.clone();
+                let tid = track.id.clone();
+                let ext_id = track.external_id.clone();
+                providers::run_dedup_download(&track.id, async move {
+                    youtube::resolve_and_download(&http, &cache_dir, &ext_id, &tid).await
+                })
+                .await?
+            }
+        }
+        SourceKind::Vk => {
+            if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
+                cached_path
+            } else {
+                let token = state
+                    .db
+                    .get_credentials(SourceKind::Vk)?
+                    .and_then(|c| c.0)
+                    .ok_or_else(|| "Connect VK Music first".to_string())?;
+                let http = state.http.clone();
+                let cache_dir = state.cache_dir.clone();
+                let tid = track.id.clone();
+                let ext_id = track.external_id.clone();
+                let direct_url = track.stream_url.clone();
+                providers::run_dedup_download(&track.id, async move {
+                    let url = match direct_url.filter(|s| !s.is_empty() && !s.contains(".m3u8")) {
+                        Some(u) => u,
+                        None => vk::resolve_stream_url(&http, &token, &ext_id).await?,
+                    };
+                    providers::download_to_cache(&http, &cache_dir, &tid, "mp3", &url, None).await
+                })
+                .await?
+            }
+        }
     };
 
     let src_ext = src_path
@@ -2030,4 +2220,229 @@ pub async fn export_track_audio(
     .map_err(|e| e.to_string())??;
 
     Ok(dest_str)
+}
+
+#[tauri::command]
+pub fn connect_youtube(state: State<'_, AppState>) -> Result<SourceStatus, String> {
+    state.db.save_credentials(
+        SourceKind::YouTube,
+        Some("yt_public"),
+        None,
+        Some("YouTube Music"),
+        None,
+    )?;
+    Ok(SourceStatus {
+        source: SourceKind::YouTube,
+        connected: true,
+        account_label: Some("YouTube Music".to_string()),
+        details: "YouTube Music".to_string(),
+        has_credentials: true,
+    })
+}
+
+#[tauri::command]
+pub async fn connect_vk_token(
+    state: State<'_, AppState>,
+    token: String,
+) -> Result<SourceStatus, String> {
+    let clean = extract_yandex_token(&token);
+    let (label, tracks, playlists) = vk::validate_and_sync(&state.http, &clean).await?;
+    state.db.save_credentials(
+        SourceKind::Vk,
+        Some(&clean),
+        None,
+        Some(&label),
+        None,
+    )?;
+    if !tracks.is_empty() {
+        state.db.upsert_tracks(&tracks)?;
+    }
+    for pl in playlists {
+        state.db.upsert_playlist(&pl)?;
+    }
+    Ok(SourceStatus {
+        source: SourceKind::Vk,
+        connected: true,
+        account_label: Some(label),
+        details: "VK Music".to_string(),
+        has_credentials: true,
+    })
+}
+
+#[tauri::command]
+pub async fn connect_vk_webview(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SourceStatus, String> {
+    if let Some(old) = app.get_webview_window("vk-auth") {
+        let _ = old.close();
+        tokio::time::sleep(std::time::Duration::from_millis(180)).await;
+    }
+
+    let auth_url = "https://m.vk.com/audio";
+    let parsed_url: Url = auth_url.parse().map_err(|e: url::ParseError| e.to_string())?;
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
+    let tx_slot = Arc::new(Mutex::new(Some(tx)));
+
+    let win = tauri::WebviewWindowBuilder::new(
+        &app,
+        "vk-auth",
+        tauri::WebviewUrl::External(parsed_url.clone()),
+    )
+    .title("VK Music Login — Awase")
+    .inner_size(520.0, 680.0)
+    .center()
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    let tx_close = Arc::clone(&tx_slot);
+    let win_clone = win.clone();
+    let win_poll = win.clone();
+    let tx_poll = Arc::clone(&tx_slot);
+    win.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            if let Some(sender) = tx_close.lock().take() {
+                let _ = sender.send(Err("VK login window closed".to_string()));
+            }
+        }
+    });
+
+    tauri::async_runtime::spawn(async move {
+        let mut on_vk_ticks: u32 = 0;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+            if tx_poll.lock().is_none() {
+                break;
+            }
+            let current_url = win_poll.url().ok();
+            let on_vk = current_url
+                .as_ref()
+                .map(|u| {
+                    let h = u.host_str().unwrap_or("");
+                    let p = u.path();
+                    (h == "m.vk.com" || h == "vk.com" || h == "m.vk.ru" || h == "vk.ru")
+                        && !p.contains("login")
+                        && !p.contains("auth")
+                        && !p.contains("join")
+                })
+                .unwrap_or(false);
+
+            if !on_vk {
+                on_vk_ticks = 0;
+                continue;
+            }
+            on_vk_ticks += 1;
+
+            let all_cookies = win_poll
+                .cookies()
+                .or_else(|_| win_poll.cookies_for_url(parsed_url.clone()))
+                .unwrap_or_default();
+            let vk_cookies: Vec<_> = all_cookies
+                .into_iter()
+                .filter(|c| {
+                    let d = c.domain().unwrap_or("vk.com");
+                    d.contains("vk.com") || d.contains("vk.ru")
+                })
+                .collect();
+
+            let has_sid = vk_cookies.iter().any(|c| {
+                let n = c.name();
+                (n == "remixsid" || n == "remixnsid" || n == "remixstid") && !c.value().is_empty()
+            });
+
+            if has_sid || (on_vk_ticks >= 3 && !vk_cookies.is_empty()) {
+                let cookie_str = vk_cookies
+                    .iter()
+                    .map(|c| format!("{}={}", c.name(), c.value()))
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                if let Some(sender) = tx_poll.lock().take() {
+                    let _ = sender.send(Ok(format!("cookie:{}", cookie_str)));
+                }
+                break;
+            }
+        }
+    });
+
+    let token = rx.await.map_err(|_| "VK login canceled".to_string())??;
+    let _ = win_clone.close();
+    connect_vk_token(state, token).await
+}
+
+#[tauri::command]
+pub async fn sync_vk_library(state: State<'_, AppState>) -> Result<usize, String> {
+    let token = state
+        .db
+        .get_credentials(SourceKind::Vk)?
+        .and_then(|c| c.0)
+        .ok_or_else(|| "Connect VK Music first".to_string())?;
+    let (_label, tracks, playlists) = vk::validate_and_sync(&state.http, &token).await?;
+    let count = tracks.len();
+    if !tracks.is_empty() {
+        state.db.upsert_tracks(&tracks)?;
+    }
+    for pl in playlists {
+        state.db.upsert_playlist(&pl)?;
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+pub async fn search_playlists_all_sources(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<Playlist>, String> {
+    let sc_cached = state.db.get_credentials(SourceKind::SoundCloud)?.and_then(|c| c.1);
+    let yt_enabled = state
+        .db
+        .get_credentials(SourceKind::YouTube)?
+        .and_then(|c| c.0)
+        .is_some();
+
+    let http_sc = state.http.clone();
+    let http_yt = state.http.clone();
+    let q_sc = query.clone();
+    let q_yt = query.clone();
+
+    let (sc_pls, yt_pls) = tokio::join!(
+        async move {
+            match soundcloud::resolve_client_id(&http_sc, sc_cached.as_deref()).await {
+                Ok(cid) => soundcloud::search_playlists(&http_sc, &cid, &q_sc)
+                    .await
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            }
+        },
+        async move {
+            if yt_enabled {
+                youtube::search_playlists(&http_yt, &q_yt)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        }
+    );
+
+    let mut out = Vec::new();
+    out.extend(sc_pls);
+    out.extend(yt_pls);
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn open_remote_playlist(
+    state: State<'_, AppState>,
+    source: SourceKind,
+    playlist_id: String,
+) -> Result<Vec<Track>, String> {
+    match source {
+        SourceKind::SoundCloud => {
+            let cached = state.db.get_credentials(SourceKind::SoundCloud)?.and_then(|c| c.1);
+            let cid = soundcloud::resolve_client_id(&state.http, cached.as_deref()).await?;
+            soundcloud::fetch_playlist_tracks(&state.http, &cid, &playlist_id).await
+        }
+        SourceKind::YouTube => youtube::fetch_playlist_tracks(&state.http, &playlist_id).await,
+        _ => Ok(Vec::new()),
+    }
 }

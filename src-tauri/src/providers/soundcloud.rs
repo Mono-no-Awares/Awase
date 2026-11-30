@@ -509,7 +509,7 @@ fn sr_to_adts_index(sr: u32) -> u8 {
     }
 }
 
-fn fmp4_to_adts_aac(data: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn fmp4_to_adts_aac(data: &[u8]) -> Option<Vec<u8>> {
     let mut off = 0usize;
     let mut sample_rate = 44100u32;
     let mut channels = 2u8;
@@ -1188,4 +1188,81 @@ fn parse_track(v: &Value, liked: bool) -> Option<Track> {
         liked,
         added_at,
     })
+}
+
+pub async fn search_playlists(
+    client: &Client,
+    client_id: &str,
+    query: &str,
+) -> Result<Vec<crate::models::Playlist>, String> {
+    let resp = client
+        .get("https://api-v2.soundcloud.com/search/playlists")
+        .query(&[("q", query), ("client_id", client_id), ("limit", "12")])
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Ok(Vec::new());
+    }
+    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    if let Some(items) = json.get("collection").and_then(|c| c.as_array()) {
+        for item in items {
+            let Some(pid) = item.get("id").and_then(|v| v.as_i64()) else {
+                continue;
+            };
+            let Some(title) = item.get("title").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let count = item.get("track_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let cover = item
+                .get("artwork_url")
+                .and_then(|v| v.as_str())
+                .or_else(|| item.pointer("/user/avatar_url").and_then(|v| v.as_str()))
+                .map(|s| s.replace("-large", "-t500x500"));
+            let author = item
+                .pointer("/user/username")
+                .and_then(|v| v.as_str())
+                .unwrap_or("SoundCloud")
+                .to_string();
+            out.push(crate::models::Playlist {
+                id: format!("sc_pl_{}", pid),
+                name: title.to_string(),
+                source: SourceKind::SoundCloud,
+                track_count: count,
+                cover_url: cover,
+                description: Some(author),
+                preview_covers: Vec::new(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+pub async fn fetch_playlist_tracks(
+    client: &Client,
+    client_id: &str,
+    playlist_id: &str,
+) -> Result<Vec<Track>, String> {
+    let pid = playlist_id.strip_prefix("sc_pl_").unwrap_or(playlist_id);
+    let url = format!("https://api-v2.soundcloud.com/playlists/{}", pid);
+    let resp = client
+        .get(&url)
+        .query(&[("client_id", client_id)])
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("SoundCloud playlist HTTP {}", resp.status()));
+    }
+    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    if let Some(items) = json.get("tracks").and_then(|t| t.as_array()) {
+        for item in items {
+            if let Some(tr) = parse_track(item, false) {
+                out.push(tr);
+            }
+        }
+    }
+    Ok(out)
 }

@@ -233,6 +233,8 @@ struct SharedDspState {
     peak: f32,
     eq_dirty: bool,
     seek_fade_pending: bool,
+    played_samples: u64,
+    source_sample_rate: u32,
 }
 
 impl Default for SharedDspState {
@@ -247,6 +249,8 @@ impl Default for SharedDspState {
             peak: 0.0,
             eq_dirty: true,
             seek_fade_pending: false,
+            played_samples: 0,
+            source_sample_rate: 48000,
         }
     }
 }
@@ -264,6 +268,7 @@ struct DspSpectrumSource<S> {
     acc_r: f32,
     acc_peak: f32,
     acc_count: usize,
+    acc_frames: u64,
     fade_pos: u32,
     fade_total: u32,
     preamp: f32,
@@ -278,7 +283,9 @@ where
     fn new(inner: S, shared: Arc<Mutex<SharedDspState>>) -> Self {
         let sr = inner.sample_rate().max(8000) as f32;
         let (eq, dsp_effect) = {
-            let st = shared.lock();
+            let mut st = shared.lock();
+            st.source_sample_rate = inner.sample_rate().max(8000);
+            st.played_samples = 0;
             (st.eq.clone(), st.dsp_effect)
         };
         let (coeffs, preamp) = Self::compute_coeffs(sr, &eq);
@@ -295,6 +302,7 @@ where
             acc_r: 0.0,
             acc_peak: 0.0,
             acc_count: 0,
+            acc_frames: 0,
             fade_pos: 0,
             fade_total: (sr * 0.015) as u32,
             preamp,
@@ -352,6 +360,7 @@ where
                     self.reverb.clear();
                     self.spatial_lp = [0.0; 2];
                     self.fade_pos = 0;
+                    self.acc_frames = 0;
                     st.seek_fade_pending = false;
                 }
             }
@@ -407,6 +416,7 @@ where
         self.acc_count += 1;
 
         if self.channel_cursor % channels == 0 {
+            self.acc_frames += 1;
             if let Some(mut st) = self.shared.try_lock() {
                 let pos = st.ring_pos;
                 st.ring[pos] = clamped;
@@ -426,6 +436,8 @@ where
                 st.rms_left = rms_l;
                 st.rms_right = rms_r;
                 st.peak = self.acc_peak;
+                st.played_samples = st.played_samples.saturating_add(self.acc_frames);
+                self.acc_frames = 0;
             }
             self.acc_l = 0.0;
             self.acc_r = 0.0;
@@ -704,14 +716,22 @@ impl AudioEngine {
                             is_playing_t.store(false, Ordering::SeqCst);
                         }
                         AudioCommand::Seek(pos_ms, reply) => {
-                            shared_t.lock().seek_fade_pending = true;
+                            let spd = {
+                                let mut st = shared_t.lock();
+                                st.seek_fade_pending = true;
+                                dsp_speed_for(st.dsp_effect)
+                            };
+                            let sink_seek_ms = ((pos_ms as f64) / (spd.max(0.1) as f64)).round() as u64;
                             let res = if let Some(s) = active_sink.as_ref() {
-                                s.try_seek(Duration::from_millis(pos_ms))
+                                s.try_seek(Duration::from_millis(sink_seek_ms))
                                     .map_err(|e| format!("Seek unsupported: {:?}", e))
                             } else {
                                 Ok(())
                             };
                             if res.is_ok() {
+                                let mut st = shared_t.lock();
+                                let sr = st.source_sample_rate.max(8000) as u64;
+                                st.played_samples = (pos_ms.saturating_mul(sr)) / 1000;
                                 position_ms_t.store(pos_ms, Ordering::SeqCst);
                             }
                             let _ = reply.send(res);
@@ -761,7 +781,12 @@ impl AudioEngine {
 
                 if let Some(s) = active_sink.as_ref() {
                     if !s.empty() {
-                        position_ms_t.store(s.get_pos().as_millis() as u64, Ordering::Relaxed);
+                        let (frames, sr) = {
+                            let st = shared_t.lock();
+                            (st.played_samples, st.source_sample_rate.max(8000) as u64)
+                        };
+                        let pos_ms = frames.saturating_mul(1000) / sr;
+                        position_ms_t.store(pos_ms, Ordering::Relaxed);
                     } else if !ended_notified {
                         ended_notified = true;
                         is_playing_t.store(false, Ordering::SeqCst);

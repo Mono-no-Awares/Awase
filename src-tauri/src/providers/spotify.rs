@@ -217,6 +217,7 @@ pub async fn sync_library(
                 track_count: count,
                 cover_url: cover,
                 description: Some("Synced from Spotify".to_string()),
+                preview_covers: Vec::new(),
             });
         }
         if json.get("next").and_then(|n| n.as_str()).is_none() || pl_offset >= 500 {
@@ -425,6 +426,7 @@ pub async fn import_public_playlist_via_api(
         track_count: tracks.len(),
         cover_url: pl_cover,
         description: Some("Imported from Spotify link".to_string()),
+        preview_covers: Vec::new(),
     };
     Some((playlist, tracks))
 }
@@ -556,6 +558,7 @@ pub async fn import_public_playlist(
         track_count: tracks.len(),
         cover_url: pl_cover,
         description: Some("Imported from Spotify".to_string()),
+        preview_covers: Vec::new(),
     };
 
     Ok((playlist, tracks))
@@ -779,6 +782,7 @@ pub fn import_from_file(
                         track_count: pl_tracks.len(),
                         cover_url: None,
                         description: Some("Imported from Spotify".to_string()),
+                        preview_covers: Vec::new(),
                     },
                     pl_tracks,
                 ));

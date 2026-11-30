@@ -56,6 +56,10 @@ interface SourcesViewProps {
   onImportSpotifyFile: () => void;
   onConnectSoundcloud: (token: string, handle?: string) => void;
   onSyncSoundcloud: () => void;
+  onConnectYoutube?: () => void;
+  onConnectVkWebview?: () => void;
+  onConnectVkToken?: (token: string) => void;
+  onSyncVk?: () => void;
   onDisconnectSource: (source: SourceKind) => void;
   onSelectDevice: (name: string) => void;
   onUpdateEq: (state: EqualizerState) => void;
@@ -88,6 +92,10 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   onImportSpotifyFile,
   onConnectSoundcloud,
   onSyncSoundcloud,
+  onConnectYoutube,
+  onConnectVkWebview,
+  onConnectVkToken,
+  onSyncVk,
   onDisconnectSource,
   onSelectDevice,
   onUpdateEq,
@@ -103,6 +111,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [spotifyPlaylistInput, setSpotifyPlaylistInput] = useState("");
   const [scToken, setScToken] = useState("");
   const [scHandle, setScHandle] = useState("");
+  const [vkToken, setVkToken] = useState("");
   const [ruBypass, setRuBypass] = useState<[number, boolean]>([1, false]);
   const [yandexQuality, setYandexQuality] = useState<number>(1);
   const [dspEffect, setDspEffect] = useState<number>(0);
@@ -545,6 +554,90 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                           >
                             <IconLink size={13} />
                             <span>{t.openSoundCloud}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {src === "youtube" && (
+                      <div className="space-y-3">
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          {preferences.language === "ru"
+                            ? "Поиск треков и плейлистов YouTube Music без входа в аккаунт, с поддержкой эквалайзера и кэширования."
+                            : "Search YouTube Music tracks & playlists without login, with full Rust EQ, DSP & caching."}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={busySource === "youtube"}
+                            onClick={() => onConnectYoutube?.()}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-[#07080C] text-xs font-semibold hover:brightness-95 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                          >
+                            <span>
+                              {isConnected
+                                ? preferences.language === "ru"
+                                  ? "Подключено"
+                                  : "Connected"
+                                : preferences.language === "ru"
+                                  ? "Включить YouTube Music"
+                                  : "Enable YouTube Music"}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {src === "vk" && (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={busySource === "vk"}
+                            onClick={() => onConnectVkWebview?.()}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-[#07080C] text-xs font-semibold hover:brightness-95 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                          >
+                            <span>
+                              {preferences.language === "ru"
+                                ? "Войти в VK Музыку"
+                                : "Sign in to VK Music"}
+                            </span>
+                          </button>
+                          {isConnected && (
+                            <button
+                              type="button"
+                              disabled={busySource === "vk"}
+                              onClick={() => onSyncVk?.()}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                            >
+                              <IconRefresh
+                                size={14}
+                                className={busySource === "vk" ? "animate-spin" : ""}
+                              />
+                              <span>
+                                {preferences.language === "ru" ? "Синхронизировать" : "Sync"}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            type="password"
+                            value={vkToken}
+                            onChange={(e) => setVkToken(e.target.value)}
+                            placeholder={
+                              preferences.language === "ru"
+                                ? "Или вставьте VK access_token..."
+                                : "Or paste VK access_token..."
+                            }
+                            className="flex-1 px-3.5 py-2 rounded-xl bg-black/40 border border-white/[0.1] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-white/30"
+                          />
+                          <button
+                            type="button"
+                            disabled={!vkToken.trim() || busySource === "vk"}
+                            onClick={() => onConnectVkToken?.(vkToken.trim())}
+                            className="px-3.5 py-2 rounded-xl bg-white/[0.1] hover:bg-white/[0.16] text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            {preferences.language === "ru" ? "Подключить" : "Connect"}
                           </button>
                         </div>
                       </div>
@@ -1460,7 +1553,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="font-display font-semibold text-sm text-white">
               Awase{" "}
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.2.6"}
+                v{updateInfo?.currentVersion ?? "0.2.7"}
               </span>
             </div>
             <div className="text-xs text-slate-300 mt-0.5">

@@ -30,6 +30,7 @@ interface LyricsViewProps {
   language: AppLanguage;
   currentTrack: Track | null;
   telemetry: AudioTelemetry;
+  dspEffect?: number;
   coverPalette: CoverPalette;
   shuffle: boolean;
   repeat: RepeatMode;
@@ -51,6 +52,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   language,
   currentTrack,
   telemetry,
+  dspEffect = 0,
   coverPalette,
   shuffle,
   repeat,
@@ -75,26 +77,61 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
   const [smoothPosMs, setSmoothPosMs] = useState(telemetry.positionMs);
   const [kineticMode, setKineticMode] = useState(false);
+  const [kineticIdle, setKineticIdle] = useState(false);
+  const idleTimerRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const syncRef = useRef({ pos: telemetry.positionMs, ts: performance.now() });
+  const seekHoldUntilRef = useRef(0);
 
   useEffect(() => {
+    if (performance.now() < seekHoldUntilRef.current) return;
     syncRef.current = { pos: telemetry.positionMs, ts: performance.now() };
     setSmoothPosMs(telemetry.positionMs);
   }, [telemetry.positionMs, currentTrack?.id]);
+
+  const playbackSpeed = dspEffect === 1 ? 0.84 : dspEffect === 2 ? 1.18 : 1.0;
 
   useEffect(() => {
     if (!open || !telemetry.isPlaying || scrubMs !== null) return;
     let raf = 0;
     const tick = () => {
-      const elapsed = Math.min(600, performance.now() - syncRef.current.ts);
+      const elapsed = Math.min(600, performance.now() - syncRef.current.ts) * playbackSpeed;
       setSmoothPosMs(syncRef.current.pos + elapsed);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [open, telemetry.isPlaying, scrubMs]);
+  }, [open, telemetry.isPlaying, scrubMs, playbackSpeed]);
+
+  useEffect(() => {
+    if (!open || !kineticMode) {
+      setKineticIdle(false);
+      if (idleTimerRef.current) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+      return;
+    }
+    const resetIdle = () => {
+      setKineticIdle(false);
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = window.setTimeout(() => {
+        setKineticIdle(true);
+      }, 2800);
+    };
+    resetIdle();
+    window.addEventListener("mousemove", resetIdle, { passive: true });
+    window.addEventListener("mousedown", resetIdle, { passive: true });
+    return () => {
+      window.removeEventListener("mousemove", resetIdle);
+      window.removeEventListener("mousedown", resetIdle);
+      if (idleTimerRef.current) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+  }, [open, kineticMode]);
 
   useEffect(() => {
     const raw = currentTrack?.coverUrl ?? null;
@@ -168,6 +205,14 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
   const effectivePos = (scrubMs ?? smoothPosMs) + offsetMs;
 
+  const commitSeek = (targetMs: number) => {
+    setScrubMs(null);
+    seekHoldUntilRef.current = performance.now() + 550;
+    syncRef.current = { pos: targetMs, ts: performance.now() };
+    setSmoothPosMs(targetMs);
+    onSeek(targetMs);
+  };
+
   const activeIdx = useMemo(() => {
     if (!lyrics?.synced || lyrics.lines.length === 0) return -1;
     let best = -1;
@@ -215,7 +260,9 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     >
       <div
         data-tauri-drag-region
-        className="relative z-10 flex items-center justify-between px-8 pt-6 pb-2"
+        className={`relative z-10 flex items-center justify-between px-8 pt-6 pb-2 transition-opacity duration-500 ${
+          kineticMode && kineticIdle ? "opacity-0 pointer-events-none" : "opacity-100"
+        }`}
       >
         <button
           type="button"
@@ -289,7 +336,11 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
       {kineticMode ? (
         <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-between px-8 md:px-16 pb-8 max-w-5xl w-full mx-auto">
-          <div className="flex items-center gap-3.5 px-4 py-2 rounded-full bg-black/40 border border-white/[0.08] backdrop-blur-xl mt-2">
+          <div
+            className={`flex items-center gap-3.5 px-4 py-2 rounded-full bg-black/40 border border-white/[0.08] backdrop-blur-xl mt-2 transition-opacity duration-500 ${
+              kineticIdle ? "opacity-0 pointer-events-none" : "opacity-100"
+            }`}
+          >
             <div className="w-8 h-8 rounded-lg overflow-hidden bg-[#0B0D12] shrink-0">
               {coverSrc ? (
                 <img src={coverSrc} alt="" className="w-full h-full object-cover" />
@@ -372,14 +423,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                 }
 
                 let accWeight = 0;
-                const beatScale = telemetry.isPlaying ? 1 + telemetry.peak * 0.06 : 1;
 
                 return (
                   <div className="space-y-8 max-w-4xl">
-                    <div
-                      className="font-display text-3xl sm:text-5xl lg:text-[54px] font-black leading-[1.2] tracking-[-0.03em] transition-transform duration-150"
-                      style={{ transform: `scale(${beatScale})` }}
-                    >
+                    <div className="font-display text-3xl sm:text-5xl lg:text-[54px] font-black leading-[1.2] tracking-[-0.03em]">
                       {tokens.map((word, wIdx) => {
                         let wPct = 100;
                         if (lyrics.synced) {
@@ -446,7 +493,11 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             )}
           </div>
 
-          <div className="w-full max-w-xl rounded-2xl bg-black/45 border border-white/[0.08] backdrop-blur-xl px-5 py-3 space-y-2">
+          <div
+            className={`w-full max-w-xl rounded-2xl bg-black/45 border border-white/[0.08] backdrop-blur-xl px-5 py-3 space-y-2 transition-opacity duration-500 ${
+              kineticIdle ? "opacity-0 pointer-events-none" : "opacity-100"
+            }`}
+          >
             <div className="flex items-center gap-3">
               <span className="text-[11px] font-medium text-white/50 tabular-nums w-9 text-right">
                 {formatDuration(displayPos)}
@@ -457,14 +508,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                 max={duration || 100}
                 value={Math.min(displayPos, duration || 100)}
                 onChange={(e) => setScrubMs(Number(e.target.value))}
-                onMouseUp={(e) => {
-                  setScrubMs(null);
-                  onSeek(Number(e.currentTarget.value));
-                }}
-                onTouchEnd={(e) => {
-                  setScrubMs(null);
-                  onSeek(Number(e.currentTarget.value));
-                }}
+                onMouseUp={(e) => commitSeek(Number(e.currentTarget.value))}
+                onTouchEnd={(e) => commitSeek(Number(e.currentTarget.value))}
                 aria-label="Seek"
                 className="awase-range flex-1"
                 style={{
@@ -558,14 +603,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               max={duration || 100}
               value={Math.min(displayPos, duration || 100)}
               onChange={(e) => setScrubMs(Number(e.target.value))}
-              onMouseUp={(e) => {
-                setScrubMs(null);
-                onSeek(Number(e.currentTarget.value));
-              }}
-              onTouchEnd={(e) => {
-                setScrubMs(null);
-                onSeek(Number(e.currentTarget.value));
-              }}
+              onMouseUp={(e) => commitSeek(Number(e.currentTarget.value))}
+              onTouchEnd={(e) => commitSeek(Number(e.currentTarget.value))}
               aria-label="Seek"
               className="awase-range w-full"
               style={{
@@ -742,10 +781,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                     type="button"
                     onClick={() => {
                       if (line.timeMs !== null) {
-                        const targetMs = Math.max(0, line.timeMs - offsetMs);
-                        syncRef.current = { pos: targetMs, ts: performance.now() };
-                        setSmoothPosMs(targetMs);
-                        onSeek(targetMs);
+                        commitSeek(Math.max(0, line.timeMs - offsetMs));
                       }
                     }}
                     className={`block w-full text-left font-display text-[26px] sm:text-[30px] lg:text-[34px] font-bold leading-[1.3] tracking-[-0.02em] transition-all duration-300 ${

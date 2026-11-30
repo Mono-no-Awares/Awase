@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { AppLanguage, AudioTelemetry, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { api } from "../lib/ipc";
@@ -37,6 +37,21 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
 }) => {
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
   const [hovered, setHovered] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const vizRef = useRef({
+    spectrum: telemetry.spectrum,
+    peak: telemetry.peak,
+    isPlaying: telemetry.isPlaying,
+    primary: coverPalette.primary,
+    secondary: coverPalette.secondary,
+  });
+
+  vizRef.current.spectrum = telemetry.spectrum;
+  vizRef.current.peak = telemetry.peak;
+  vizRef.current.isPlaying = telemetry.isPlaying;
+  vizRef.current.primary = coverPalette.primary;
+  vizRef.current.secondary = coverPalette.secondary;
+
   const meta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
   const duration = telemetry.durationMs || currentTrack?.durationMs || 0;
   const progress = duration > 0 ? Math.min(100, (telemetry.positionMs / duration) * 100) : 0;
@@ -58,10 +73,62 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
     }
   }, [currentTrack?.id, currentTrack?.coverUrl]);
 
-  const bars = [0, 2, 5, 9, 13].map((idx) => {
-    const v = telemetry.spectrum[idx] ?? 0;
-    return telemetry.isPlaying ? Math.max(0.18, Math.min(1, v * 1.25 + telemetry.peak * 0.25)) : 0.16;
-  });
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const barCount = 16;
+    const smoothed = new Float32Array(barCount);
+    let raf = 0;
+
+    const draw = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor(72 * dpr);
+      const h = Math.floor(26 * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const st = vizRef.current;
+      ctx.clearRect(0, 0, w, h);
+
+      const gap = 2 * dpr;
+      const barW = (w - gap * (barCount - 1)) / barCount;
+
+      const grad = ctx.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, st.primary);
+      grad.addColorStop(1, st.secondary);
+      ctx.fillStyle = grad;
+      ctx.shadowColor = st.primary;
+      ctx.shadowBlur = 6 * dpr;
+
+      for (let i = 0; i < barCount; i++) {
+        const binIdx = Math.min(st.spectrum.length - 1, Math.floor((i / barCount) * 20));
+        const raw = st.isPlaying
+          ? Math.min(1, (st.spectrum[binIdx] ?? 0) * 1.35 + st.peak * 0.2)
+          : 0.08;
+        const speed = raw > smoothed[i] ? 0.42 : 0.14;
+        smoothed[i] += (raw - smoothed[i]) * speed;
+
+        const barH = Math.max(3 * dpr, smoothed[i] * (h - 4 * dpr));
+        const x = i * (barW + gap);
+        const y = (h - barH) * 0.5;
+        const r = Math.min(barW * 0.5, barH * 0.5);
+
+        ctx.beginPath();
+        ctx.roundRect(x, y, barW, barH, r);
+        ctx.fill();
+      }
+
+      raf = requestAnimationFrame(draw);
+    };
+
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const edgeIntensity = telemetry.isPlaying ? 0.45 + telemetry.peak * 0.55 : 0.15;
 
@@ -137,21 +204,13 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
         <div className="relative flex items-center shrink-0">
           <div
             data-tauri-drag-region
-            className={`flex items-end gap-[3px] h-5 px-2 transition-all duration-200 ${
-              hovered || !telemetry.isPlaying ? "opacity-0 scale-90 pointer-events-none w-0 px-0 overflow-hidden" : "opacity-100 scale-100"
+            className={`flex items-center px-1 transition-all duration-200 ${
+              hovered || !telemetry.isPlaying
+                ? "opacity-0 scale-90 pointer-events-none w-0 px-0 overflow-hidden"
+                : "opacity-100 scale-100"
             }`}
           >
-            {bars.map((h, idx) => (
-              <span
-                key={idx}
-                className="w-[3px] rounded-full transition-[height] duration-75"
-                style={{
-                  height: `${Math.round(h * 100)}%`,
-                  backgroundColor: idx % 2 === 0 ? coverPalette.primary : coverPalette.secondary,
-                  boxShadow: `0 0 8px ${coverPalette.glow}`,
-                }}
-              />
-            ))}
+            <canvas ref={canvasRef} className="w-[72px] h-[26px] block pointer-events-none" />
           </div>
 
           <div

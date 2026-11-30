@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export interface SelectOption {
   value: string;
@@ -23,25 +24,69 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   className = "",
 }) => {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    openUp: boolean;
+  } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!open) return;
     const onDocClick = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onScrollOrResize = () => setOpen(false);
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, []);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onScrollOrResize);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onScrollOrResize);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+    };
+  }, [open]);
 
   const current = options.find((o) => o.value === value);
+
+  const toggleOpen = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const el = rootRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const openUp = window.innerHeight - rect.bottom < 220;
+      setCoords({
+        top: openUp ? rect.top - 6 : rect.bottom + 6,
+        left: rect.left,
+        width: rect.width,
+        openUp,
+      });
+    }
+    setOpen(true);
+  };
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggleOpen}
         className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-black/40 hover:bg-white/[0.08] border border-white/[0.1] text-xs text-white transition-colors cursor-pointer"
       >
         <span className="flex items-center gap-2 truncate">
@@ -57,36 +102,45 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         </span>
       </button>
 
-      <div
-        className={`absolute left-0 right-0 mt-1.5 z-50 rounded-xl awase-glass border border-white/[0.12] shadow-2xl overflow-hidden transition-all duration-200 origin-top ${
-          open
-            ? "opacity-100 scale-y-100 pointer-events-auto"
-            : "opacity-0 scale-y-95 pointer-events-none"
-        }`}
-      >
-        <div className="max-h-52 overflow-y-auto awase-scroll p-1">
-          {options.map((opt) => {
-            const active = opt.value === value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                  active
-                    ? "bg-white/[0.14] text-white font-medium"
-                    : "text-slate-200 hover:bg-white/[0.07]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {open &&
+        coords &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{
+              position: "fixed",
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              transform: coords.openUp ? "translateY(-100%)" : "none",
+            }}
+            className="awase-menu-pop z-[1000] rounded-xl bg-[#101217]/95 backdrop-blur-2xl border border-white/[0.14] shadow-[0_24px_48px_rgba(0,0,0,0.88)] overflow-hidden"
+          >
+            <div className="max-h-52 overflow-y-auto awase-scroll p-1">
+              {options.map((opt) => {
+                const active = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                      active
+                        ? "bg-white/[0.14] text-white font-medium"
+                        : "text-slate-200 hover:bg-white/[0.07]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

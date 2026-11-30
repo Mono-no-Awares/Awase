@@ -276,6 +276,7 @@ impl Database {
                     cover_url: row.get(3)?,
                     description: row.get(4)?,
                     track_count: row.get::<_, i64>(5)? as usize,
+                    preview_covers: Vec::new(),
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -283,7 +284,33 @@ impl Database {
         for row in rows {
             list.push(row.map_err(|e| e.to_string())?);
         }
+        drop(stmt);
+        let mut cov_stmt = conn
+            .prepare(
+                "SELECT t.cover_url FROM playlist_tracks pt
+                 JOIN tracks t ON t.id = pt.track_id
+                 WHERE pt.playlist_id = ?1 AND t.cover_url IS NOT NULL AND t.cover_url != ''
+                 ORDER BY pt.position ASC LIMIT 4",
+            )
+            .map_err(|e| e.to_string())?;
+        for pl in &mut list {
+            if let Ok(cov_rows) = cov_stmt.query_map(params![pl.id], |r| r.get::<_, String>(0)) {
+                for c in cov_rows.flatten() {
+                    pl.preview_covers.push(c);
+                }
+            }
+        }
         Ok(list)
+    }
+
+    pub fn update_playlist_cover(&self, playlist_id: &str, cover_url: Option<String>) -> Result<(), String> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE playlists SET cover_url = ?2 WHERE id = ?1",
+            params![playlist_id, cover_url],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     pub fn upsert_playlist(&self, playlist: &Playlist) -> Result<(), String> {

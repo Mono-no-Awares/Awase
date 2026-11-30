@@ -371,6 +371,24 @@ export const IconSourceSoundCloud: React.FC<IconProps> = ({ className = "", size
   />
 );
 
+export const IconSourceYouTube: React.FC<IconProps> = ({ size = 20, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className}>
+    <circle cx="12" cy="12" r="10" fill="#FF0033" />
+    <circle cx="12" cy="12" r="5.5" fill="none" stroke="#FFFFFF" strokeWidth="1.2" opacity="0.85" />
+    <polygon points="10.4,9.2 15.2,12 10.4,14.8" fill="#FFFFFF" />
+  </svg>
+);
+
+export const IconSourceVk: React.FC<IconProps> = ({ size = 20, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className}>
+    <rect x="2" y="2" width="20" height="20" rx="6" fill="#0077FF" />
+    <path
+      d="M12.7 16.3c-4.7 0-7.4-3.2-7.5-8.6h2.4c.1 3.9 1.8 5.6 3.2 5.9V7.7H13v3.4c1.4-.1 2.8-1.7 3.3-3.4h2.2c-.4 2.1-1.9 3.7-3 4.3 1.1.5 2.8 1.9 3.4 4.3h-2.5c-.5-1.7-1.8-3-3.4-3.1v3.1h-.3z"
+      fill="#FFFFFF"
+    />
+  </svg>
+);
+
 export const SourceIcon: React.FC<{ source: SourceKind; size?: number; className?: string }> = ({
   source,
   size = 20,
@@ -385,5 +403,9 @@ export const SourceIcon: React.FC<{ source: SourceKind; size?: number; className
       return <IconSourceSpotify size={size} className={className} />;
     case "soundcloud":
       return <IconSourceSoundCloud size={size} className={className} />;
+    case "youtube":
+      return <IconSourceYouTube size={size} className={className} />;
+    case "vk":
+      return <IconSourceVk size={size} className={className} />;
   }
 };

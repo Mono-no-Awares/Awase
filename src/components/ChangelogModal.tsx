@@ -11,47 +11,47 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "8D Audio в реальном времени",
-    desc: "Новый пространственный DSP-эффект в эквалайзере: плавное вращение звука на 360° вокруг головы с лёгкой реверберацией.",
+    title: "YouTube Music и VK Музыка + Поиск плейлистов",
+    desc: "Добавлены YouTube Music (работает без входа) и VK Музыка (вход в 1 клик), а глобальный поиск теперь находит также плейлисты SoundCloud и YouTube Music.",
   },
   {
-    title: "Liquid Aurora («Жидкий шёлк»)",
-    desc: "Новый WebGL-шейдер в Резонансе, переливающийся в цветах обложки с реакцией на бас и движение курсора.",
+    title: "Умные обложки плейлистов и Liked Songs",
+    desc: "Выбирайте свою обложку для плейлистов или получайте авто-коллаж 2×2 из первых 4 треков, а плейлист Liked Songs всегда закреплён вверху.",
   },
   {
-    title: "Кинетические тексты (Kinetic Lyrics Stage)",
-    desc: "Режим музыкального клипа в окне текста: крупная типографика, пословная анимация и пульсация в такт биту (плюс убран лишний бейдж LRCLIB).",
+    title: "Улучшенный Lyrics и Kinetic-режим",
+    desc: "Исправлена синхронизация текста под Slowed + Reverb и Nightcore. В Kinetic-режиме убрана пульсация и добавлено автоскрытие интерфейса при бездействии мыши.",
   },
   {
-    title: "Dynamic Island + Edge Glow",
-    desc: "Мини-плеер переосмыслен в парящий островок у верхнего края экрана с живым спектром, раскрытием при наведении и неоновым свечением по контуру.",
+    title: "Новый спектр мини-плеера и Onboarding",
+    desc: "60fps-визуализатор в Dynamic Island, красивый экран первоначальной настройки сервисов при первом запуске и показ только подключённых источников слева.",
   },
   {
-    title: "Созвездие библиотеки (Galaxy Map)",
-    desc: "Интерактивная карта треков в Awase Wrapped: звёздное скопление вашей музыки с туманностями, нитями созвездий, зумом и запуском по клику.",
+    title: "Фиксы интерфейса и библиотеки",
+    desc: "Исправлено перекрытие выпадающего списка шрифтов, кнопка добавления в плейлист больше не запускает трек, а кнопка скачивания оставлена только в библиотеке.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Real-Time 8D Audio",
-    desc: "New spatial DSP mode in the equalizer with smooth 360° orbit panning, subtle rear attenuation, and room reverb.",
+    title: "YouTube Music, VK Music & Playlist Search",
+    desc: "Added YouTube Music (works without login) and VK Music (1-click sign-in), plus global search now finds SoundCloud & YouTube Music playlists.",
   },
   {
-    title: "Liquid Aurora WebGL Shader",
-    desc: "New visualizer style in Resonance rendering GPU-accelerated liquid silk gradients that react to bass and cursor movement.",
+    title: "Playlist Covers, 2×2 Collage & Liked Songs",
+    desc: "Pick a custom cover image for any playlist or enjoy an automatic 2×2 collage of the first 4 tracks, plus a pinned Liked Songs playlist.",
   },
   {
-    title: "Kinetic Lyrics Stage",
-    desc: "Music-video typography mode in Lyrics with per-word kinetic emphasis and beat pulse (plus removed the LRCLIB source badge).",
+    title: "Speed-Synced Lyrics & Kinetic Focus Mode",
+    desc: "Lyrics now stay in sync during Slowed + Reverb and Nightcore. Kinetic mode removes beat jitter and auto-hides controls when the mouse is idle.",
   },
   {
-    title: "Dynamic Island + Edge Glow",
-    desc: "Redesigned Mini-Player as a top-centered floating island with live spectrum bars, hover-reveal controls, and bass-reactive Edge Glow.",
+    title: "60fps Mini-Player Spectrum & Onboarding Setup",
+    desc: "Upgraded Dynamic Island canvas visualizer, a sleek first-run setup wizard, and sidebar Sources filtered to connected services only.",
   },
   {
-    title: "Interactive Galaxy Map",
-    desc: "Explore your library as an interactive constellation inside Awase Wrapped — nebulae, glowing filaments, pan/zoom, and click any star to play.",
+    title: "UI & Library Fixes",
+    desc: "Fixed font dropdown layering via portal, fixed playlist button triggering playback in Library, and kept track download strictly in Library.",
   },
 ];
 

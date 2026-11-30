@@ -205,6 +205,8 @@ pub fn run() {
             commands::get_playlists,
             commands::get_playlist_tracks,
             commands::create_playlist,
+            commands::update_playlist_cover,
+            commands::read_image_data_url,
             commands::add_track_to_playlist,
             commands::remove_track_from_playlist,
             commands::delete_playlist,
@@ -270,6 +272,12 @@ pub fn run() {
             commands::record_listen_event,
             commands::get_wrapped_stats,
             commands::export_track_audio,
+            commands::connect_youtube,
+            commands::connect_vk_token,
+            commands::connect_vk_webview,
+            commands::sync_vk_library,
+            commands::search_playlists_all_sources,
+            commands::open_remote_playlist,
         ])
         .run(tauri::generate_context!())
         .expect("error while running awase");

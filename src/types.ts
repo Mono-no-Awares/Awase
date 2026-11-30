@@ -6,7 +6,7 @@ export type SourceKind =
   | "youtube"
   | "vk";
 
-export type ActiveView = "stage" | "resonance" | "library" | "sources" | "wrapped";
+export type ActiveView = "stage" | "resonance" | "mixes" | "library" | "sources" | "wrapped";
 
 export type WaveSource = "yandex" | "soundcloud" | "mix";
 

@@ -151,4 +151,5 @@ export const api = {
     invoke<Playlist[]>("search_playlists_all_sources", { query }),
   openRemotePlaylist: (source: SourceKind, playlistId: string) =>
     invoke<Track[]>("open_remote_playlist", { source, playlistId }),
+  getOfficialMixes: () => invoke<Playlist[]>("get_official_mixes"),
 };

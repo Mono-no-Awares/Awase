@@ -1,0 +1,313 @@
+import React, { useEffect, useMemo, useState } from "react";
+import type { AppLanguage, Playlist, SourceKind, Track } from "../types";
+import type { CoverPalette } from "../lib/colorExtract";
+import { TRANSLATIONS } from "../lib/i18n";
+import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
+import { IconPlay, IconSearch, SourceIcon } from "./AwaseIcons";
+import { PlaylistCover } from "./PlaylistCover";
+import { TrackList, type SortDir, type SortField } from "./TrackList";
+
+interface SearchViewProps {
+  language: AppLanguage;
+  searchQuery: string;
+  searchResults: Track[];
+  searchPlaylists?: Playlist[] | null;
+  currentTrackId: string | null;
+  isPlaying: boolean;
+  coverPalette: CoverPalette;
+  playlists: Playlist[];
+  onClearSearch: () => void;
+  onOpenRemotePlaylist?: (playlist: Playlist) => void;
+  onPlayTrack: (track: Track, list: Track[]) => void;
+  onToggleLike: (trackId: string) => void;
+  onQueueTrack: (track: Track) => void;
+  onAddToPlaylist: (playlistId: string, track: Track) => void;
+}
+
+export const SearchView: React.FC<SearchViewProps> = ({
+  language,
+  searchQuery,
+  searchResults,
+  searchPlaylists = null,
+  currentTrackId,
+  isPlaying,
+  coverPalette,
+  playlists,
+  onClearSearch,
+  onOpenRemotePlaylist,
+  onPlayTrack,
+  onToggleLike,
+  onQueueTrack,
+  onAddToPlaylist,
+}) => {
+  const [searchTab, setSearchTab] = useState<SourceKind | "all">("all");
+  const [searchKind, setSearchKind] = useState<"tracks" | "playlists">("tracks");
+  const [localFilter, setLocalFilter] = useState("");
+  const [sortField, setSortField] = useState<SortField>("added");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+
+  const t = TRANSLATIONS[language];
+  const hasPlaylists = Boolean(searchPlaylists && searchPlaylists.length > 0 && onOpenRemotePlaylist);
+
+  useEffect(() => {
+    setSearchTab("all");
+    setLocalFilter("");
+    setSearchKind("tracks");
+  }, [searchQuery]);
+
+  const handleSortChange = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortDir(field === "added" || field === "duration" ? "desc" : "asc");
+    }
+  };
+
+  const displayedTracks = useMemo(() => {
+    let base =
+      searchTab === "all"
+        ? searchResults
+        : searchResults.filter((item) => item.source === searchTab);
+
+    const q = localFilter.trim().toLowerCase();
+    if (q) {
+      base = base.filter(
+        (item) =>
+          item.title.toLowerCase().includes(q) ||
+          item.artist.toLowerCase().includes(q) ||
+          item.album.toLowerCase().includes(q)
+      );
+    }
+
+    return [...base].sort((a, b) => {
+      let cmp = 0;
+      if (sortField === "title") {
+        cmp = a.title.localeCompare(b.title);
+      } else if (sortField === "album") {
+        cmp = a.album.localeCompare(b.album);
+      } else if (sortField === "duration") {
+        cmp = a.durationMs - b.durationMs;
+      } else {
+        cmp = a.addedAt - b.addedAt;
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [searchResults, searchTab, localFilter, sortField, sortDir]);
+
+  const displayedSearchPlaylists = useMemo(() => {
+    if (!searchPlaylists) return [];
+    const list =
+      searchTab === "all"
+        ? searchPlaylists
+        : searchPlaylists.filter((pl) => pl.source === searchTab);
+    const q = localFilter.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (pl) =>
+        pl.name.toLowerCase().includes(q) ||
+        (pl.description ?? "").toLowerCase().includes(q)
+    );
+  }, [searchPlaylists, searchTab, localFilter]);
+
+  const sourceChips = (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => setSearchTab("all")}
+        className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+          searchTab === "all"
+            ? "bg-white text-[#090B10]"
+            : "bg-white/[0.07] text-slate-200 hover:bg-white/[0.12]"
+        }`}
+      >
+        {t.allTab}
+      </button>
+      {SOURCE_ORDER.map((id) => {
+        const meta = SOURCE_META[id];
+        const count =
+          searchKind === "playlists" && searchPlaylists
+            ? searchPlaylists.filter((pl) => pl.source === id).length
+            : searchResults.filter((item) => item.source === id).length;
+        const active = searchTab === id;
+        const empty = count === 0;
+        return (
+          <button
+            key={id}
+            type="button"
+            disabled={empty}
+            onClick={() => setSearchTab(id)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+              empty
+                ? "bg-white/[0.05] text-slate-300 opacity-35 pointer-events-none"
+                : active
+                  ? "text-white cursor-pointer"
+                  : "bg-white/[0.07] text-slate-200 hover:bg-white/[0.12] cursor-pointer"
+            }`}
+            style={
+              active && !empty
+                ? { backgroundColor: meta.badgeBg, color: meta.accent }
+                : undefined
+            }
+          >
+            <SourceIcon source={id} size={13} />
+            <span>{meta.name}</span>
+            <span className="text-[11px] text-white/45">{count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const filterInput = (
+    <div className="relative w-full sm:w-64 shrink-0">
+      <IconSearch
+        size={14}
+        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+      />
+      <input
+        type="text"
+        value={localFilter}
+        onChange={(e) => setLocalFilter(e.target.value)}
+        placeholder={t.filterInList}
+        className="w-full pl-9 pr-3 py-1.5 rounded-full bg-white/[0.06] border border-white/[0.09] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-cyanpulse/50"
+      />
+    </div>
+  );
+
+  return (
+    <div
+      key={`search-${searchQuery}`}
+      className="space-y-3.5 pb-8 max-w-6xl mx-auto awase-view-enter"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            {language === "ru" ? "Результаты поиска" : "Search results"}
+          </div>
+          <h1 className="font-display text-2xl font-bold text-white truncate mt-0.5">
+            {`"${searchQuery}"`}
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onClearSearch}
+            className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors cursor-pointer"
+          >
+            {t.clearSearch}
+          </button>
+
+          {searchKind === "tracks" && displayedTracks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onPlayTrack(displayedTracks[0], displayedTracks)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyanpulse text-[#050507] font-semibold text-xs hover:brightness-110 transition-all cursor-pointer"
+            >
+              <IconPlay size={14} />
+              <span>{t.playAll}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {hasPlaylists ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-2">
+            <div className="flex items-center gap-6">
+              <button
+                type="button"
+                onClick={() => setSearchKind("tracks")}
+                className={`pb-2 -mb-[9px] text-xs font-medium transition-colors cursor-pointer border-b-2 ${
+                  searchKind === "tracks"
+                    ? "border-cyanpulse text-white"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <span>{language === "ru" ? "Треки" : "Tracks"}</span>
+                <span className="ml-1.5 text-[11px] text-white/45">{searchResults.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSearchKind("playlists")}
+                className={`pb-2 -mb-[9px] text-xs font-medium transition-colors cursor-pointer border-b-2 ${
+                  searchKind === "playlists"
+                    ? "border-cyanpulse text-white"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <span>{language === "ru" ? "Плейлисты" : "Playlists"}</span>
+                <span className="ml-1.5 text-[11px] text-white/45">
+                  {searchPlaylists?.length ?? 0}
+                </span>
+              </button>
+            </div>
+            {filterInput}
+          </div>
+          {sourceChips}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {sourceChips}
+          {filterInput}
+        </div>
+      )}
+
+      {searchKind === "playlists" && hasPlaylists && onOpenRemotePlaylist ? (
+        displayedSearchPlaylists.length === 0 ? (
+          <div className="awase-card rounded-2xl p-10 text-center text-xs text-slate-400">
+            {language === "ru"
+              ? "На этой платформе плейлисты по запросу не найдены"
+              : "No playlists found for this source"}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {displayedSearchPlaylists.map((pl) => (
+              <button
+                key={pl.id}
+                type="button"
+                onClick={() => {
+                  setSearchKind("tracks");
+                  onOpenRemotePlaylist(pl);
+                }}
+                className="group rounded-2xl awase-card awase-card-hover p-3 text-left transition-all cursor-pointer space-y-2.5"
+              >
+                <PlaylistCover
+                  coverUrl={pl.coverUrl}
+                  size="lg"
+                  className="w-full aspect-square h-auto rounded-xl"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white truncate">{pl.name}</div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
+                    <SourceIcon source={pl.source} size={12} />
+                    <span className="truncate">{pl.description || SOURCE_META[pl.source].name}</span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )
+      ) : (
+        <TrackList
+          language={language}
+          tracks={displayedTracks}
+          currentTrackId={currentTrackId}
+          isPlaying={isPlaying}
+          coverPalette={coverPalette}
+          onPlayTrack={onPlayTrack}
+          onToggleLike={onToggleLike}
+          onQueueTrack={onQueueTrack}
+          playlists={playlists}
+          onAddToPlaylist={onAddToPlaylist}
+          sortField={sortField}
+          sortDir={sortDir}
+          onChangeSort={handleSortChange}
+          emptyTitle={t.nothingFound}
+          emptySubtitle={t.nothingFoundSub}
+        />
+      )}
+    </div>
+  );
+};

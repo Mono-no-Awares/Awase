@@ -635,3 +635,113 @@ fn parse_track(v: &Value, liked: bool) -> Option<Track> {
         added_at,
     })
 }
+
+pub async fn fetch_personal_mixes(
+    client: &Client,
+    token: &str,
+) -> Result<Vec<Playlist>, String> {
+    let resp = client
+        .get(format!("{}/landing3", YM_API))
+        .header("Authorization", format!("OAuth {}", token))
+        .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
+        .query(&[("blocks", "personal-playlists")])
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Ok(Vec::new());
+    }
+    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    let Some(blocks) = json.pointer("/result/blocks").and_then(|v| v.as_array()) else {
+        return Ok(out);
+    };
+    for block in blocks {
+        let Some(entities) = block.get("entities").and_then(|v| v.as_array()) else {
+            continue;
+        };
+        for ent in entities {
+            let pl = ent
+                .pointer("/data/data")
+                .or_else(|| ent.get("data"))
+                .unwrap_or(ent);
+            let Some(uid) = pl.get("uid").and_then(|v| v.as_i64()) else {
+                continue;
+            };
+            let Some(kind) = pl.get("kind").and_then(|v| v.as_i64()) else {
+                continue;
+            };
+            let title = pl
+                .get("title")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Yandex Mix")
+                .to_string();
+            let count = pl.get("trackCount").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let cover_url = pl
+                .pointer("/cover/uri")
+                .or_else(|| pl.get("ogImage"))
+                .and_then(|v| v.as_str())
+                .map(|u| format!("https://{}", u.replace("%%", "400x400")));
+            let desc = pl
+                .get("description")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| Some("Yandex Music".to_string()));
+            let id = format!("ym_pl_{}_{}", uid, kind);
+            if seen.insert(id.clone()) {
+                out.push(Playlist {
+                    id,
+                    name: title,
+                    source: SourceKind::Yandex,
+                    track_count: count,
+                    cover_url,
+                    description: desc,
+                    preview_covers: Vec::new(),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub async fn fetch_playlist_tracks(
+    client: &Client,
+    token: &str,
+    playlist_id: &str,
+) -> Result<Vec<Track>, String> {
+    let raw = playlist_id
+        .strip_prefix("ym_pl_")
+        .or_else(|| playlist_id.strip_prefix("yandex_pl_"))
+        .unwrap_or(playlist_id);
+    let parts: Vec<&str> = raw.split('_').collect();
+    if parts.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let url = format!("{}/users/{}/playlists/{}", YM_API, parts[0], parts[1]);
+    let resp = client
+        .get(&url)
+        .header("Authorization", format!("OAuth {}", token))
+        .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Yandex playlist HTTP {}", resp.status()));
+    }
+    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    if let Some(items) = json.pointer("/result/tracks").and_then(|v| v.as_array()) {
+        for item in items {
+            let tr_val = item.get("track").unwrap_or(item);
+            if let Some(tr) = parse_track(tr_val, false) {
+                out.push(tr);
+            }
+        }
+    }
+    Ok(out)
+}

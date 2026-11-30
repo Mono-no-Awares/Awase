@@ -16,6 +16,7 @@ import type {
   SourceKind,
   SourceStatus,
   Track,
+  UpdateCheckResult,
   WaveSource,
 } from "./types";
 import { extractCoverPalette, type CoverPalette } from "./lib/colorExtract";
@@ -24,11 +25,14 @@ import { api } from "./lib/ipc";
 import { AwaseLogo } from "./components/AwaseIcons";
 import { ChangelogModal } from "./components/ChangelogModal";
 import { OnboardingModal } from "./components/OnboardingModal";
+import { UpdateModal } from "./components/UpdateModal";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
 import { StageView } from "./components/StageView";
 import { ResonanceView } from "./components/ResonanceView";
+import { MixesView } from "./components/MixesView";
 import { LibraryView } from "./components/LibraryView";
+import { SearchView } from "./components/SearchView";
 import { LyricsView } from "./components/LyricsView";
 import { WrappedView } from "./components/WrappedView";
 import { copyTrackShareCard } from "./lib/shareCard";
@@ -120,6 +124,8 @@ function loadPrefs(): AppPreferences {
 export const App: React.FC = () => {
   const [booting, setBooting] = useState(true);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [miniPlayer, setMiniPlayer] = useState(false);
   const [dspEffect, setDspEffect] = useState(0);
@@ -188,6 +194,8 @@ export const App: React.FC = () => {
   const [playlistTracks, setPlaylistTracks] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [searchPlaylistResults, setSearchPlaylistResults] = useState<Playlist[] | null>(null);
+  const [officialMixes, setOfficialMixes] = useState<Playlist[]>([]);
+  const [mixesLoading, setMixesLoading] = useState(false);
   const [statuses, setStatuses] = useState<SourceStatus[]>([]);
   const [folders, setFolders] = useState<LocalFolder[]>([]);
   const [devices, setDevices] = useState<AudioDevice[]>([]);
@@ -201,6 +209,32 @@ export const App: React.FC = () => {
     enabled: true,
     bands: [0, 0, 0, 0, 0],
   });
+
+  useEffect(() => {
+    const hasMixSource = statuses.some(
+      (s) =>
+        (s.source === "spotify" || s.source === "soundcloud" || s.source === "yandex") &&
+        s.connected
+    );
+    if (!hasMixSource) {
+      setOfficialMixes([]);
+      return;
+    }
+    let cancelled = false;
+    setMixesLoading(true);
+    api
+      .getOfficialMixes()
+      .then((res) => {
+        if (!cancelled) setOfficialMixes(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setMixesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [statuses]);
 
   const [queue, setQueue] = useState<Track[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(-1);
@@ -258,6 +292,19 @@ export const App: React.FC = () => {
   useEffect(() => {
     api.setGamingMode(preferences.gamingMode).catch(() => {});
   }, [preferences.gamingMode]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      api
+        .checkForUpdates()
+        .then((res) => {
+          setUpdateInfo(res);
+          if (res.hasUpdate) setUpdateModalOpen(true);
+        })
+        .catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -356,7 +403,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.2.7") {
+        if (seenVer !== "0.2.8") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -920,9 +967,54 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleRefreshMixes = useCallback(async () => {
+    setMixesLoading(true);
+    try {
+      const res = await api.getOfficialMixes();
+      setOfficialMixes(res);
+    } catch (err) {
+      notify(String(err), "error");
+    } finally {
+      setMixesLoading(false);
+    }
+  }, [notify]);
+
+  const handleOpenOfficialMix = useCallback(
+    async (mix: Playlist, autoplay = false) => {
+      try {
+        setIsSearching(true);
+        const plTracks = await api.openRemotePlaylist(mix.source, mix.id);
+        if (plTracks.length === 0) {
+          notify(
+            preferences.language === "ru"
+              ? "Подборка пуста или временно недоступна"
+              : "Mix is empty or temporarily unavailable"
+          );
+          return;
+        }
+        if (autoplay) {
+          handlePlayTrack(plTracks[0], plTracks);
+        } else {
+          setSearchResults(plTracks);
+          setSearchPlaylistResults(null);
+          setSearchQuery(mix.name);
+          setSelectedPlaylistId(null);
+          setActiveView("library");
+        }
+      } catch (err) {
+        notify(String(err), "error");
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [handlePlayTrack, notify, preferences.language]
+  );
+
   const handleSelectPlaylist = async (playlistId: string) => {
     setSelectedPlaylistId(playlistId);
+    setSearchQuery("");
     setSearchResults(null);
+    setSearchPlaylistResults(null);
     setActiveView("library");
     try {
       const list = await api.getPlaylistTracks(playlistId);
@@ -1146,12 +1238,20 @@ export const App: React.FC = () => {
           activeView={activeView}
           onSelectView={(v) => {
             setActiveView(v);
-            if (v !== "library") setSelectedPlaylistId(null);
+            if (v !== "library") {
+              setSelectedPlaylistId(null);
+            } else {
+              setSearchQuery("");
+              setSearchResults(null);
+              setSearchPlaylistResults(null);
+            }
           }}
           sourceFilter={sourceFilter}
           onSelectSourceFilter={(f) => {
             setSelectedPlaylistId(null);
+            setSearchQuery("");
             setSearchResults(null);
+            setSearchPlaylistResults(null);
             setSourceFilter(f);
           }}
           statuses={statuses}
@@ -1211,9 +1311,19 @@ export const App: React.FC = () => {
                   notify(String(err), "error");
                 }
               }}
-              onSelectView={setActiveView}
+              onSelectView={(v) => {
+                setActiveView(v);
+                if (v === "library") {
+                  setSearchQuery("");
+                  setSearchResults(null);
+                  setSearchPlaylistResults(null);
+                }
+              }}
               onSelectSourceFilter={(src) => {
                 setSelectedPlaylistId(null);
+                setSearchQuery("");
+                setSearchResults(null);
+                setSearchPlaylistResults(null);
                 setSourceFilter(src);
               }}
               onAddLocalFolder={handleAddLocalFolder}
@@ -1238,6 +1348,8 @@ export const App: React.FC = () => {
               waveSource={waveSource}
               activeWave={activeWave}
               waveLoading={waveLoading}
+              statuses={statuses}
+              onOpenSources={() => setActiveView("sources")}
               onChangeWaveSource={setWaveSource}
               onStartWave={handleStartWave}
               onStopWave={() => setActiveWave(null)}
@@ -1296,14 +1408,25 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeView === "library" && (
-            <LibraryView
+          {activeView === "mixes" && (
+            <MixesView
               language={preferences.language}
-              tracks={filteredLibraryTracks}
-              searchResults={searchResults}
+              statuses={statuses}
+              coverPalette={coverPalette}
+              officialMixes={officialMixes}
+              mixesLoading={mixesLoading}
+              onRefreshMixes={handleRefreshMixes}
+              onOpenOfficialMix={(mix) => handleOpenOfficialMix(mix, false)}
+              onPlayOfficialMix={(mix) => handleOpenOfficialMix(mix, true)}
+              onSelectView={setActiveView}
+            />
+          )}
+
+          {activeView === "library" && searchResults !== null && (
+            <SearchView
+              language={preferences.language}
               searchQuery={searchQuery}
-              sourceFilter={sourceFilter}
-              selectedPlaylist={selectedPlaylist}
+              searchResults={searchResults}
               searchPlaylists={searchPlaylistResults}
               onOpenRemotePlaylist={async (pl) => {
                 try {
@@ -1329,17 +1452,45 @@ export const App: React.FC = () => {
               isPlaying={telemetry.isPlaying}
               coverPalette={coverPalette}
               playlists={playlists}
+              onClearSearch={() => {
+                setSearchQuery("");
+                setSearchResults(null);
+                setSearchPlaylistResults(null);
+              }}
+              onPlayTrack={handlePlayTrack}
+              onToggleLike={handleToggleLike}
+              onQueueTrack={(track) => {
+                setQueue((prev) => [...prev, track]);
+                notify(`+ ${track.title}`);
+              }}
+              onAddToPlaylist={async (playlistId, track) => {
+                try {
+                  await api.addTrackToPlaylist(playlistId, track);
+                  await refreshLibrary();
+                  notify(`+ ${track.title}`);
+                } catch (err) {
+                  notify(String(err), "error");
+                }
+              }}
+            />
+          )}
+
+          {activeView === "library" && searchResults === null && (
+            <LibraryView
+              language={preferences.language}
+              tracks={filteredLibraryTracks}
+              sourceFilter={sourceFilter}
+              selectedPlaylist={selectedPlaylist}
+              currentTrackId={currentTrack?.id ?? null}
+              isPlaying={telemetry.isPlaying}
+              coverPalette={coverPalette}
+              playlists={playlists}
               statuses={statuses}
               scanning={busySource === "local"}
               onOpenSettings={() => setActiveView("sources")}
               onSelectSourceFilter={(f) => {
                 setSelectedPlaylistId(null);
                 setSourceFilter(f);
-              }}
-              onClearSearch={() => {
-                setSearchQuery("");
-                setSearchResults(null);
-                setSearchPlaylistResults(null);
               }}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
@@ -1686,6 +1837,7 @@ export const App: React.FC = () => {
         language={preferences.language}
         eqState={eqState}
         dspEffect={dspEffect}
+        disabled={currentTrack?.source === "spotify"}
         onUpdate={async (next) => {
           setEqState(next);
           await api.setEqualizer(next).catch(() => {});
@@ -1872,12 +2024,21 @@ export const App: React.FC = () => {
       />
       <ChangelogModal
         open={changelogOpen && !(!onboardingDismissed && statuses.length > 0 && !statuses.some((s) => s.connected))}
-        version="0.2.7"
+        version="0.2.8"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.2.7" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.2.8" }));
         }}
+      />
+      <UpdateModal
+        open={updateModalOpen && !booting}
+        updateInfo={updateInfo}
+        language={preferences.language}
+        onDownload={(url) => {
+          api.openExternalUrl(url).catch(() => {});
+        }}
+        onClose={() => setUpdateModalOpen(false)}
       />
       <OnboardingModal
         open={!onboardingDismissed && statuses.length > 0 && !statuses.some((s) => s.connected)}

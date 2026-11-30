@@ -278,6 +278,7 @@ pub fn run() {
             commands::sync_vk_library,
             commands::search_playlists_all_sources,
             commands::open_remote_playlist,
+            commands::get_official_mixes,
         ])
         .run(tauri::generate_context!())
         .expect("error while running awase");

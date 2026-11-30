@@ -11,47 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "YouTube Music и VK Музыка + Поиск плейлистов",
-    desc: "Добавлены YouTube Music (работает без входа) и VK Музыка (вход в 1 клик), а глобальный поиск теперь находит также плейлисты SoundCloud и YouTube Music.",
+    title: "Отдельная вкладка «Твои миксы»",
+    desc: "Официальные персональные подборки из Spotify (Daily Mix, Discover Weekly), Яндекс Музыки (Плейлист дня, Премьера) и SoundCloud (Daily Drops) с витриной и фильтрацией.",
   },
   {
-    title: "Умные обложки плейлистов и Liked Songs",
-    desc: "Выбирайте свою обложку для плейлистов или получайте авто-коллаж 2×2 из первых 4 треков, а плейлист Liked Songs всегда закреплён вверху.",
+    title: "Редизайн навигации и умные статусы",
+    desc: "Обновлённые вкладки бокового меню с акцентной подсветкой, а неподключённые площадки в «Миксах» и «Моей волне» подсвечиваются серым и ведут в настройки.",
   },
   {
-    title: "Улучшенный Lyrics и Kinetic-режим",
-    desc: "Исправлена синхронизация текста под Slowed + Reverb и Nightcore. В Kinetic-режиме убрана пульсация и добавлено автоскрытие интерфейса при бездействии мыши.",
+    title: "Полноценный Spotify Premium + WebView-синхронизация",
+    desc: "Прямое управление воспроизведением, перемоткой и громкостью без ошибок 429, поиск треков и плейлистов Spotify, а также неактивное состояние EQ/DSP для треков Spotify.",
   },
   {
-    title: "Новый спектр мини-плеера и Onboarding",
-    desc: "60fps-визуализатор в Dynamic Island, красивый экран первоначальной настройки сервисов при первом запуске и показ только подключённых источников слева.",
-  },
-  {
-    title: "Фиксы интерфейса и библиотеки",
-    desc: "Исправлено перекрытие выпадающего списка шрифтов, кнопка добавления в плейлист больше не запускает трек, а кнопка скачивания оставлена только в библиотеке.",
+    title: "Новый компактный экран поиска и плейлисты VK",
+    desc: "Поиск полностью отделён от библиотеки: классические табы Tracks/Playlists, компактная шапка, поиск плейлистов и альбомов VK и автосброс при возврате в библиотеку.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "YouTube Music, VK Music & Playlist Search",
-    desc: "Added YouTube Music (works without login) and VK Music (1-click sign-in), plus global search now finds SoundCloud & YouTube Music playlists.",
+    title: "Dedicated «Your Mixes» Tab",
+    desc: "Official personalized mixes from Spotify (Daily Mix, Discover Weekly), Yandex Music (Playlist of the Day, Premiere), and SoundCloud (Daily Drops) with a featured showcase.",
   },
   {
-    title: "Playlist Covers, 2×2 Collage & Liked Songs",
-    desc: "Pick a custom cover image for any playlist or enjoy an automatic 2×2 collage of the first 4 tracks, plus a pinned Liked Songs playlist.",
+    title: "Redesigned Sidebar Tabs & Smart Source States",
+    desc: "Refreshed sidebar navigation with accent indicators; disconnected services in Mixes and My Wave appear dimmed and redirect straight to Sources.",
   },
   {
-    title: "Speed-Synced Lyrics & Kinetic Focus Mode",
-    desc: "Lyrics now stay in sync during Slowed + Reverb and Nightcore. Kinetic mode removes beat jitter and auto-hides controls when the mouse is idle.",
+    title: "Spotify Premium Playback, Seek & Search",
+    desc: "Reliable playback, scrubbing, volume, library sync, and track/playlist search via the built-in Spotify Web Player without 429 rate-limit errors, plus disabled EQ/DSP UI for Spotify.",
   },
   {
-    title: "60fps Mini-Player Spectrum & Onboarding Setup",
-    desc: "Upgraded Dynamic Island canvas visualizer, a sleek first-run setup wizard, and sidebar Sources filtered to connected services only.",
-  },
-  {
-    title: "UI & Library Fixes",
-    desc: "Fixed font dropdown layering via portal, fixed playlist button triggering playback in Library, and kept track download strictly in Library.",
+    title: "Dedicated Search View & VK Playlists",
+    desc: "Search is now cleanly separated from Library with underline tabs, compact header layout, VK playlist/album search, and automatic reset when navigating back to Library.",
   },
 ];
 

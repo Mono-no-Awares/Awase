@@ -9,6 +9,7 @@ interface EqualizerPopoverProps {
   language: AppLanguage;
   eqState: EqualizerState;
   dspEffect: number;
+  disabled?: boolean;
   onUpdate: (state: EqualizerState) => void;
   onUpdateDspEffect: (effect: number) => void;
   onClose: () => void;
@@ -56,6 +57,7 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
   language,
   eqState,
   dspEffect,
+  disabled = false,
   onUpdate,
   onUpdateDspEffect,
   onClose,
@@ -78,33 +80,37 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => onUpdate({ ...eqState, bands: [0, 0, 0, 0, 0] })}
-            className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
-          >
-            0 dB
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={eqState.enabled}
-            onClick={() => onUpdate({ ...eqState, enabled: !eqState.enabled })}
-            className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer"
-          >
-            <span>{t.eqOn}</span>
-            <span
-              className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 flex items-center ${
-                eqState.enabled ? "bg-cyanpulse" : "bg-white/[0.15]"
-              }`}
+          <div className={`flex items-center gap-3 ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onUpdate({ ...eqState, bands: [0, 0, 0, 0, 0] })}
+              className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
             >
+              0 dB
+            </button>
+            <button
+              type="button"
+              role="switch"
+              disabled={disabled}
+              aria-checked={eqState.enabled}
+              onClick={() => onUpdate({ ...eqState, enabled: !eqState.enabled })}
+              className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer"
+            >
+              <span>{t.eqOn}</span>
               <span
-                className={`w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${
-                  eqState.enabled ? "translate-x-4" : "translate-x-0"
+                className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 flex items-center ${
+                  eqState.enabled ? "bg-cyanpulse" : "bg-white/[0.15]"
                 }`}
-              />
-            </span>
-          </button>
+              >
+                <span
+                  className={`w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${
+                    eqState.enabled ? "translate-x-4" : "translate-x-0"
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -115,6 +121,16 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
           </button>
         </div>
       </div>
+
+      {disabled && (
+        <div className="rounded-xl bg-white/[0.05] border border-white/[0.08] px-3 py-2 text-[11px] text-slate-300">
+          {language === "ru"
+            ? "Эквалайзер и DSP-эффекты недоступны для Spotify (воспроизведение через Spotify Web Player)."
+            : "Equalizer & DSP effects are unavailable for Spotify (played via Spotify Web Player)."}
+        </div>
+      )}
+
+      <div className={disabled ? "space-y-3.5 opacity-35 pointer-events-none select-none grayscale" : "space-y-3.5"}>
 
       <div className="rounded-xl bg-[#0B0C10]/90 border border-white/[0.07] px-3 py-2">
         <svg viewBox="0 0 340 44" className="w-full h-11 overflow-visible">
@@ -197,6 +213,7 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
             </button>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );

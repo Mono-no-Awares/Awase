@@ -4,6 +4,7 @@ import type {
   AudioTelemetry,
   Playlist,
   RepeatMode,
+  SourceStatus,
   Track,
   VisualizerStyle,
   WaveSource,
@@ -67,6 +68,8 @@ interface ResonanceViewProps {
   onShareCard?: () => void;
   playlists?: Playlist[];
   onAddToPlaylist?: (playlistId: string, track: Track) => void;
+  statuses?: SourceStatus[];
+  onOpenSources?: () => void;
 }
 
 export const ResonanceView: React.FC<ResonanceViewProps> = ({
@@ -103,6 +106,8 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   onShareCard,
   playlists = [],
   onAddToPlaylist,
+  statuses = [],
+  onOpenSources,
 }) => {
   const t = TRANSLATIONS[language];
   const meta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
@@ -191,6 +196,11 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
       desc: language === "ru" ? "Шейдерный фон с реакцией на бас" : "WebGL bass-reactive shader",
     },
   ];
+
+  const yandexConnected = statuses.some((s) => s.source === "yandex" && s.connected);
+  const scConnected = statuses.some((s) => s.source === "soundcloud" && s.connected);
+  const isWaveSourceAvailable = (id: WaveSource) =>
+    id === "yandex" ? yandexConnected : id === "soundcloud" ? scConnected : yandexConnected || scConnected;
 
   const waveSources: Array<{ id: WaveSource; label: string }> = [
     { id: "yandex", label: language === "ru" ? "Яндекс Музыка" : "Yandex Music" },
@@ -336,20 +346,36 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                 </div>
                 <div className="space-y-1">
                   {waveSources.map((src) => {
-                    const selected = waveSource === src.id;
+                    const available = isWaveSourceAvailable(src.id);
+                    const selected = waveSource === src.id && available;
                     return (
                       <button
                         key={src.id}
                         type="button"
-                        onClick={() => onChangeWaveSource(src.id)}
+                        onClick={() => {
+                          if (!available) {
+                            setOpenMenu(null);
+                            onOpenSources?.();
+                          } else {
+                            onChangeWaveSource(src.id);
+                          }
+                        }}
                         className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer ${
-                          selected
-                            ? "bg-white/[0.1] text-white font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-                            : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
+                          !available
+                            ? "text-slate-400 opacity-45 hover:opacity-80 hover:bg-white/[0.04]"
+                            : selected
+                              ? "bg-white/[0.1] text-white font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                              : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
                         }`}
                       >
                         <span>{src.label}</span>
-                        {selected && <IconCheck size={13} className="text-cyanpulse" />}
+                        {!available ? (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.07] text-slate-300">
+                            {language === "ru" ? "Подключить" : "Connect"}
+                          </span>
+                        ) : selected ? (
+                          <IconCheck size={13} className="text-cyanpulse" />
+                        ) : null}
                       </button>
                     );
                   })}
@@ -359,6 +385,11 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                     type="button"
                     disabled={waveLoading}
                     onClick={() => {
+                      if (!isWaveSourceAvailable(waveSource)) {
+                        setOpenMenu(null);
+                        onOpenSources?.();
+                        return;
+                      }
                       onStartWave(waveSource);
                       setOpenMenu(null);
                     }}

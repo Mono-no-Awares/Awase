@@ -90,6 +90,68 @@ pub async fn search_tracks(client: &Client, token: &str, query: &str) -> Result<
     Ok(items.iter().filter_map(|v| parse_track(v, false)).collect())
 }
 
+pub async fn search_playlists(
+    client: &Client,
+    token: &str,
+    query: &str,
+) -> Result<Vec<Playlist>, String> {
+    let resp = client
+        .get(format!("{}/search", SPOTIFY_API))
+        .bearer_auth(token)
+        .query(&[("q", query), ("type", "playlist"), ("limit", "20")])
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Spotify playlist search HTTP {}", resp.status()));
+    }
+    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let items = json
+        .get("playlists")
+        .and_then(|p| p.get("items"))
+        .and_then(|i| i.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    let mut out = Vec::new();
+    for pl in items {
+        let Some(id) = pl.get("id").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let name = pl
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Spotify Playlist")
+            .to_string();
+        let count = pl
+            .pointer("/tracks/total")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let cover = pl
+            .get("images")
+            .and_then(|i| i.as_array())
+            .and_then(|arr| arr.first())
+            .and_then(|img| img.get("url"))
+            .and_then(|u| u.as_str())
+            .map(str::to_string);
+        let owner = pl
+            .pointer("/owner/display_name")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Spotify");
+        out.push(Playlist {
+            id: format!("spotify_pl_{}", id),
+            name,
+            source: SourceKind::Spotify,
+            track_count: count,
+            cover_url: cover,
+            description: Some(owner.to_string()),
+            preview_covers: Vec::new(),
+        });
+    }
+    Ok(out)
+}
+
 pub async fn sync_library(
     client: &Client,
     token: &str,
@@ -119,14 +181,18 @@ pub async fn sync_library(
                 .get("retry-after")
                 .and_then(|v| v.to_str().ok())
                 .and_then(|s| s.parse::<u64>().ok())
-                .unwrap_or(2)
-                .min(5);
+                .unwrap_or(3)
+                .clamp(1, 15);
             tokio::time::sleep(std::time::Duration::from_secs(wait_s)).await;
             let mut retry = client
                 .get(format!("{}/me/tracks", SPOTIFY_API))
                 .bearer_auth(token)
                 .header("Origin", "https://open.spotify.com")
                 .header("Referer", "https://open.spotify.com/")
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                )
                 .query(&[("limit", "50"), ("offset", &offset.to_string())]);
             if let Some(ct) = client_token.filter(|s| !s.is_empty()) {
                 retry = retry.header("client-token", ct);
@@ -136,6 +202,10 @@ pub async fn sync_library(
 
         if !saved_resp.status().is_success() {
             if offset == 0 {
+                let code = saved_resp.status().as_u16();
+                if code == 429 {
+                    return Err("Spotify rate limit (429). Please wait 15-30 seconds and try again.".to_string());
+                }
                 return Err(format!("Spotify sync HTTP {} (reconnect Spotify)", saved_resp.status()));
             }
             break;
@@ -162,7 +232,7 @@ pub async fn sync_library(
             break;
         }
         offset += 50;
-        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     }
 
     let mut playlists = Vec::new();

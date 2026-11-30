@@ -666,3 +666,188 @@ async fn resolve_stream_url_api(
 
     Ok(url.to_string())
 }
+
+fn parse_vk_playlist_item(item: &Value) -> Option<Playlist> {
+    let pid = item.get("id").and_then(|v| v.as_i64())?;
+    let oid = item.get("owner_id").and_then(|v| v.as_i64())?;
+    let title = item
+        .get("title")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Playlist")
+        .to_string();
+    let count = item.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let cover_url = item
+        .pointer("/photo/photo_600")
+        .or_else(|| item.pointer("/photo/photo_300"))
+        .or_else(|| item.pointer("/photo/photo_270"))
+        .or_else(|| item.pointer("/thumb/photo_600"))
+        .or_else(|| item.pointer("/thumb/photo_300"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let access_key = item
+        .get("access_key")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty());
+    let id = match access_key {
+        Some(ak) => format!("vk_pl_{}_{}_{}", oid, pid, ak),
+        None => format!("vk_pl_{}_{}", oid, pid),
+    };
+    let artists = item
+        .get("main_artists")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|a| a.get("name").and_then(|n| n.as_str()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .filter(|s| !s.is_empty());
+    let description = Some(artists.unwrap_or_else(|| "VK Music".to_string()));
+    Some(Playlist {
+        id,
+        name: title,
+        source: SourceKind::Vk,
+        track_count: count,
+        cover_url,
+        description,
+        preview_covers: Vec::new(),
+    })
+}
+
+async fn search_playlists_method(
+    client: &Client,
+    token: &str,
+    method: &str,
+    query: &str,
+) -> Vec<Playlist> {
+    let Ok(resp) = client
+        .get(format!("{}/{}", VK_API, method))
+        .header("User-Agent", VK_UA)
+        .query(&[
+            ("access_token", token),
+            ("q", query),
+            ("v", "5.131"),
+            ("count", "20"),
+        ])
+        .send()
+        .await
+    else {
+        return Vec::new();
+    };
+    let Ok(json) = resp.json::<Value>().await else {
+        return Vec::new();
+    };
+    json.pointer("/response/items")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(parse_vk_playlist_item).collect())
+        .unwrap_or_default()
+}
+
+pub async fn search_playlists(
+    client: &Client,
+    token: &str,
+    query: &str,
+) -> Result<Vec<Playlist>, String> {
+    let api_token = if let Some(cookie) = token.strip_prefix("cookie:") {
+        match exchange_cookie_for_web_token(client, cookie).await {
+            Some((web_tok, _)) => web_tok,
+            None => return Ok(Vec::new()),
+        }
+    } else {
+        token.to_string()
+    };
+
+    let (pls, albums) = tokio::join!(
+        search_playlists_method(client, &api_token, "audio.searchPlaylists", query),
+        search_playlists_method(client, &api_token, "audio.searchAlbums", query),
+    );
+
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for pl in pls.into_iter().chain(albums.into_iter()) {
+        if seen.insert(pl.id.clone()) {
+            out.push(pl);
+        }
+    }
+    Ok(out)
+}
+
+async fn fetch_playlist_tracks_api(
+    client: &Client,
+    token: &str,
+    oid: &str,
+    pid: &str,
+    access_key: Option<&str>,
+) -> Vec<Track> {
+    let mut params = vec![
+        ("access_token", token),
+        ("owner_id", oid),
+        ("album_id", pid),
+        ("v", "5.131"),
+        ("count", "100"),
+    ];
+    if let Some(ak) = access_key {
+        params.push(("access_key", ak));
+    }
+    let Ok(resp) = client
+        .get(format!("{}/audio.get", VK_API))
+        .header("User-Agent", VK_UA)
+        .query(&params)
+        .send()
+        .await
+    else {
+        return Vec::new();
+    };
+    let Ok(json) = resp.json::<Value>().await else {
+        return Vec::new();
+    };
+    json.pointer("/response/items")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(parse_vk_track).collect())
+        .unwrap_or_default()
+}
+
+pub async fn fetch_playlist_tracks(
+    client: &Client,
+    token: &str,
+    playlist_id: &str,
+) -> Result<Vec<Track>, String> {
+    let raw = playlist_id.strip_prefix("vk_pl_").unwrap_or(playlist_id);
+    let parts: Vec<&str> = raw.split('_').collect();
+    if parts.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let oid = parts[0];
+    let pid = parts[1];
+    let access_key = if parts.len() >= 3 && !parts[2].is_empty() {
+        Some(parts[2])
+    } else {
+        None
+    };
+
+    if let Some(cookie) = token.strip_prefix("cookie:") {
+        if let Some((web_token, _)) = exchange_cookie_for_web_token(client, cookie).await {
+            let tracks = fetch_playlist_tracks_api(client, &web_token, oid, pid, access_key).await;
+            if !tracks.is_empty() {
+                return Ok(tracks);
+            }
+        }
+        let mut form = vec![
+            ("act", "load_section"),
+            ("al", "1"),
+            ("claim", "0"),
+            ("is_loading_all", "1"),
+            ("owner_id", oid),
+            ("playlist_id", pid),
+            ("type", "playlist"),
+        ];
+        if let Some(ak) = access_key {
+            form.push(("access_hash", ak));
+        }
+        return Ok(post_al_audio(client, cookie, &form).await);
+    }
+
+    Ok(fetch_playlist_tracks_api(client, token, oid, pid, access_key).await)
+}

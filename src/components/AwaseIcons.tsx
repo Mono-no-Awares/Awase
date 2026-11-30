@@ -60,6 +60,15 @@ export const IconResonance: React.FC<IconProps> = ({ className = "", size = 19 }
   </svg>
 );
 
+export const IconMixes: React.FC<IconProps> = ({ className = "", size = 19 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" shapeRendering="geometricPrecision" className={className}>
+    <rect x="3.5" y="3.5" width="7.2" height="7.2" rx="2" stroke="currentColor" strokeWidth="1.75" />
+    <rect x="13.3" y="3.5" width="7.2" height="7.2" rx="2" stroke="currentColor" strokeWidth="1.75" strokeOpacity="0.55" />
+    <rect x="3.5" y="13.3" width="7.2" height="7.2" rx="2" stroke="currentColor" strokeWidth="1.75" strokeOpacity="0.55" />
+    <path d="M16.9 13.4L17.8 15.8L20.2 16.7L17.8 17.6L16.9 20L16 17.6L13.6 16.7L16 15.8L16.9 13.4Z" fill="currentColor" />
+  </svg>
+);
+
 export const IconLibrary: React.FC<IconProps> = ({ className = "", size = 19 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" shapeRendering="geometricPrecision" className={className}>
     <rect x="4" y="4.5" width="4" height="15" rx="1.2" stroke="currentColor" strokeWidth="1.75" />

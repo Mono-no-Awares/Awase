@@ -322,19 +322,41 @@ pub async fn play_track(app: AppHandle, state: State<'_, AppState>, track: Track
 
     if track.source == SourceKind::Spotify {
         state.engine.stop();
-        let token = state
+        let creds = state
             .db
             .get_credentials(SourceKind::Spotify)?
-            .and_then(|c| c.0)
-            .ok_or_else(|| "Подключите аккаунт Spotify".to_string())?;
+            .ok_or_else(|| "Connect Spotify account first".to_string())?;
+        let token = creds
+            .0
+            .ok_or_else(|| "Connect Spotify account first".to_string())?;
+        let label = creds.2;
+        let ct = creds.3;
         if state.play_seq.load(Ordering::SeqCst) != seq {
             return Ok(());
         }
         let vol = state.engine.get_telemetry().volume;
-        return crate::spotify_player::play_track(&app, &state.http, &token, &track, vol).await;
+        let (new_tok, new_ct) = crate::spotify_player::play_track(
+            &app,
+            &state.http,
+            &token,
+            ct.as_deref(),
+            &track,
+            vol,
+        )
+        .await?;
+        if new_tok != token || new_ct != ct {
+            let _ = state.db.save_credentials(
+                SourceKind::Spotify,
+                Some(&new_tok),
+                None,
+                label.as_deref(),
+                new_ct.as_deref(),
+            );
+        }
+        return Ok(());
     }
 
-    crate::spotify_player::stop(&app);
+    crate::spotify_player::stop(&state.http);
 
     let file_path = match track.source {
         SourceKind::Local => {
@@ -452,37 +474,36 @@ pub async fn play_track(app: AppHandle, state: State<'_, AppState>, track: Track
 }
 
 #[tauri::command]
-pub fn pause_playback(app: AppHandle, state: State<'_, AppState>) {
+pub fn pause_playback(state: State<'_, AppState>) {
     if crate::spotify_player::is_active() {
-        crate::spotify_player::pause(&app);
+        crate::spotify_player::pause(&state.http);
     } else {
         state.engine.pause();
     }
 }
 
 #[tauri::command]
-pub fn resume_playback(app: AppHandle, state: State<'_, AppState>) {
+pub fn resume_playback(state: State<'_, AppState>) {
     if crate::spotify_player::is_active() {
-        crate::spotify_player::resume(&app);
+        crate::spotify_player::resume(&state.http);
     } else {
         state.engine.resume();
     }
 }
 
 #[tauri::command]
-pub fn stop_playback(app: AppHandle, state: State<'_, AppState>) {
-    crate::spotify_player::stop(&app);
+pub fn stop_playback(state: State<'_, AppState>) {
+    crate::spotify_player::stop(&state.http);
     state.engine.stop();
 }
 
 #[tauri::command]
 pub fn seek_playback(
-    app: AppHandle,
     state: State<'_, AppState>,
     position_ms: u64,
 ) -> Result<(), String> {
     if crate::spotify_player::is_active() {
-        crate::spotify_player::seek(&app, position_ms);
+        crate::spotify_player::seek(&state.http, position_ms);
         Ok(())
     } else {
         state.engine.seek(position_ms)
@@ -490,17 +511,17 @@ pub fn seek_playback(
 }
 
 #[tauri::command]
-pub fn set_volume(app: AppHandle, state: State<'_, AppState>, volume: f32) {
+pub fn set_volume(state: State<'_, AppState>, volume: f32) {
     state.engine.set_volume(volume);
     if crate::spotify_player::is_active() {
-        crate::spotify_player::set_volume(&app, volume);
+        crate::spotify_player::set_volume(&state.http, volume);
     }
     let _ = state.db.save_setting("volume", &volume.clamp(0.0, 1.0).to_string());
     let _ = state.db.save_setting("muted", "false");
 }
 
 #[tauri::command]
-pub fn set_muted(app: AppHandle, state: State<'_, AppState>, muted: bool) {
+pub fn set_muted(state: State<'_, AppState>, muted: bool) {
     state.engine.set_muted(muted);
     if crate::spotify_player::is_active() {
         let vol = if muted {
@@ -508,7 +529,7 @@ pub fn set_muted(app: AppHandle, state: State<'_, AppState>, muted: bool) {
         } else {
             state.engine.get_telemetry().volume
         };
-        crate::spotify_player::set_volume(&app, vol);
+        crate::spotify_player::set_volume(&state.http, vol);
     }
     let _ = state
         .db
@@ -738,6 +759,7 @@ pub async fn search_source(
 
 #[tauri::command]
 pub async fn search_all_sources(
+    app: AppHandle,
     state: State<'_, AppState>,
     query: String,
 ) -> Result<Vec<Track>, String> {
@@ -758,6 +780,7 @@ pub async fn search_all_sources(
     let http_sc = state.http.clone();
     let http_yt = state.http.clone();
     let http_vk = state.http.clone();
+    let app_sp = app.clone();
     let q_ym = query.clone();
     let q_sp = query.clone();
     let q_sc = query.clone();
@@ -772,9 +795,13 @@ pub async fn search_all_sources(
         },
         async move {
             match sp_token {
-                Some(tok) => spotify::search_tracks(&http_sp, &tok, &q_sp)
-                    .await
-                    .unwrap_or_default(),
+                Some(tok) => match spotify::search_tracks(&http_sp, &tok, &q_sp).await {
+                    Ok(list) if !list.is_empty() => list,
+                    _ => crate::spotify_player::search_via_web_player(&app_sp, &q_sp)
+                        .await
+                        .map(|(trs, _)| trs)
+                        .unwrap_or_default(),
+                },
                 None => Vec::new(),
             }
         },
@@ -1162,22 +1189,59 @@ pub async fn open_spotify_web_login(app: AppHandle, state: State<'_, AppState>) 
 }
 
 #[tauri::command]
-pub async fn sync_spotify_library(state: State<'_, AppState>) -> Result<usize, String> {
+pub async fn sync_spotify_library(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
     let creds = state
         .db
         .get_credentials(SourceKind::Spotify)?
         .ok_or_else(|| "Spotify not connected".to_string())?;
-    let token = creds
+    let mut token = creds
         .0
         .ok_or_else(|| "Spotify not connected".to_string())?;
-    let ct = creds.3;
+    let label = creds.2;
+    let mut ct = creds.3;
     let (tracks, playlists) =
-        spotify::sync_library(&state.http, &token, ct.as_deref()).await?;
+        match spotify::sync_library(&state.http, &token, ct.as_deref()).await {
+            Ok(res) => res,
+            Err(e) if e.contains("401") => {
+                let (new_tok, new_ct) = crate::spotify_player::refresh_web_session(
+                    &app,
+                    &state.http,
+                    &token,
+                    ct.as_deref(),
+                )
+                .await?;
+                token = new_tok;
+                ct = new_ct;
+                let _ = state.db.save_credentials(
+                    SourceKind::Spotify,
+                    Some(&token),
+                    None,
+                    label.as_deref(),
+                    ct.as_deref(),
+                );
+                match spotify::sync_library(&state.http, &token, ct.as_deref()).await {
+                    Ok(r) => r,
+                    Err(e2) if e2.contains("429") => {
+                        crate::spotify_player::sync_via_web_player(&app).await?
+                    }
+                    Err(e2) => return Err(e2),
+                }
+            }
+            Err(e) if e.contains("429") => {
+                crate::spotify_player::sync_via_web_player(&app).await?
+            }
+            Err(e) => return Err(e),
+        };
     let mut count = tracks.len();
     state.db.upsert_tracks(&tracks)?;
     for pl in playlists {
         state.db.upsert_playlist(&pl)?;
         if let Some(pid) = pl.id.strip_prefix("spotify_pl_") {
+            let existing = state.db.get_playlist_tracks(&pl.id).unwrap_or_default();
+            if pl.track_count > 0 && existing.len() == pl.track_count {
+                continue;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
             if let Some((_, pl_tracks)) =
                 spotify::import_public_playlist_via_api(&state.http, pid, &token, ct.as_deref())
                     .await
@@ -2399,6 +2463,7 @@ pub async fn sync_vk_library(state: State<'_, AppState>) -> Result<usize, String
 
 #[tauri::command]
 pub async fn search_playlists_all_sources(
+    app: AppHandle,
     state: State<'_, AppState>,
     query: String,
 ) -> Result<Vec<Playlist>, String> {
@@ -2408,13 +2473,26 @@ pub async fn search_playlists_all_sources(
         .get_credentials(SourceKind::YouTube)?
         .and_then(|c| c.0)
         .is_some();
+    let vk_token = state
+        .db
+        .get_credentials(SourceKind::Vk)?
+        .and_then(|c| c.0);
+    let sp_token = state
+        .db
+        .get_credentials(SourceKind::Spotify)?
+        .and_then(|c| c.0);
 
     let http_sc = state.http.clone();
     let http_yt = state.http.clone();
+    let http_vk = state.http.clone();
+    let http_sp = state.http.clone();
+    let app_sp = app.clone();
     let q_sc = query.clone();
     let q_yt = query.clone();
+    let q_vk = query.clone();
+    let q_sp = query.clone();
 
-    let (sc_pls, yt_pls) = tokio::join!(
+    let (sc_pls, yt_pls, vk_pls, sp_pls) = tokio::join!(
         async move {
             match soundcloud::resolve_client_id(&http_sc, sc_cached.as_deref()).await {
                 Ok(cid) => soundcloud::search_playlists(&http_sc, &cid, &q_sc)
@@ -2431,17 +2509,42 @@ pub async fn search_playlists_all_sources(
             } else {
                 Vec::new()
             }
+        },
+        async move {
+            if let Some(tok) = vk_token {
+                vk::search_playlists(&http_vk, &tok, &q_vk)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        },
+        async move {
+            if let Some(tok) = sp_token {
+                match spotify::search_playlists(&http_sp, &tok, &q_sp).await {
+                    Ok(list) if !list.is_empty() => list,
+                    _ => crate::spotify_player::search_via_web_player(&app_sp, &q_sp)
+                        .await
+                        .map(|(_, pls)| pls)
+                        .unwrap_or_default(),
+                }
+            } else {
+                Vec::new()
+            }
         }
     );
 
     let mut out = Vec::new();
     out.extend(sc_pls);
     out.extend(yt_pls);
+    out.extend(vk_pls);
+    out.extend(sp_pls);
     Ok(out)
 }
 
 #[tauri::command]
 pub async fn open_remote_playlist(
+    app: AppHandle,
     state: State<'_, AppState>,
     source: SourceKind,
     playlist_id: String,
@@ -2453,6 +2556,114 @@ pub async fn open_remote_playlist(
             soundcloud::fetch_playlist_tracks(&state.http, &cid, &playlist_id).await
         }
         SourceKind::YouTube => youtube::fetch_playlist_tracks(&state.http, &playlist_id).await,
+        SourceKind::Vk => {
+            let tok = state
+                .db
+                .get_credentials(SourceKind::Vk)?
+                .and_then(|c| c.0)
+                .ok_or_else(|| "VK Music is not connected".to_string())?;
+            vk::fetch_playlist_tracks(&state.http, &tok, &playlist_id).await
+        }
+        SourceKind::Spotify => {
+            let pid = playlist_id.strip_prefix("spotify_pl_").unwrap_or(&playlist_id);
+            let creds = state.db.get_credentials(SourceKind::Spotify)?;
+            if let Some((Some(tok), _, _, ct)) = creds {
+                if let Some((_, list)) =
+                    spotify::import_public_playlist_via_api(&state.http, pid, &tok, ct.as_deref())
+                        .await
+                {
+                    if !list.is_empty() {
+                        return Ok(list);
+                    }
+                }
+            }
+            crate::spotify_player::fetch_playlist_via_web_player(&app, &playlist_id).await
+        }
+        SourceKind::Yandex => {
+            let tok = state
+                .db
+                .get_credentials(SourceKind::Yandex)?
+                .and_then(|c| c.0)
+                .ok_or_else(|| "Yandex Music is not connected".to_string())?;
+            yandex::fetch_playlist_tracks(&state.http, &tok, &playlist_id).await
+        }
         _ => Ok(Vec::new()),
     }
+}
+
+#[tauri::command]
+pub async fn get_official_mixes(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<Playlist>, String> {
+    let sp_connected = state
+        .db
+        .get_credentials(SourceKind::Spotify)?
+        .and_then(|c| c.0)
+        .is_some();
+    let sc_creds = state.db.get_credentials(SourceKind::SoundCloud)?;
+    let sc_oauth = sc_creds.as_ref().and_then(|c| c.0.clone());
+    let sc_cid = sc_creds.as_ref().and_then(|c| c.1.clone());
+    let sc_connected = sc_oauth.is_some() || sc_cid.is_some();
+    let ym_token = state
+        .db
+        .get_credentials(SourceKind::Yandex)?
+        .and_then(|c| c.0);
+
+    let app_sp = app.clone();
+    let http_sc = state.http.clone();
+    let http_ym = state.http.clone();
+
+    let (sp_mixes, sc_mixes, ym_mixes) = tokio::join!(
+        async move {
+            if sp_connected {
+                crate::spotify_player::fetch_made_for_you_via_web_player(&app_sp)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        },
+        async move {
+            if sc_connected {
+                match soundcloud::resolve_client_id(&http_sc, sc_cid.as_deref()).await {
+                    Ok(cid) => soundcloud::fetch_mixed_selections(
+                        &http_sc,
+                        &cid,
+                        sc_oauth.as_deref(),
+                    )
+                    .await
+                    .unwrap_or_default(),
+                    Err(_) => Vec::new(),
+                }
+            } else {
+                Vec::new()
+            }
+        },
+        async move {
+            if let Some(tok) = ym_token {
+                yandex::fetch_personal_mixes(&http_ym, &tok)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        }
+    );
+
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < sp_mixes.len() || i < sc_mixes.len() || i < ym_mixes.len() {
+        if let Some(m) = sp_mixes.get(i) {
+            out.push(m.clone());
+        }
+        if let Some(m) = ym_mixes.get(i) {
+            out.push(m.clone());
+        }
+        if let Some(m) = sc_mixes.get(i) {
+            out.push(m.clone());
+        }
+        i += 1;
+    }
+    Ok(out)
 }

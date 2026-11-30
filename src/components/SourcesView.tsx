@@ -1553,7 +1553,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="font-display font-semibold text-sm text-white">
               Awase{" "}
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.2.7"}
+                v{updateInfo?.currentVersion ?? "0.2.8"}
               </span>
             </div>
             <div className="text-xs text-slate-300 mt-0.5">

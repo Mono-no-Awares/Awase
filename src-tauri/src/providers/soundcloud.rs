@@ -1266,3 +1266,86 @@ pub async fn fetch_playlist_tracks(
     }
     Ok(out)
 }
+
+fn parse_sc_playlist_item(item: &Value) -> Option<crate::models::Playlist> {
+    let pid_str = if let Some(n) = item.get("id").and_then(|v| v.as_i64()) {
+        n.to_string()
+    } else if let Some(s) = item.get("id").and_then(|v| v.as_str()) {
+        s.to_string()
+    } else {
+        return None;
+    };
+    let title = item.get("title").and_then(|v| v.as_str())?.trim().to_string();
+    if title.is_empty() {
+        return None;
+    }
+    let count = item.get("track_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let cover = item
+        .get("artwork_url")
+        .and_then(|v| v.as_str())
+        .or_else(|| {
+            item.pointer("/tracks/0/artwork_url")
+                .and_then(|v| v.as_str())
+        })
+        .or_else(|| item.pointer("/user/avatar_url").and_then(|v| v.as_str()))
+        .map(|s| s.replace("-large", "-t500x500"));
+    let desc = item
+        .get("short_description")
+        .or_else(|| item.get("description"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            item.pointer("/user/username")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        });
+    Some(crate::models::Playlist {
+        id: format!("sc_pl_{}", pid_str),
+        name: title,
+        source: SourceKind::SoundCloud,
+        track_count: count,
+        cover_url: cover,
+        description: desc,
+        preview_covers: Vec::new(),
+    })
+}
+
+pub async fn fetch_mixed_selections(
+    client: &Client,
+    client_id: &str,
+    oauth_token: Option<&str>,
+) -> Result<Vec<crate::models::Playlist>, String> {
+    let mut req = client
+        .get("https://api-v2.soundcloud.com/mixed-selections")
+        .query(&[("client_id", client_id), ("limit", "12")]);
+    if let Some(tok) = oauth_token.filter(|s| !s.is_empty()) {
+        req = req.header("Authorization", format!("OAuth {}", tok));
+    }
+    let resp = req.send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Ok(Vec::new());
+    }
+    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    if let Some(selections) = json.get("collection").and_then(|c| c.as_array()) {
+        for sel in selections {
+            if let Some(items) = sel.pointer("/items/collection").and_then(|v| v.as_array()) {
+                for item in items {
+                    if let Some(pl) = parse_sc_playlist_item(item) {
+                        if seen.insert(pl.id.clone()) {
+                            out.push(pl);
+                        }
+                    }
+                }
+            } else if let Some(pl) = parse_sc_playlist_item(sel) {
+                if seen.insert(pl.id.clone()) {
+                    out.push(pl);
+                }
+            }
+        }
+    }
+    Ok(out)
+}

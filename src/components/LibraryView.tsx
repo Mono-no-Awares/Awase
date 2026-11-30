@@ -7,9 +7,7 @@ import { api } from "../lib/ipc";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
   IconCheck,
-  IconFolder,
   IconPlay,
-  IconRefresh,
   IconSearch,
   IconTrash,
   SourceIcon,
@@ -20,10 +18,6 @@ import { TrackList, type SortDir, type SortField } from "./TrackList";
 interface LibraryViewProps {
   language: AppLanguage;
   tracks: Track[];
-  searchResults: Track[] | null;
-  searchPlaylists?: Playlist[] | null;
-  onOpenRemotePlaylist?: (playlist: Playlist) => void;
-  searchQuery: string;
   sourceFilter: SourceKind | "all" | "liked";
   selectedPlaylist: Playlist | null;
   currentTrackId: string | null;
@@ -31,10 +25,9 @@ interface LibraryViewProps {
   coverPalette: CoverPalette;
   playlists: Playlist[];
   statuses?: SourceStatus[];
-  scanning: boolean;
+  scanning?: boolean;
   onSelectSourceFilter: (filter: SourceKind | "all" | "liked") => void;
   onOpenSettings?: () => void;
-  onClearSearch: () => void;
   onPlayTrack: (track: Track, list: Track[]) => void;
   onToggleLike: (trackId: string) => void;
   onQueueTrack: (track: Track) => void;
@@ -44,17 +37,13 @@ interface LibraryViewProps {
   onUpdatePlaylistCover?: (playlistId: string, coverUrl: string | null) => void;
   onDeleteTracks: (trackIds: string[]) => void;
   onClearLibrary: () => void;
-  onRescanLocal: () => void;
-  onAddLocalFolder: () => void;
+  onRescanLocal?: () => void;
+  onAddLocalFolder?: () => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
   language,
   tracks,
-  searchResults,
-  searchPlaylists = null,
-  onOpenRemotePlaylist,
-  searchQuery,
   sourceFilter,
   selectedPlaylist,
   currentTrackId,
@@ -62,10 +51,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   coverPalette,
   playlists,
   statuses = [],
-  scanning,
   onSelectSourceFilter,
   onOpenSettings,
-  onClearSearch,
   onPlayTrack,
   onToggleLike,
   onQueueTrack,
@@ -75,11 +62,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onUpdatePlaylistCover,
   onDeleteTracks,
   onClearLibrary,
-  onRescanLocal,
-  onAddLocalFolder,
 }) => {
-  const [searchTab, setSearchTab] = useState<SourceKind | "all">("all");
-  const [searchKind, setSearchKind] = useState<"tracks" | "playlists">("tracks");
   const [localFilter, setLocalFilter] = useState("");
   const [sortField, setSortField] = useState<SortField>("added");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -116,11 +99,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   const displayedTracks = useMemo(() => {
-    let base = searchResults
-      ? searchTab === "all"
-        ? searchResults
-        : searchResults.filter((item) => item.source === searchTab)
-      : tracks;
+    let base = tracks;
 
     const q = localFilter.trim().toLowerCase();
     if (q) {
@@ -147,44 +126,27 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     });
 
     return sorted;
-  }, [searchResults, searchTab, tracks, localFilter, sortField, sortDir]);
+  }, [tracks, localFilter, sortField, sortDir]);
 
-  const displayedSearchPlaylists = useMemo(() => {
-    if (!searchPlaylists) return [];
-    const list =
-      searchTab === "all"
-        ? searchPlaylists
-        : searchPlaylists.filter((pl) => pl.source === searchTab);
-    if (!localFilter.trim()) return list;
-    const q = localFilter.trim().toLowerCase();
-    return list.filter(
-      (pl) =>
-        pl.name.toLowerCase().includes(q) ||
-        (pl.description ?? "").toLowerCase().includes(q)
-    );
-  }, [searchPlaylists, searchTab, localFilter]);
-
-  const title = searchResults
-    ? `"${searchQuery}"`
-    : selectedPlaylist
-      ? selectedPlaylist.name
-      : sourceFilter === "all"
-        ? t.allMusic
-        : sourceFilter === "liked"
-          ? t.favorites
-          : SOURCE_META[sourceFilter].name;
+  const title = selectedPlaylist
+    ? selectedPlaylist.name
+    : sourceFilter === "all"
+      ? t.allMusic
+      : sourceFilter === "liked"
+        ? t.favorites
+        : SOURCE_META[sourceFilter].name;
 
   const allSelected =
     displayedTracks.length > 0 && displayedTracks.every((tr) => selectedIds.has(tr.id));
 
   return (
     <div
-      key={`${sourceFilter}-${selectedPlaylist?.id ?? "main"}-${searchQuery ? "search" : "lib"}`}
+      key={`${sourceFilter}-${selectedPlaylist?.id ?? "main"}`}
       className="space-y-5 pb-8 max-w-6xl mx-auto awase-view-enter"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          {(selectedPlaylist || (sourceFilter === "liked" && !searchResults)) && (
+          {(selectedPlaylist || sourceFilter === "liked") && (
             <button
               type="button"
               disabled={!selectedPlaylist || selectedPlaylist.source !== "local" || !onUpdatePlaylistCover}
@@ -231,7 +193,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           )}
           <div className="min-w-0">
             <h1 className="font-display text-2xl font-bold text-white truncate">
-              {!selectedPlaylist && sourceFilter === "liked" && !searchResults
+              {!selectedPlaylist && sourceFilter === "liked"
                 ? "Liked Songs"
                 : title}
             </h1>
@@ -242,16 +204,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {searchResults && (
-            <button
-              type="button"
-              onClick={onClearSearch}
-              className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors cursor-pointer"
-            >
-              {t.clearSearch}
-            </button>
-          )}
-
           {selectedPlaylist && onDeletePlaylist && (
             <button
               type="button"
@@ -263,13 +215,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   onDeletePlaylist(selectedPlaylist.id);
                 }
               }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-medium transition-all active:scale-95 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-all active:scale-95 cursor-pointer ${
                 confirmDeletePlaylist
                   ? "bg-rose-500/35 hover:bg-rose-500/45 border-rose-400 text-white"
                   : "bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/35 text-rose-200"
               }`}
             >
-              <IconTrash size={14} />
+              <IconTrash size={13} />
               <span>
                 {confirmDeletePlaylist
                   ? language === "ru"
@@ -280,107 +232,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </button>
           )}
 
-          {!searchResults && tracks.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectMode((m) => !m);
-                  setSelectedIds(new Set());
-                }}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border transition-all active:scale-95 cursor-pointer ${
-                  selectMode
-                    ? "bg-white text-[#050507] border-white shadow-sm"
-                    : "bg-white/[0.06] hover:bg-white/[0.12] text-white border-white/[0.08]"
-                }`}
-              >
-                <IconCheck size={13} />
-                <span>{selectMode ? t.cancelSelect : t.selectMode}</span>
-              </button>
-
-              {selectMode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (allSelected) {
-                      setSelectedIds(new Set());
-                    } else {
-                      setSelectedIds(new Set(displayedTracks.map((tr) => tr.id)));
-                    }
-                  }}
-                  className="awase-menu-pop px-3.5 py-2 rounded-full bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.1] text-xs font-medium text-slate-200 transition-all active:scale-95 cursor-pointer"
-                >
-                  {allSelected ? t.deselectAll : t.selectAll}
-                </button>
-              )}
-
-              {selectMode && selectedIds.size > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteTracks(Array.from(selectedIds));
-                    setSelectedIds(new Set());
-                    setSelectMode(false);
-                  }}
-                  className="awase-menu-pop inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs font-medium text-rose-200 transition-all active:scale-95 cursor-pointer"
-                >
-                  <IconTrash size={14} />
-                  <span>
-                    {t.deleteSelected} ({selectedIds.size})
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (!confirmClearAll) {
-                    setConfirmClearAll(true);
-                  } else {
-                    setConfirmClearAll(false);
-                    setSelectMode(false);
-                    setSelectedIds(new Set());
-                    onClearLibrary();
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-all duration-200 ease-out active:scale-95 cursor-pointer ${
-                  confirmClearAll
-                    ? "bg-rose-500/25 border border-rose-500/50 text-rose-100 scale-[1.03] shadow-[0_0_18px_rgba(244,63,94,0.28)]"
-                    : "bg-white/[0.08] hover:bg-rose-500/15 border border-transparent text-slate-200 hover:text-rose-300"
-                }`}
-              >
-                <IconTrash size={14} />
-                <span>{confirmClearAll ? t.confirmClearLibrary : t.clearLibrary}</span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={onAddLocalFolder}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-all duration-200 active:scale-95 cursor-pointer"
-          >
-            <IconFolder size={14} className="text-cyanpulse" />
-            <span>{t.addFolder}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onRescanLocal}
-            disabled={scanning}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <IconRefresh size={14} className={scanning ? "animate-spin text-cyanpulse" : ""} />
-            <span>{scanning ? t.scanning : t.refresh}</span>
-          </button>
-
           {displayedTracks.length > 0 && (
             <button
               type="button"
               onClick={() => onPlayTrack(displayedTracks[0], displayedTracks)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyanpulse text-[#050507] font-semibold text-xs hover:brightness-110 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-cyanpulse text-[#050507] font-semibold text-xs hover:brightness-110 transition-all cursor-pointer"
             >
-              <IconPlay size={14} />
+              <IconPlay size={13} />
               <span>{t.playAll}</span>
             </button>
           )}
@@ -388,77 +246,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {searchResults ? (
-          <div className="w-full flex flex-wrap items-center justify-between gap-3">
-            {searchPlaylists && searchPlaylists.length > 0 && onOpenRemotePlaylist && (
-              <div className="inline-flex items-center p-1 rounded-full bg-white/[0.06] border border-white/[0.1] gap-1">
-                <button
-                  type="button"
-                  onClick={() => setSearchKind("tracks")}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                    searchKind === "tracks"
-                      ? "bg-white text-[#050507]"
-                      : "text-slate-300 hover:text-white"
-                  }`}
-                >
-                  {language === "ru" ? `Треки (${searchResults.length})` : `Tracks (${searchResults.length})`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSearchKind("playlists")}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                    searchKind === "playlists"
-                      ? "bg-white text-[#050507]"
-                      : "text-slate-300 hover:text-white"
-                  }`}
-                >
-                  {language === "ru"
-                    ? `Плейлисты (${displayedSearchPlaylists.length})`
-                    : `Playlists (${displayedSearchPlaylists.length})`}
-                </button>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSearchTab("all")}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                searchTab === "all"
-                  ? "bg-white text-[#090B10]"
-                  : "bg-white/[0.07] text-slate-200 hover:bg-white/[0.12]"
-              }`}
-            >
-              {t.allTab} ({searchResults.length})
-            </button>
-            {SOURCE_ORDER.map((id) => {
-              const meta = SOURCE_META[id];
-              const count = searchResults.filter((item) => item.source === id).length;
-              const active = searchTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setSearchTab(id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "text-white"
-                      : "bg-white/[0.07] text-slate-200 hover:bg-white/[0.12]"
-                  }`}
-                  style={
-                    active
-                      ? { backgroundColor: meta.badgeBg, color: meta.accent }
-                      : undefined
-                  }
-                >
-                  <SourceIcon source={id} size={13} />
-                  <span>{meta.name}</span>
-                  <span className="opacity-80">({count})</span>
-                </button>
-              );
-            })}
-            </div>
-          </div>
-        ) : !selectedPlaylist ? (
+        {!selectedPlaylist ? (
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -503,61 +291,97 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div />
         )}
 
-        <div className="relative w-full sm:w-64">
-          <IconSearch
-            size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={localFilter}
-            onChange={(e) => setLocalFilter(e.target.value)}
-            placeholder={t.filterInList}
-            className="w-full pl-9 pr-3 py-1.5 rounded-full bg-white/[0.06] border border-white/[0.09] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-cyanpulse/50"
-          />
+        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end">
+          {tracks.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectMode((m) => !m);
+                  setSelectedIds(new Set());
+                }}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium border transition-all cursor-pointer ${
+                  selectMode
+                    ? "bg-white text-[#050507] border-white"
+                    : "bg-white/[0.04] hover:bg-white/[0.09] text-slate-400 hover:text-white border-white/[0.06]"
+                }`}
+              >
+                <IconCheck size={12} />
+                <span>{selectMode ? t.cancelSelect : t.selectMode}</span>
+              </button>
+
+              {selectMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (allSelected) {
+                      setSelectedIds(new Set());
+                    } else {
+                      setSelectedIds(new Set(displayedTracks.map((tr) => tr.id)));
+                    }
+                  }}
+                  className="awase-menu-pop px-2.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[11px] font-medium text-slate-200 transition-all cursor-pointer"
+                >
+                  {allSelected ? t.deselectAll : t.selectAll}
+                </button>
+              )}
+
+              {selectMode && selectedIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteTracks(Array.from(selectedIds));
+                    setSelectedIds(new Set());
+                    setSelectMode(false);
+                  }}
+                  className="awase-menu-pop inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-[11px] font-medium text-rose-200 transition-all cursor-pointer"
+                >
+                  <IconTrash size={12} />
+                  <span>{selectedIds.size}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!confirmClearAll) {
+                    setConfirmClearAll(true);
+                  } else {
+                    setConfirmClearAll(false);
+                    setSelectMode(false);
+                    setSelectedIds(new Set());
+                    onClearLibrary();
+                  }
+                }}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium border transition-all cursor-pointer ${
+                  confirmClearAll
+                    ? "bg-rose-500/25 border-rose-500/50 text-rose-100"
+                    : "bg-white/[0.04] hover:bg-rose-500/15 border-white/[0.06] text-slate-400 hover:text-rose-300"
+                }`}
+              >
+                <IconTrash size={12} />
+                <span>{confirmClearAll ? t.confirmClearLibrary : t.clearLibrary}</span>
+              </button>
+            </div>
+          )}
+
+          <div className="relative w-full sm:w-56">
+            <IconSearch
+              size={13}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={localFilter}
+              onChange={(e) => setLocalFilter(e.target.value)}
+              placeholder={t.filterInList}
+              className="w-full pl-8 pr-3 py-1.5 rounded-full bg-white/[0.06] border border-white/[0.09] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-cyanpulse/50"
+            />
+          </div>
         </div>
       </div>
 
-      {searchResults &&
-      searchKind === "playlists" &&
-      searchPlaylists &&
-      onOpenRemotePlaylist ? (
-        displayedSearchPlaylists.length === 0 ? (
-          <div className="awase-card rounded-2xl p-10 text-center text-xs text-slate-400">
-            {language === "ru"
-              ? "На этой платформе плейлисты по запросу не найдены"
-              : "No playlists found for this source"}
-          </div>
-        ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {displayedSearchPlaylists.map((pl) => (
-            <button
-              key={pl.id}
-              type="button"
-              onClick={() => {
-                setSearchKind("tracks");
-                onOpenRemotePlaylist(pl);
-              }}
-              className="group rounded-2xl awase-card awase-card-hover p-3 text-left transition-all cursor-pointer space-y-2.5"
-            >
-              <PlaylistCover
-                coverUrl={pl.coverUrl}
-                size="lg"
-                className="w-full aspect-square h-auto rounded-xl"
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-white truncate">{pl.name}</div>
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
-                  <SourceIcon source={pl.source} size={12} />
-                  <span className="truncate">{pl.description || SOURCE_META[pl.source].name}</span>
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
-        )
-      ) : !searchResults &&
-      !selectedPlaylist &&
+      {!selectedPlaylist &&
       displayedTracks.length === 0 &&
       !statuses.some((s) => s.connected) ? (
         <button
@@ -611,8 +435,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               return next;
             });
           }}
-          emptyTitle={searchResults ? t.nothingFound : t.emptyLibraryTitle}
-          emptySubtitle={searchResults ? t.nothingFoundSub : t.emptyLibrarySubtitle}
+          emptyTitle={t.emptyLibraryTitle}
+          emptySubtitle={t.emptyLibrarySubtitle}
         />
       )}
     </div>

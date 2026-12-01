@@ -65,7 +65,7 @@ const DEFAULT_PREFS: AppPreferences = {
   fontScale: "md",
   fontFamily: "dm",
   visualizerStyle: "aura",
-  miniVisualizer: "bars",
+  miniVisualizer: "off",
   accentColor: "#E2E8F0",
   bgColor: "#050507",
   coverAdaptiveTheme: true,
@@ -2088,6 +2088,7 @@ export const App: React.FC = () => {
         currentTrack={currentTrack}
         telemetry={telemetry}
         coverPalette={activePalette}
+        miniVizColor={coverPalette.primary}
         shuffle={shuffle}
         repeat={repeat}
         queueOpen={queueOpen && !activeWave}

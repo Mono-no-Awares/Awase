@@ -33,6 +33,7 @@ interface PlayerDockProps {
   currentTrack: Track | null;
   telemetry: AudioTelemetry;
   coverPalette: CoverPalette;
+  miniVizColor?: string;
   shuffle: boolean;
   repeat: RepeatMode;
   queueOpen: boolean;
@@ -61,6 +62,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
   currentTrack,
   telemetry,
   coverPalette,
+  miniVizColor,
   shuffle,
   repeat,
   queueOpen,
@@ -144,7 +146,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
         <MiniSpectrumStrip
           spectrum={telemetry.spectrum}
           isPlaying={telemetry.isPlaying}
-          accentColor={coverPalette.primary}
+          accentColor={miniVizColor ?? coverPalette.primary}
           mode={miniVisualizer}
         />
       </div>
@@ -268,11 +270,9 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
           <div className="relative flex-1 py-2 flex items-center">
             <div className="absolute inset-x-0 h-1.5 rounded-full bg-white/[0.16] overflow-hidden pointer-events-none">
               <div
-                className={`h-full rounded-full ${
-                  isScrubbing ? "transition-none" : "transition-[width] duration-150 ease-out"
-                }`}
+                className="h-full rounded-full transition-none"
                 style={{
-                  width: `${progress}%`,
+                  width: progress > 0 ? `calc(${progress}% + ${(6 - progress * 0.12).toFixed(2)}px)` : "0%",
                   backgroundColor: coverPalette.primary,
                 }}
               />

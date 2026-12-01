@@ -236,11 +236,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               aria-label={t.playlists}
               className={`p-1 rounded-md transition-colors cursor-pointer ${
                 activeView === "library" && sourceFilter === "playlists" && !selectedPlaylistId
-                  ? "text-white bg-white/[0.1]"
-                  : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                  ? "text-slate-200 bg-white/[0.08]"
+                  : "text-slate-500/70 hover:text-slate-300 hover:bg-white/[0.05]"
               }`}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="3" width="7" height="7" rx="1.5" />
                 <rect x="14" y="3" width="7" height="7" rx="1.5" />
                 <rect x="3" y="14" width="7" height="7" rx="1.5" />

@@ -308,6 +308,7 @@ pub async fn set_track_like(
     let me_resp = client
         .get(format!("{}/me", SC_API))
         .header("Authorization", format!("OAuth {}", tok))
+        .query(&[("client_id", client_id)])
         .send()
         .await
         .map_err(|e| e.to_string())?;

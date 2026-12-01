@@ -1,8 +1,10 @@
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use base64::Engine;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -262,17 +264,30 @@ async fn fetch_lrclib_get(
     duration_ms: u64,
     target_sec: f64,
 ) -> Option<LyricsPayload> {
-    let req_client = crate::providers::bypass_client(client);
     let dur_sec = (duration_ms / 1000).to_string();
-    let mut req = req_client
+    let mut req = client
         .get("https://lrclib.net/api/get")
         .query(&[("artist_name", artist), ("track_name", title)])
         .header("User-Agent", "Awase/0.3.0")
-        .timeout(Duration::from_secs(12));
+        .timeout(Duration::from_secs(8));
     if duration_ms > 0 {
         req = req.query(&[("duration", dur_sec.as_str())]);
     }
-    let resp = req.send().await.ok()?;
+    let resp = match req.send().await {
+        Ok(r) => r,
+        Err(_) => {
+            let bp = crate::providers::bypass_client(client);
+            let mut bp_req = bp
+                .get("https://lrclib.net/api/get")
+                .query(&[("artist_name", artist), ("track_name", title)])
+                .header("User-Agent", "Awase/0.3.0")
+                .timeout(Duration::from_secs(8));
+            if duration_ms > 0 {
+                bp_req = bp_req.query(&[("duration", dur_sec.as_str())]);
+            }
+            bp_req.send().await.ok()?
+        }
+    };
     if !resp.status().is_success() {
         return None;
     }
@@ -301,15 +316,26 @@ async fn fetch_lrclib_search(
         return None;
     }
 
-    let req_client = crate::providers::bypass_client(client);
-    let resp = req_client
+    let resp = match client
         .get("https://lrclib.net/api/search")
         .query(&[("q", q.as_str())])
         .header("User-Agent", "Awase/0.3.0")
-        .timeout(Duration::from_secs(12))
+        .timeout(Duration::from_secs(8))
         .send()
         .await
-        .ok()?;
+    {
+        Ok(r) => r,
+        Err(_) => {
+            let bp = crate::providers::bypass_client(client);
+            bp.get("https://lrclib.net/api/search")
+                .query(&[("q", q.as_str())])
+                .header("User-Agent", "Awase/0.3.0")
+                .timeout(Duration::from_secs(8))
+                .send()
+                .await
+                .ok()?
+        }
+    };
     if !resp.status().is_success() {
         return None;
     }
@@ -430,9 +456,94 @@ async fn fetch_from_lrclib(
     get_res.or(search_res)
 }
 
-async fn fetch_from_yandex(client: &Client, token: &str, track_id: &str) -> Option<LyricsPayload> {
+fn hmac_sha256_b64(key: &[u8], msg: &[u8]) -> String {
+    let mut k_pad = [0u8; 64];
+    if key.len() > 64 {
+        let mut h = Sha256::new();
+        h.update(key);
+        let d = h.finalize();
+        k_pad[..32].copy_from_slice(&d);
+    } else {
+        k_pad[..key.len()].copy_from_slice(key);
+    }
+    let mut i_key = [0x36u8; 64];
+    let mut o_key = [0x5cu8; 64];
+    for i in 0..64 {
+        i_key[i] ^= k_pad[i];
+        o_key[i] ^= k_pad[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(i_key);
+    inner.update(msg);
+    let inner_hash = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(o_key);
+    outer.update(inner_hash);
+    let mac = outer.finalize();
+    base64::engine::general_purpose::STANDARD.encode(mac)
+}
+
+async fn fetch_from_yandex_lrc(client: &Client, token: &str, track_id: &str) -> Option<LyricsPayload> {
+    let clean_id = track_id.split(':').next().unwrap_or(track_id).trim();
+    if clean_id.is_empty() {
+        return None;
+    }
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let msg = format!("{}{}", clean_id, ts);
+    let sign = hmac_sha256_b64(b"p93jhgh689SBReK6ghtw62", msg.as_bytes());
     let resp = client
-        .get(format!("https://api.music.yandex.net/tracks/{}/supplement", track_id))
+        .get(format!("https://api.music.yandex.net/tracks/{}/lyrics", clean_id))
+        .query(&[
+            ("format", "LRC"),
+            ("timeStamp", &ts.to_string()),
+            ("sign", &sign),
+        ])
+        .header("Authorization", format!("OAuth {}", token))
+        .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023621")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let json: Value = resp.json().await.ok()?;
+    let dl_url = json
+        .get("result")
+        .and_then(|r| r.get("downloadUrl"))
+        .and_then(|u| u.as_str())?;
+    let lrc_text = client
+        .get(dl_url)
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?
+        .text()
+        .await
+        .ok()?;
+    let lines = parse_lrc(&lrc_text);
+    if lines.is_empty() || !lines.iter().any(|l| l.time_ms.is_some()) {
+        return None;
+    }
+    Some(LyricsPayload {
+        synced: true,
+        instrumental: false,
+        source: "Yandex Music".to_string(),
+        lines,
+    })
+}
+
+async fn fetch_from_yandex(client: &Client, token: &str, track_id: &str) -> Option<LyricsPayload> {
+    if let Some(lrc_payload) = fetch_from_yandex_lrc(client, token, track_id).await {
+        return Some(lrc_payload);
+    }
+    let clean_id = track_id.split(':').next().unwrap_or(track_id).trim();
+    let resp = client
+        .get(format!("https://api.music.yandex.net/tracks/{}/supplement", clean_id))
         .header("Authorization", format!("OAuth {}", token))
         .timeout(Duration::from_secs(5))
         .send()
@@ -481,7 +592,7 @@ pub async fn get_lyrics(
     if cache_path.exists() {
         if let Ok(raw) = std::fs::read_to_string(&cache_path) {
             if let Ok(cached) = serde_json::from_str::<LyricsPayload>(&raw) {
-                if cached.synced || cached.instrumental || cached.source == "LRCLIB" {
+                if cached.synced || cached.instrumental {
                     return Ok(cached);
                 }
                 cached_fallback = Some(cached);
@@ -501,10 +612,21 @@ pub async fn get_lyrics(
         }
     );
 
-    let found = if let Some(p) = lrc_res {
-        Some(p)
-    } else {
-        ym_res.or(cached_fallback)
+    let found = match (lrc_res, ym_res) {
+        (Some(l), Some(y)) => {
+            if y.synced && !l.synced {
+                Some(y)
+            } else if l.synced {
+                Some(l)
+            } else if y.synced {
+                Some(y)
+            } else {
+                Some(l)
+            }
+        }
+        (Some(l), None) => Some(l),
+        (None, Some(y)) => Some(y),
+        (None, None) => cached_fallback,
     };
 
     if let Some(payload) = found {

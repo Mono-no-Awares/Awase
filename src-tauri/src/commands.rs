@@ -207,12 +207,14 @@ pub fn toggle_track_like(
                 }
             }
             SourceKind::SoundCloud => {
-                if let Ok(Some((tok_opt, cid_opt, _, _))) =
+                if let Ok(Some((Some(tok), cid_opt, _, _))) =
                     state.db.get_credentials(SourceKind::SoundCloud)
                 {
-                    if let (Some(tok), Some(cid)) = (tok_opt, cid_opt) {
-                        let ext = tr.external_id.clone();
-                        tauri::async_runtime::spawn(async move {
+                    let ext = tr.external_id.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Ok(cid) =
+                            soundcloud::resolve_client_id(&http, cid_opt.as_deref()).await
+                        {
                             let _ = soundcloud::set_track_like(
                                 &http,
                                 Some(tok.as_str()),
@@ -221,8 +223,8 @@ pub fn toggle_track_like(
                                 liked,
                             )
                             .await;
-                        });
-                    }
+                        }
+                    });
                 }
             }
             _ => {}

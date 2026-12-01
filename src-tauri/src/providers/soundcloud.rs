@@ -2,8 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use reqwest::Client;
+use serde::Serialize;
 use serde_json::Value;
-use crate::models::{SourceKind, Track};
+use crate::models::{Playlist, SourceKind, Track};
 
 const SC_API: &str = "https://api-v2.soundcloud.com";
 const FALLBACK_CLIENT_IDS: &[&str] = &[
@@ -294,48 +295,365 @@ pub fn dump_wave_seen() -> Vec<String> {
     SC_WAVE_SEEN.lock().iter().take(600).cloned().collect()
 }
 
-pub async fn set_track_like(
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundCloudProfile {
+    pub id: i64,
+    pub username: String,
+    pub permalink: String,
+    pub permalink_url: String,
+    pub avatar_url: Option<String>,
+    pub city: Option<String>,
+    pub country: Option<String>,
+    pub description: Option<String>,
+    pub followers_count: u64,
+    pub followings_count: u64,
+    pub track_count: u64,
+    pub likes_count: u64,
+    pub playlist_count: u64,
+    pub verified: bool,
+    pub tracks: Vec<Track>,
+    pub likes: Vec<Track>,
+    pub playlists: Vec<Playlist>,
+}
+
+async fn fetch_sc_me(
     client: &Client,
-    token: Option<&str>,
+    tok: &str,
+    cid: &mut String,
+) -> Result<(Value, String), String> {
+    let schemes = ["OAuth", "Bearer"];
+    for pass in 0..2 {
+        for scheme in schemes {
+            let resp = client
+                .get(format!("{}/me", SC_API))
+                .header("Authorization", format!("{} {}", scheme, tok))
+                .header("Origin", "https://soundcloud.com")
+                .header("Referer", "https://soundcloud.com/")
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                )
+                .header("Accept", "application/json, text/javascript, */*; q=0.01")
+                .query(&[("client_id", cid.as_str())])
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            let status = resp.status();
+            if status.is_success() {
+                let me: Value = resp.json().await.map_err(|e| e.to_string())?;
+                return Ok((me, scheme.to_string()));
+            }
+            if pass == 0 && (status.as_u16() == 401 || status.as_u16() == 403) {
+                if let Ok(fresh) = resolve_client_id(client, None).await {
+                    *cid = fresh;
+                }
+            }
+        }
+    }
+    Err("SoundCloud /me authorization failed".to_string())
+}
+
+pub async fn fetch_artist_tracks(
+    client: &Client,
     client_id: &str,
-    track_id: &str,
-    liked: bool,
-) -> Result<(), String> {
+    artist_name: &str,
+    track_external_id: Option<&str>,
+) -> Result<Vec<Track>, String> {
+    let bypass = crate::providers::bypass_client(client);
+    let mut cid = client_id.to_string();
+
+    if let Some(ext_id) = track_external_id
+        .map(|s| s.trim().trim_start_matches("soundcloud:tracks:").trim())
+        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
+    {
+        let mut resp = bypass
+            .get(format!("{}/tracks/{}", SC_API, ext_id))
+            .query(&[("client_id", cid.as_str())])
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
+            if let Ok(fresh) = resolve_client_id(&bypass, None).await {
+                cid = fresh;
+                resp = bypass
+                    .get(format!("{}/tracks/{}", SC_API, ext_id))
+                    .query(&[("client_id", cid.as_str())])
+                    .send()
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        if resp.status().is_success() {
+            if let Ok(val) = resp.json::<Value>().await {
+                if let Some(uid) = val
+                    .get("user")
+                    .and_then(|u| u.get("id"))
+                    .and_then(|id| id.as_i64())
+                {
+                    let tracks_resp = bypass
+                        .get(format!("{}/users/{}/tracks", SC_API, uid))
+                        .query(&[
+                            ("client_id", cid.as_str()),
+                            ("limit", "50"),
+                            ("linked_partitioning", "1"),
+                        ])
+                        .send()
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if tracks_resp.status().is_success() {
+                        if let Ok(tval) = tracks_resp.json::<Value>().await {
+                            if let Some(arr) = tval.get("collection").and_then(|v| v.as_array()) {
+                                let out: Vec<Track> =
+                                    arr.iter().filter_map(|item| parse_track(item, false)).collect();
+                                if !out.is_empty() {
+                                    return Ok(out);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let found = search_tracks(client, &cid, artist_name).await?;
+    let target = artist_name.trim().to_lowercase();
+    let exact: Vec<Track> = found
+        .iter()
+        .filter(|t| t.artist.trim().to_lowercase() == target)
+        .cloned()
+        .collect();
+    if !exact.is_empty() {
+        return Ok(exact);
+    }
+    Ok(found)
+}
+
+pub async fn fetch_user_profile(
+    client: &Client,
+    client_id: &str,
+    profile_handle: Option<&str>,
+    token: Option<&str>,
+) -> Result<SoundCloudProfile, String> {
     let client = &crate::providers::bypass_client(client);
-    let Some(tok) = token.filter(|t| !t.trim().is_empty()) else {
-        return Ok(());
-    };
-    let me_resp = client
-        .get(format!("{}/me", SC_API))
-        .header("Authorization", format!("OAuth {}", tok))
-        .query(&[("client_id", client_id)])
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !me_resp.status().is_success() {
-        return Err(format!("SoundCloud /me HTTP {}", me_resp.status()));
-    }
-    let me: Value = me_resp.json().await.map_err(|e| e.to_string())?;
-    let uid = me
-        .get("id")
-        .and_then(|v| v.as_u64())
-        .ok_or_else(|| "Missing SoundCloud user id".to_string())?;
-    let url = format!("{}/users/{}/track_likes/{}", SC_API, uid, track_id);
-    let req = if liked {
-        client.put(url)
+    let mut cid = client_id.to_string();
+    let mut auth_scheme: Option<String> = None;
+
+    let user_val = if let Some(tok) = token.filter(|t| !t.trim().is_empty()) {
+        let (me, scheme) = fetch_sc_me(client, tok, &mut cid).await?;
+        auth_scheme = Some(scheme);
+        me
+    } else if let Some(handle) = profile_handle.filter(|h| !h.trim().is_empty()) {
+        let clean = handle
+            .trim()
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_start_matches("www.")
+            .trim_start_matches("soundcloud.com/")
+            .split(&['?', '#'][..])
+            .next()
+            .unwrap_or("")
+            .trim_matches('/');
+        let target_url = format!("https://soundcloud.com/{}", clean);
+        let mut res = client
+            .get(format!("{}/resolve", SC_API))
+            .query(&[("url", target_url.as_str()), ("client_id", cid.as_str())])
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if res.status().as_u16() == 401 || res.status().as_u16() == 403 {
+            if let Ok(fresh) = resolve_client_id(client, None).await {
+                cid = fresh;
+                res = client
+                    .get(format!("{}/resolve", SC_API))
+                    .query(&[("url", target_url.as_str()), ("client_id", cid.as_str())])
+                    .send()
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        if !res.status().is_success() {
+            return Err(format!("SoundCloud profile resolve HTTP {}", res.status()));
+        }
+        res.json().await.map_err(|e| e.to_string())?
     } else {
-        client.delete(url)
+        return Err("Connect SoundCloud account first".to_string());
     };
-    let resp = req
-        .header("Authorization", format!("OAuth {}", tok))
-        .query(&[("client_id", client_id)])
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("SoundCloud like HTTP {}", resp.status()));
+
+    let uid = user_val
+        .get("id")
+        .and_then(|v| v.as_i64())
+        .ok_or_else(|| "Missing SoundCloud user id".to_string())?;
+    let username = user_val
+        .get("username")
+        .and_then(|v| v.as_str())
+        .unwrap_or("SoundCloud User")
+        .to_string();
+    let permalink = user_val
+        .get("permalink")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let permalink_url = user_val
+        .get("permalink_url")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("https://soundcloud.com/{}", permalink));
+    let avatar_url = user_val
+        .get("avatar_url")
+        .and_then(|v| v.as_str())
+        .map(|s| s.replace("-large", "-t500x500"))
+        .filter(|s| !s.is_empty() && !s.contains("default_avatar"));
+    let city = user_val
+        .get("city")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let country = user_val
+        .get("country_code")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let description = user_val
+        .get("description")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let followers_count = user_val.get("followers_count").and_then(|v| v.as_u64()).unwrap_or(0);
+    let followings_count = user_val.get("followings_count").and_then(|v| v.as_u64()).unwrap_or(0);
+    let track_count = user_val.get("track_count").and_then(|v| v.as_u64()).unwrap_or(0);
+    let likes_count = user_val
+        .get("likes_count")
+        .and_then(|v| v.as_u64())
+        .or_else(|| user_val.get("public_favorites_count").and_then(|v| v.as_u64()))
+        .unwrap_or(0);
+    let playlist_count = user_val.get("playlist_count").and_then(|v| v.as_u64()).unwrap_or(0);
+    let verified = user_val.get("verified").and_then(|v| v.as_bool()).unwrap_or(false);
+
+    let tok_owned = token.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    let scheme_owned = auth_scheme;
+
+    let build_req = |url: String, limit: &str| {
+        let mut r = client
+            .get(url)
+            .query(&[
+                ("client_id", cid.as_str()),
+                ("limit", limit),
+                ("linked_partitioning", "1"),
+            ]);
+        if let (Some(tok), Some(sch)) = (tok_owned.as_deref(), scheme_owned.as_deref()) {
+            r = r.header("Authorization", format!("{} {}", sch, tok));
+        }
+        r
+    };
+
+    let likes_fut = build_req(format!("{}/users/{}/likes", SC_API, uid), "50").send();
+    let tracks_fut = build_req(format!("{}/users/{}/tracks", SC_API, uid), "50").send();
+    let playlists_fut = build_req(format!("{}/users/{}/playlists", SC_API, uid), "30").send();
+
+    let (likes_res, tracks_res, playlists_res) = tokio::join!(likes_fut, tracks_fut, playlists_fut);
+
+    let mut likes = Vec::new();
+    if let Ok(resp) = likes_res {
+        if let Ok(val) = resp.json::<Value>().await {
+            if let Some(arr) = val.get("collection").and_then(|v| v.as_array()) {
+                for item in arr {
+                    if let Some(track_val) = item.get("track") {
+                        if let Some(tr) = parse_track(track_val, true) {
+                            likes.push(tr);
+                        }
+                    }
+                }
+            }
+        }
     }
-    Ok(())
+
+    let mut tracks = Vec::new();
+    if let Ok(resp) = tracks_res {
+        if let Ok(val) = resp.json::<Value>().await {
+            if let Some(arr) = val.get("collection").and_then(|v| v.as_array()) {
+                for item in arr {
+                    if let Some(tr) = parse_track(item, false) {
+                        tracks.push(tr);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut playlists = Vec::new();
+    if let Ok(resp) = playlists_res {
+        if let Ok(val) = resp.json::<Value>().await {
+            if let Some(arr) = val.get("collection").and_then(|v| v.as_array()) {
+                for item in arr {
+                    let pid = item
+                        .get("id")
+                        .and_then(|v| v.as_i64())
+                        .map(|id| id.to_string())
+                        .unwrap_or_default();
+                    let name = item
+                        .get("title")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Playlist")
+                        .to_string();
+                    if pid.is_empty() {
+                        continue;
+                    }
+                    let track_cnt = item
+                        .get("track_count")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as usize;
+                    let raw_cover = item
+                        .get("artwork_url")
+                        .and_then(|v| v.as_str())
+                        .or_else(|| {
+                            item.get("tracks")
+                                .and_then(|v| v.as_array())
+                                .and_then(|a| a.first())
+                                .and_then(|t| t.get("artwork_url"))
+                                .and_then(|v| v.as_str())
+                        })
+                        .map(|s| s.replace("-large", "-t500x500"))
+                        .filter(|s| !s.is_empty());
+                    let desc = item
+                        .get("description")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty());
+                    playlists.push(Playlist {
+                        id: format!("sc:{}", pid),
+                        name,
+                        source: SourceKind::SoundCloud,
+                        track_count: track_cnt,
+                        cover_url: raw_cover,
+                        description: desc,
+                        preview_covers: Vec::new(),
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(SoundCloudProfile {
+        id: uid,
+        username,
+        permalink,
+        permalink_url,
+        avatar_url,
+        city,
+        country,
+        description,
+        followers_count,
+        followings_count,
+        track_count,
+        likes_count,
+        playlist_count,
+        verified,
+        tracks,
+        likes,
+        playlists,
+    })
 }
 
 pub async fn fetch_my_wave(

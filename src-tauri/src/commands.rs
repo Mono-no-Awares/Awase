@@ -206,27 +206,6 @@ pub fn toggle_track_like(
                     });
                 }
             }
-            SourceKind::SoundCloud => {
-                if let Ok(Some((Some(tok), cid_opt, _, _))) =
-                    state.db.get_credentials(SourceKind::SoundCloud)
-                {
-                    let ext = tr.external_id.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Ok(cid) =
-                            soundcloud::resolve_client_id(&http, cid_opt.as_deref()).await
-                        {
-                            let _ = soundcloud::set_track_like(
-                                &http,
-                                Some(tok.as_str()),
-                                &cid,
-                                &ext,
-                                liked,
-                            )
-                            .await;
-                        }
-                    });
-                }
-            }
             _ => {}
         }
     }
@@ -1126,6 +1105,415 @@ pub async fn sync_soundcloud_library(state: State<'_, AppState>) -> Result<usize
     let count = tracks.len();
     state.db.upsert_tracks(&tracks)?;
     Ok(count)
+}
+
+#[tauri::command]
+pub async fn get_artist_tracks(
+    state: State<'_, AppState>,
+    source: SourceKind,
+    artist: String,
+    track_external_id: Option<String>,
+) -> Result<Vec<Track>, String> {
+    let clean_artist = artist.trim().to_string();
+    if clean_artist.is_empty() {
+        return Ok(Vec::new());
+    }
+    let target_lower = clean_artist.to_lowercase();
+
+    let sc_cached = state
+        .db
+        .get_credentials(SourceKind::SoundCloud)
+        .ok()
+        .flatten()
+        .and_then(|c| c.1);
+    let ym_token = state
+        .db
+        .get_credentials(SourceKind::Yandex)
+        .ok()
+        .flatten()
+        .and_then(|c| c.0);
+    let vk_token = state
+        .db
+        .get_credentials(SourceKind::Vk)
+        .ok()
+        .flatten()
+        .and_then(|c| c.0);
+    let local_all = state.db.get_tracks(Some(SourceKind::Local), None).unwrap_or_default();
+
+    let http_sc = state.http.clone();
+    let http_ym = state.http.clone();
+    let http_vk = state.http.clone();
+    let http_yt = state.http.clone();
+    let q_sc = clean_artist.clone();
+    let q_ym = clean_artist.clone();
+    let q_vk = clean_artist.clone();
+    let q_yt = clean_artist.clone();
+    let ext_sc = if source == SourceKind::SoundCloud {
+        track_external_id
+    } else {
+        None
+    };
+    let ext_sc_none = ext_sc.is_none();
+
+    let sc_fut = async move {
+        let cid = soundcloud::resolve_client_id(&http_sc, sc_cached.as_deref())
+            .await
+            .ok()?;
+        if ext_sc.is_some() {
+            soundcloud::fetch_artist_tracks(&http_sc, &cid, &q_sc, ext_sc.as_deref())
+                .await
+                .ok()
+        } else {
+            soundcloud::search_tracks(&http_sc, &cid, &q_sc).await.ok()
+        }
+    };
+
+    let ym_fut = async move {
+        let tok = ym_token?;
+        yandex::search_tracks(&http_ym, Some(&tok), &q_ym).await.ok()
+    };
+
+    let vk_fut = async move {
+        let tok = vk_token?;
+        vk::search_tracks(&http_vk, &tok, &q_vk).await.ok()
+    };
+
+    let yt_fut = async move { youtube::search_tracks(&http_yt, &q_yt).await.ok() };
+
+    let (sc_res, ym_res, vk_res, yt_res) = tokio::join!(sc_fut, ym_fut, vk_fut, yt_fut);
+
+    let matches_artist = |t: &Track| -> bool {
+        t.artist
+            .to_lowercase()
+            .split(&[',', '&', '/'][..])
+            .any(|part| part.trim() == target_lower || part.trim().contains(&target_lower))
+    };
+
+    let mut out: Vec<Track> = Vec::new();
+    let mut seen = std::collections::HashSet::<String>::new();
+    let mut push_filtered = |list: Vec<Track>, require_match: bool| {
+        for t in list {
+            if require_match && !matches_artist(&t) {
+                continue;
+            }
+            if seen.insert(t.id.clone()) {
+                out.push(t);
+            }
+        }
+    };
+
+    if let Some(sc) = sc_res {
+        push_filtered(sc, ext_sc_none);
+    }
+    if let Some(ym) = ym_res {
+        push_filtered(ym, true);
+    }
+    if let Some(vk) = vk_res {
+        push_filtered(vk, true);
+    }
+    if let Some(yt) = yt_res {
+        push_filtered(yt, true);
+    }
+    push_filtered(local_all, true);
+
+    out.sort_by_key(|t| if t.source == source { 0 } else { 1 });
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn profile_api_request(
+    state: State<'_, AppState>,
+    url: String,
+    method: String,
+    token: Option<String>,
+    body: Option<String>,
+) -> Result<(u16, String), String> {
+    let parsed: Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
+    let host = parsed.host_str().unwrap_or("").to_string();
+
+    let send_raw = |client: reqwest::Client,
+                    u: String,
+                    m: String,
+                    tok_opt: Option<String>,
+                    body_opt: Option<String>,
+                    range_opt: Option<String>| async move {
+        let mut req = match m.to_uppercase().as_str() {
+            "POST" => client.post(&u),
+            "PUT" => client.put(&u),
+            _ => client.get(&u),
+        };
+        if let Some(tok) = tok_opt.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            req = req.bearer_auth(tok);
+        }
+        if let Some(b) = body_opt {
+            req = req.header("Content-Type", "application/json").body(b);
+        }
+        if let Some(r) = range_opt {
+            req = req.header("X-Awase-Range", r);
+        }
+        let resp = req
+            .header("User-Agent", "Awase/1.0")
+            .header("Accept-Encoding", "identity")
+            .timeout(std::time::Duration::from_secs(12))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        let status = resp.status().as_u16();
+        let total_len = resp
+            .headers()
+            .get("X-Awase-Total")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<usize>().ok());
+        let bytes = resp.bytes().await.map_err(|e| e.to_string())?.to_vec();
+        Ok::<(u16, Option<usize>, Vec<u8>), String>((status, total_len, bytes))
+    };
+
+    let cf_ips: &[[u8; 4]] = &[
+        [104, 18, 2, 1],
+        [104, 18, 3, 1],
+        [162, 159, 135, 42],
+        [172, 64, 155, 1],
+        [104, 21, 48, 1],
+        [188, 114, 96, 1],
+    ];
+
+    static LAST_GOOD_CF_IP: std::sync::OnceLock<parking_lot::Mutex<Option<[u8; 4]>>> =
+        std::sync::OnceLock::new();
+    let cached_slot = LAST_GOOD_CF_IP.get_or_init(|| parking_lot::Mutex::new(None));
+
+    if host.ends_with(".workers.dev") {
+        let is_get = method.eq_ignore_ascii_case("GET");
+        let chunk_size = 10240usize;
+        let first_range = if is_get {
+            Some(format!("0-{}", chunk_size - 1))
+        } else {
+            None
+        };
+
+        let make_cf_client = |ip: [u8; 4]| {
+            let addr = std::net::SocketAddr::from((ip, 443));
+            reqwest::Client::builder()
+                .resolve(&host, addr)
+                .http1_only()
+                .pool_max_idle_per_host(0)
+                .connect_timeout(std::time::Duration::from_secs(3))
+                .timeout(std::time::Duration::from_secs(12))
+                .build()
+                .ok()
+        };
+
+        let mut winner: Option<(reqwest::Client, u16, Option<usize>, Vec<u8>)> = None;
+
+        let preferred = *cached_slot.lock();
+        if let Some(ip) = preferred {
+            if let Some(cf_client) = make_cf_client(ip) {
+                if let Ok((st, tot, bytes)) = send_raw(
+                    cf_client.clone(),
+                    url.clone(),
+                    method.clone(),
+                    token.clone(),
+                    body.clone(),
+                    first_range.clone(),
+                )
+                .await
+                {
+                    if st != 403 {
+                        winner = Some((cf_client, st, tot, bytes));
+                    }
+                }
+            }
+            if winner.is_none() {
+                *cached_slot.lock() = None;
+            }
+        }
+
+        if winner.is_none() {
+            let mut set: tokio::task::JoinSet<(
+                Option<[u8; 4]>,
+                reqwest::Client,
+                Result<(u16, Option<usize>, Vec<u8>), String>,
+            )> = tokio::task::JoinSet::new();
+
+            let bypass = crate::providers::bypass_client(&state.http);
+            let u0 = url.clone();
+            let m0 = method.clone();
+            let t0 = token.clone();
+            let b0 = body.clone();
+            let r0 = first_range.clone();
+            set.spawn(async move {
+                let res = send_raw(bypass.clone(), u0, m0, t0, b0, r0).await;
+                (None, bypass, res)
+            });
+
+            for ip in cf_ips {
+                let ip_copy = *ip;
+                if let Some(cf_client) = make_cf_client(ip_copy) {
+                    let u = url.clone();
+                    let m = method.clone();
+                    let t = token.clone();
+                    let b = body.clone();
+                    let r = first_range.clone();
+                    set.spawn(async move {
+                        let res = send_raw(cf_client.clone(), u, m, t, b, r).await;
+                        (Some(ip_copy), cf_client, res)
+                    });
+                }
+            }
+
+            let mut last_err = String::from("Profile server unreachable");
+            let mut fallback_403: Option<(u16, String)> = None;
+            while let Some(joined) = set.join_next().await {
+                if let Ok((ip_opt, client, res)) = joined {
+                    match res {
+                        Ok((st, tot, bytes)) => {
+                            if st != 403 {
+                                if let Some(good_ip) = ip_opt {
+                                    *cached_slot.lock() = Some(good_ip);
+                                }
+                                set.abort_all();
+                                winner = Some((client, st, tot, bytes));
+                                break;
+                            }
+                            fallback_403 = Some((st, String::from_utf8_lossy(&bytes).into_owned()));
+                        }
+                        Err(e) => {
+                            last_err = e;
+                        }
+                    }
+                }
+            }
+
+            if winner.is_none() {
+                if let Some(res) = fallback_403 {
+                    return Ok(res);
+                }
+                return Err(last_err);
+            }
+        }
+
+        let (win_client, status, total_opt, first_bytes) = winner.unwrap();
+        if !is_get {
+            return Ok((status, String::from_utf8_lossy(&first_bytes).into_owned()));
+        }
+
+        let total = match total_opt {
+            Some(t) if t > first_bytes.len() => t,
+            _ => return Ok((status, String::from_utf8_lossy(&first_bytes).into_owned())),
+        };
+
+        let mut full_buf = vec![0u8; total];
+        let copy_len = first_bytes.len().min(total);
+        full_buf[..copy_len].copy_from_slice(&first_bytes[..copy_len]);
+
+        let mut chunk_set: tokio::task::JoinSet<Result<(usize, Vec<u8>), String>> =
+            tokio::task::JoinSet::new();
+        let mut offset = chunk_size;
+        while offset < total {
+            let end = (offset + chunk_size - 1).min(total - 1);
+            let range_hdr = format!("{}-{}", offset, end);
+            let c = win_client.clone();
+            let u = url.clone();
+            let t = token.clone();
+            let start = offset;
+            chunk_set.spawn(async move {
+                let mut last_err = String::new();
+                for _attempt in 0..2 {
+                    match send_raw(
+                        c.clone(),
+                        u.clone(),
+                        "GET".to_string(),
+                        t.clone(),
+                        None,
+                        Some(range_hdr.clone()),
+                    )
+                    .await
+                    {
+                        Ok((st, _, b)) if st < 400 => return Ok((start, b)),
+                        Ok((st, _, _)) => last_err = format!("HTTP {}", st),
+                        Err(e) => last_err = e,
+                    }
+                }
+                Err(last_err)
+            });
+            offset += chunk_size;
+        }
+
+        while let Some(joined) = chunk_set.join_next().await {
+            let (start, bytes) = joined
+                .map_err(|e| e.to_string())?
+                .map_err(|e| e)?;
+            let end = (start + bytes.len()).min(total);
+            full_buf[start..end].copy_from_slice(&bytes[..(end - start)]);
+        }
+
+        return Ok((status, String::from_utf8_lossy(&full_buf).into_owned()));
+    }
+
+    let (status, _, bytes) = send_raw(
+        crate::providers::bypass_client(&state.http),
+        url,
+        method,
+        token,
+        body,
+        None,
+    )
+    .await?;
+    Ok((status, String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+#[tauri::command]
+pub async fn get_profile_auth_tokens(
+    state: State<'_, AppState>,
+) -> Result<Vec<(String, String)>, String> {
+    let mut out = Vec::new();
+    for (kind, name) in [
+        (SourceKind::SoundCloud, "soundcloud"),
+        (SourceKind::Yandex, "yandex"),
+        (SourceKind::Vk, "vk"),
+    ] {
+        if let Ok(Some((Some(tok), _, _, _))) = state.db.get_credentials(kind) {
+            let clean = tok.trim().to_string();
+            if clean.is_empty() {
+                continue;
+            }
+            if kind == SourceKind::Vk {
+                if let Some(cookie) = clean.strip_prefix("cookie:") {
+                    if let Some((web_token, _)) =
+                        vk::exchange_cookie_for_web_token(&state.http, cookie).await
+                    {
+                        if !web_token.trim().is_empty() {
+                            out.push((name.to_string(), web_token));
+                        }
+                    }
+                    continue;
+                }
+            }
+            out.push((name.to_string(), clean));
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn get_profile_auth_token(
+    state: State<'_, AppState>,
+) -> Result<Option<(String, String)>, String> {
+    Ok(get_profile_auth_tokens(state).await?.into_iter().next())
+}
+
+#[tauri::command]
+pub async fn get_soundcloud_profile(
+    state: State<'_, AppState>,
+) -> Result<soundcloud::SoundCloudProfile, String> {
+    let creds = state.db.get_credentials(SourceKind::SoundCloud)?;
+    let token = creds.as_ref().and_then(|c| c.0.as_deref());
+    let cached_cid = creds.as_ref().and_then(|c| c.1.as_deref());
+    let handle = creds.as_ref().and_then(|c| c.2.as_deref());
+    let cid = soundcloud::resolve_client_id(&state.http, cached_cid).await?;
+    let _ = state
+        .db
+        .save_credentials(SourceKind::SoundCloud, None, Some(&cid), None, None);
+    soundcloud::fetch_user_profile(&state.http, &cid, handle, token).await
 }
 
 #[tauri::command]

@@ -13,7 +13,7 @@ interface OnboardingModalProps {
   onImportSpotifyUrl: (url: string) => void;
   onConnectVkWebview: () => void;
   onConnectVkToken: (token: string) => void;
-  onConnectSoundcloudToken: (token: string, handle?: string) => void;
+  onConnectSoundcloudToken?: (token: string, handle?: string) => void;
   onOpenSoundcloudBrowser: () => void;
   onConnectYoutube: () => void;
   onAddLocalFolder: () => void;
@@ -30,17 +30,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onImportSpotifyUrl,
   onConnectVkWebview,
   onConnectVkToken,
-  onConnectSoundcloudToken,
   onOpenSoundcloudBrowser,
   onConnectYoutube,
   onAddLocalFolder,
   onClose,
 }) => {
-  const [expanded, setExpanded] = useState<"yandex" | "vk" | "soundcloud" | "spotify" | null>(null);
+  const [expanded, setExpanded] = useState<"yandex" | "vk" | "spotify" | null>(null);
   const [yandexInput, setYandexInput] = useState("");
   const [vkInput, setVkInput] = useState("");
-  const [scToken, setScToken] = useState("");
-  const [scHandle, setScHandle] = useState("");
   const [spotifyUrl, setSpotifyUrl] = useState("");
 
   if (!open) return null;
@@ -88,10 +85,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     {
       id: "soundcloud",
       desc: isRu
-        ? "Вход в аккаунт для миксов, поиска и импорта лайков"
-        : "Sign in for personal mixes, search & profile likes",
+        ? "Вход в аккаунт для миксов, поиска и авто-импорта лайков"
+        : "Sign in for personal mixes, search & auto-imported likes",
       actionLabel: isRu ? "Войти" : "Sign in",
-      onClick: () => setExpanded((e) => (e === "soundcloud" ? null : "soundcloud")),
+      onClick: onOpenSoundcloudBrowser,
     },
     {
       id: "local",
@@ -295,53 +292,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 className="px-4 py-2 rounded-xl bg-emerald-400 text-[#050507] text-xs font-semibold cursor-pointer disabled:opacity-40"
               >
                 {busySource === "spotify" ? "..." : isRu ? "Импорт" : "Import"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {expanded === "soundcloud" && (
-          <div className="rounded-2xl border border-orange-400/25 bg-orange-500/[0.06] p-4 space-y-3">
-            <div className="text-xs font-semibold text-orange-200">
-              {isRu ? "Авторизация SoundCloud:" : "SoundCloud Sign-In:"}
-            </div>
-            <p className="text-[11px] text-slate-300 leading-relaxed">
-              {isRu
-                ? "Войдите в свой аккаунт SoundCloud, чтобы слушать персональные миксы (Mixed for You) и импортировать лайки. Либо укажите @username / oauth_token вручную."
-                : "Sign into your SoundCloud account to unlock personalized Mixed for You playlists and import likes, or enter @username / oauth_token below."}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busySource === "soundcloud"}
-                onClick={onOpenSoundcloudBrowser}
-                className="px-4 py-2 rounded-full bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-[#050507] transition-all cursor-pointer disabled:opacity-50"
-              >
-                {isRu ? "Войти в SoundCloud" : "Sign in to SoundCloud"}
-              </button>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={scHandle}
-                onChange={(e) => setScHandle(e.target.value)}
-                placeholder="@username (soundcloud.com/...)"
-                className="flex-1 px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.12] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-white/30"
-              />
-              <input
-                type="password"
-                value={scToken}
-                onChange={(e) => setScToken(e.target.value)}
-                placeholder="oauth_token (optional)"
-                className="flex-1 px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.12] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-white/30"
-              />
-              <button
-                type="button"
-                disabled={(!scHandle.trim() && !scToken.trim()) || busySource === "soundcloud"}
-                onClick={() => onConnectSoundcloudToken(scToken.trim(), scHandle.trim() || undefined)}
-                className="px-4 py-2 rounded-xl bg-cyanpulse text-[#050507] text-xs font-semibold cursor-pointer disabled:opacity-40"
-              >
-                {isRu ? "Подключить" : "Connect"}
               </button>
             </div>
           </div>

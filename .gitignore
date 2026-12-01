@@ -17,3 +17,4 @@ Thumbs.db
 *.db-shm
 *.sqlite
 *backup*.json
+.wrangler

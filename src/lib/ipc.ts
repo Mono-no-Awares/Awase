@@ -6,6 +6,7 @@ import type {
   LocalFolder,
   LyricsPayload,
   Playlist,
+  SoundCloudProfile,
   SourceKind,
   SourceStatus,
   Track,
@@ -91,6 +92,33 @@ export const api = {
     }),
   openSoundcloudAuth: () => invoke<SourceStatus>("open_soundcloud_auth"),
   syncSoundcloudLibrary: () => invoke<number>("sync_soundcloud_library"),
+  getSoundcloudProfile: () => invoke<SoundCloudProfile>("get_soundcloud_profile"),
+  getProfileAuthToken: () =>
+    invoke<[string, string] | null>("get_profile_auth_token"),
+  getProfileAuthTokens: () =>
+    invoke<Array<[string, string]>>("get_profile_auth_tokens"),
+  profileApiRequest: (
+    url: string,
+    method: "GET" | "POST" | "PUT",
+    token?: string | null,
+    body?: string | null
+  ) =>
+    invoke<[number, string]>("profile_api_request", {
+      url,
+      method,
+      token: token ?? null,
+      body: body ?? null,
+    }),
+  getArtistTracks: (
+    source: SourceKind,
+    artist: string,
+    trackExternalId?: string
+  ) =>
+    invoke<Track[]>("get_artist_tracks", {
+      source,
+      artist,
+      trackExternalId: trackExternalId ?? null,
+    }),
   disconnectSource: (source: SourceKind) => invoke<void>("disconnect_source", { source }),
   getProcessMemoryMb: () => invoke<number>("get_process_memory_mb"),
   showMainWindow: () => invoke<void>("show_main_window"),

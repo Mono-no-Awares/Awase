@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Стабильный релиз и полная полировка интерфейса",
-    desc: "Отполированы все экраны и элементы GUI: сбалансированный сайдбар и стандартный масштаб текста, исправленные переключатели и фильтры, а также аккуратный индикатор играющего трека в библиотеке.",
+    title: "Глобальные профили Awase и Profile Studio",
+    desc: "Собственный глобальный профиль с уникальным UID (#0, #1...), @ником, статусом, Bio, лайками профилей и поиском друзей. Настраивайте аватар, баннер с параллаксом, визуализатор, градиентные акценты и гимн профиля.",
   },
   {
-    title: "Галерея плейлистов и переименование",
-    desc: "Открывайте плейлисты в отдельной красивой галерее в Библиотеке с обложками, быстрым поиском и созданием, а также переименовывайте локальные плейлисты в один клик.",
+    title: "Кликабельные мульти-артисты и кросс-платформенная модалка",
+    desc: "Каждый исполнитель в совместных треках теперь кликабелен во всех разделах. Модалка артиста параллельно собирает треки со всех ваших площадок с удобными фильтрами.",
   },
   {
-    title: "Бесплатный кросс-платформенный импорт из Spotify",
-    desc: "Вставьте ссылку на публичный плейлист Spotify — Awase найдёт точные копии треков на ваших подключённых сервисах или в SoundCloud без подписки и входа в аккаунт.",
+    title: "Автосинхронизация и упрощённый вход SoundCloud",
+    desc: "Библиотека и лайки автоматически синхронизируются при подключении Яндекс Музыки, VK Музыки и SoundCloud, а вход в SoundCloud упрощён до быстрого OAuth.",
   },
   {
-    title: "Resonance: 3D-обложка, визуализаторы и адаптивный цвет",
-    desc: "Магнитный 3D-наклон обложки со скользящим бликом, саб-басовое дыхание, стеклянная фаска, обновлённые визуализаторы Prism, Silk и Liquid Aurora, а также цвет элементов Resonance и Lyrics всегда в тон обложке.",
+    title: "Стабильность, обход 16 КБ в РФ и фикс перезапуска",
+    desc: "Параллельная 10 КБ загрузка профилей поверх российского ТСПУ, исправленный перезапуск приложения из системного трея, убран Смарт Микс из Моей волны и отполирована панель настроек профиля.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Stable Release & Full GUI Polish",
-    desc: "Polished every screen and control across Awase: balanced sidebar and Standard text scale, clean switches and search filters, and a refined mini-equalizer playing indicator.",
+    title: "Global Awase Profiles & Profile Studio",
+    desc: "Your global Awase profile with sequential UID (#0, #1...), unique @handle, status, bio, profile likes, and friend lookup. Customize avatars, parallax banners, live visualizers, gradient accents, and a Profile Anthem.",
   },
   {
-    title: "Playlists Gallery & Instant Renaming",
-    desc: "Browse your playlists in a dedicated Library gallery view with covers, quick filtering, and inline creation, plus one-click renaming for custom playlists.",
+    title: "Clickable Multi-Artists & Cross-Platform Artist Modal",
+    desc: "Every featured artist is individually clickable across all views. Opening an artist searches all connected platforms in parallel with instant source filters.",
   },
   {
-    title: "Free Cross-Platform Spotify Playlist Import",
-    desc: "Paste any public Spotify playlist link and Awase matches each track on your connected services or SoundCloud for free — no Spotify login or Premium required.",
+    title: "Auto-Sync & Streamlined SoundCloud Sign-In",
+    desc: "Library and likes sync automatically on connecting Yandex Music, VK Music, and SoundCloud, with SoundCloud sign-in simplified to direct OAuth.",
   },
   {
-    title: "Resonance: 3D Cover Physics, Upgraded Visualizers & Cover Sync",
-    desc: "Magnetic 3D cover tilt with counter-phase glare, sub-bass breathing, 1px acrylic rim, upgraded Prism, Silk & Liquid Aurora visualizers, and cover-adaptive colors in Resonance & Lyrics.",
+    title: "Reliability, 16KB Bypass & Tray Restart Fix",
+    desc: "Chunked 10KB profile loading for restricted networks, reliable Windows tray restart, cleaner My Wave sources, and a refined dark-mode Profile Studio.",
   },
 ];
 

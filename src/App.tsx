@@ -32,6 +32,8 @@ import { StageView } from "./components/StageView";
 import { ResonanceView } from "./components/ResonanceView";
 import { MixesView } from "./components/MixesView";
 import { LibraryView } from "./components/LibraryView";
+import { AwaseProfileView } from "./components/AwaseProfileView";
+import { ArtistModal } from "./components/ArtistModal";
 import { SearchView } from "./components/SearchView";
 import { LyricsView } from "./components/LyricsView";
 import { WrappedView } from "./components/WrappedView";
@@ -372,8 +374,14 @@ export const App: React.FC = () => {
   }, [notify]);
 
   useEffect(() => {
-    const onScAuthed = () => {
-      void refreshLibrary();
+    const onScAuthed = async () => {
+      setBusySource("soundcloud");
+      try {
+        await api.syncSoundcloudLibrary().catch(() => {});
+        await refreshLibrary();
+      } finally {
+        setBusySource(null);
+      }
     };
     window.addEventListener("awase:sc-authed", onScAuthed);
     return () => window.removeEventListener("awase:sc-authed", onScAuthed);
@@ -713,7 +721,12 @@ export const App: React.FC = () => {
         }
         notify(msg, "error");
         if (track.source === "soundcloud") {
-          setScRetryTrack(track);
+          api
+            .getRuBypassStatus()
+            .then(([mode]) => {
+              if (mode === 0) setScRetryTrack(track);
+            })
+            .catch(() => {});
         }
       }
     },
@@ -903,9 +916,17 @@ export const App: React.FC = () => {
     });
     const unlistenOAuth = listen<{ source: string; ok: boolean; message: string }>(
       "awase://oauth-complete",
-      (event) => {
+      async (event) => {
         notify(event.payload.message, event.payload.ok ? "info" : "error");
-        refreshLibrary();
+        if (event.payload.ok && event.payload.source === "yandex") {
+          setBusySource("yandex");
+          try {
+            await api.syncYandexLibrary().catch(() => {});
+          } finally {
+            setBusySource(null);
+          }
+        }
+        await refreshLibrary();
       }
     );
     return () => {
@@ -1054,9 +1075,25 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleToggleLike = async (trackId: string) => {
+  const [artistModal, setArtistModal] = useState<{
+    source: SourceKind;
+    artist: string;
+    trackExternalId?: string;
+  } | null>(null);
+
+  const handleOpenArtist = useCallback(
+    (source: SourceKind, artist: string, trackExternalId?: string) => {
+      if (!artist.trim()) return;
+      setArtistModal({ source, artist, trackExternalId });
+    },
+    []
+  );
+
+  const handleToggleLike = async (trackId: string, explicitTrack?: Track) => {
     try {
       const trackObj =
+        explicitTrack ||
+        (currentTrack?.id === trackId ? currentTrack : undefined) ||
         queue.find((x) => x.id === trackId) ||
         tracks.find((x) => x.id === trackId) ||
         playlistTracks.find((x) => x.id === trackId) ||
@@ -1260,6 +1297,8 @@ export const App: React.FC = () => {
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         onOpenMiniPlayer={() => void toggleMiniPlayer(true)}
+        scProfileActive={activeView === "sc_profile"}
+        onOpenScProfile={() => setActiveView("sc_profile")}
         settingsActive={activeView === "sources"}
         onOpenSettings={() => setActiveView("sources")}
       />
@@ -1377,6 +1416,7 @@ export const App: React.FC = () => {
                 setSourceFilter(src);
               }}
               onAddLocalFolder={handleAddLocalFolder}
+              onOpenArtist={handleOpenArtist}
             />
           )}
 
@@ -1453,6 +1493,7 @@ export const App: React.FC = () => {
                 setQueueOpen(false);
                 setEqOpen((o) => !o);
               }}
+              onOpenArtist={handleOpenArtist}
             />
           )}
 
@@ -1463,6 +1504,39 @@ export const App: React.FC = () => {
               tracks={tracks}
               currentTrack={currentTrack}
               onPlayTrack={handlePlayTrack}
+            />
+          )}
+
+          {activeView === "sc_profile" && (
+            <AwaseProfileView
+              language={preferences.language}
+              statuses={statuses}
+              tracks={tracks}
+              playlists={playlists}
+              currentTrackId={currentTrack?.id ?? null}
+              isPlaying={telemetry.isPlaying}
+              telemetry={telemetry}
+              coverPalette={activePalette}
+              onPlayTrack={handlePlayTrack}
+              onToggleLike={handleToggleLike}
+              onOpenArtist={handleOpenArtist}
+              onQueueTrack={(track) => {
+                setQueue((prev) => [...prev, track]);
+                notify(`+ ${track.title}`);
+              }}
+              onAddToPlaylist={async (playlistId, track) => {
+                try {
+                  await api.addTrackToPlaylist(playlistId, track);
+                  await refreshLibrary();
+                  notify(`+ ${track.title}`);
+                } catch (err) {
+                  notify(String(err), "error");
+                }
+              }}
+              onOpenSources={() => setActiveView("sources")}
+              onOpenExternalUrl={(url) =>
+                api.openExternalUrl(url).catch((e) => notify(String(e), "error"))
+              }
             />
           )}
 
@@ -1492,6 +1566,7 @@ export const App: React.FC = () => {
               onLoginSoundCloud={async () => {
                 try {
                   await api.openSoundcloudAuth();
+                  await api.syncSoundcloudLibrary().catch(() => {});
                   await refreshLibrary();
                   handleRefreshMixes();
                   notify(
@@ -1507,6 +1582,7 @@ export const App: React.FC = () => {
               onOpenOfficialMix={(mix) => handleOpenOfficialMix(mix, false)}
               onPlayOfficialMix={(mix) => handleOpenOfficialMix(mix, true)}
               onSelectView={setActiveView}
+              onOpenArtist={handleOpenArtist}
             />
           )}
 
@@ -1548,6 +1624,7 @@ export const App: React.FC = () => {
               }}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
+              onOpenArtist={handleOpenArtist}
               onQueueTrack={(track) => {
                 setQueue((prev) => [...prev, track]);
                 notify(`+ ${track.title}`);
@@ -1593,6 +1670,7 @@ export const App: React.FC = () => {
               }}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
+              onOpenArtist={handleOpenArtist}
               onQueueTrack={(track) => {
                 setQueue((prev) => [...prev, track]);
                 notify(`+ ${track.title}`);
@@ -1698,6 +1776,7 @@ export const App: React.FC = () => {
                 setBusySource("yandex");
                 try {
                   await api.connectYandexToken(token);
+                  await api.syncYandexLibrary().catch(() => {});
                   notify("Yandex Music connected");
                   await refreshLibrary();
                 } catch (e) {
@@ -1789,6 +1868,7 @@ export const App: React.FC = () => {
                 setBusySource("vk");
                 try {
                   const st = await api.connectVkWebview();
+                  await api.syncVkLibrary().catch(() => {});
                   notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
                   await refreshLibrary();
                 } catch (e) {
@@ -1801,6 +1881,7 @@ export const App: React.FC = () => {
                 setBusySource("vk");
                 try {
                   const st = await api.connectVkToken(token);
+                  await api.syncVkLibrary().catch(() => {});
                   notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
                   await refreshLibrary();
                 } catch (e) {
@@ -2002,7 +2083,7 @@ export const App: React.FC = () => {
       />
 
       {scRetryTrack && (
-        <div className="fixed bottom-40 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#101217]/95 border border-cyanpulse/40 backdrop-blur-xl text-xs text-white shadow-2xl awase-view-enter">
+        <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[60] flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#101217]/95 border border-cyanpulse/40 backdrop-blur-xl text-xs text-white shadow-2xl awase-view-enter">
           <span className="text-slate-200">
             {preferences.language === "ru"
               ? "SoundCloud не загрузился. Включить встроенный RU-обход (без WinDivert)?"
@@ -2132,14 +2213,44 @@ export const App: React.FC = () => {
           setLyricsOpen(false);
           setActiveView((v) => (v === "resonance" ? "stage" : "resonance"));
         }}
+        onOpenArtist={handleOpenArtist}
       />
+      {artistModal && (
+        <ArtistModal
+          language={preferences.language}
+          artist={artistModal.artist}
+          source={artistModal.source}
+          trackExternalId={artistModal.trackExternalId}
+          currentTrackId={currentTrack?.id ?? null}
+          isPlaying={telemetry.isPlaying}
+          coverPalette={activePalette}
+          playlists={playlists}
+          onClose={() => setArtistModal(null)}
+          onPlayTrack={handlePlayTrack}
+          onToggleLike={handleToggleLike}
+          onOpenArtist={handleOpenArtist}
+          onQueueTrack={(track) => {
+            setQueue((prev) => [...prev, track]);
+            notify(`+ ${track.title}`);
+          }}
+          onAddToPlaylist={async (playlistId, track) => {
+            try {
+              await api.addTrackToPlaylist(playlistId, track);
+              await refreshLibrary();
+              notify(`+ ${track.title}`);
+            } catch (err) {
+              notify(String(err), "error");
+            }
+          }}
+        />
+      )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.3.0"
+        version="0.4.0"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.3.0" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.0" }));
         }}
       />
       <UpdateModal
@@ -2167,6 +2278,7 @@ export const App: React.FC = () => {
           setBusySource("yandex");
           try {
             const st = await api.connectYandexToken(token);
+            await api.syncYandexLibrary().catch(() => {});
             notify(`Yandex Music connected (${st.accountLabel ?? "OK"})`);
             await refreshLibrary();
           } catch (e) {
@@ -2195,6 +2307,7 @@ export const App: React.FC = () => {
           setBusySource("vk");
           try {
             const st = await api.connectVkWebview();
+            await api.syncVkLibrary().catch(() => {});
             notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
             await refreshLibrary();
           } catch (e) {
@@ -2207,6 +2320,7 @@ export const App: React.FC = () => {
           setBusySource("vk");
           try {
             const st = await api.connectVkToken(token);
+            await api.syncVkLibrary().catch(() => {});
             notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
             await refreshLibrary();
           } catch (e) {
@@ -2231,6 +2345,7 @@ export const App: React.FC = () => {
           setBusySource("soundcloud");
           try {
             await api.openSoundcloudAuth();
+            await api.syncSoundcloudLibrary().catch(() => {});
             await refreshLibrary();
             notify("SoundCloud connected");
           } catch (e) {

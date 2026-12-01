@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import type { ActiveView, AppLanguage, Playlist, SourceStatus, Track } from "../types";
+import type { ActiveView, AppLanguage, Playlist, SourceKind, SourceStatus, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { SOURCE_META } from "../lib/sources";
@@ -22,6 +22,7 @@ interface MixesViewProps {
   onToggleLike?: (trackId: string) => void;
   onQueueTrack?: (track: Track) => void;
   onAddToPlaylist?: (playlistId: string, track: Track) => void;
+  onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
   onLoginSoundCloud?: () => void;
   onRefreshMixes: () => void;
   onOpenOfficialMix: (mix: Playlist) => void;
@@ -141,6 +142,7 @@ export const MixesView: React.FC<MixesViewProps> = ({
   onToggleLike,
   onQueueTrack,
   onAddToPlaylist,
+  onOpenArtist,
   onLoginSoundCloud,
   onRefreshMixes,
   onOpenOfficialMix,
@@ -243,6 +245,7 @@ export const MixesView: React.FC<MixesViewProps> = ({
           onQueueTrack={onQueueTrack}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
+          onOpenArtist={onOpenArtist}
         />
       </div>
     );

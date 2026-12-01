@@ -8,7 +8,7 @@ mod lyrics;
 mod models;
 mod providers;
 
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::sync::Arc;
 use parking_lot::Mutex;
 use sysinfo::System;
@@ -29,25 +29,41 @@ extern "system" {
     fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> isize;
     fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
     fn SetForegroundWindow(hwnd: isize) -> i32;
+    fn CloseHandle(h_object: isize) -> i32;
 }
 
 #[cfg(windows)]
+static SINGLE_INSTANCE_MUTEX: AtomicIsize = AtomicIsize::new(0);
+
+#[cfg(windows)]
 fn ensure_single_instance() {
+    let is_restart = std::env::args().any(|a| a == "--restart");
     let mut mutex_name: Vec<u16> = "Local\\AwaseSingleInstanceMutex".encode_utf16().collect();
     mutex_name.push(0);
-    unsafe {
-        let handle = CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr());
-        if handle != 0 && GetLastError() == 183 {
-            let mut win_title: Vec<u16> = "Awase".encode_utf16().collect();
-            win_title.push(0);
-            let hwnd = FindWindowW(std::ptr::null(), win_title.as_ptr());
-            if hwnd != 0 {
-                ShowWindow(hwnd, 9);
-                SetForegroundWindow(hwnd);
+    let max_attempts = if is_restart { 40 } else { 1 };
+    for attempt in 0..max_attempts {
+        unsafe {
+            let handle = CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr());
+            if handle != 0 && GetLastError() == 183 {
+                CloseHandle(handle);
+                if attempt + 1 < max_attempts {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    continue;
+                }
+                let mut win_title: Vec<u16> = "Awase".encode_utf16().collect();
+                win_title.push(0);
+                let hwnd = FindWindowW(std::ptr::null(), win_title.as_ptr());
+                if hwnd != 0 {
+                    ShowWindow(hwnd, 9);
+                    SetForegroundWindow(hwnd);
+                }
+                std::process::exit(0);
             }
-            std::process::exit(0);
+            if handle != 0 {
+                SINGLE_INSTANCE_MUTEX.store(handle, Ordering::SeqCst);
+            }
+            break;
         }
-        let _ = handle;
     }
 }
 
@@ -163,8 +179,9 @@ pub fn run() {
             }
 
             let show_item = MenuItem::with_id(app, "show", "Open Awase", true, None::<&str>)?;
+            let restart_item = MenuItem::with_id(app, "restart", "Restart Awase", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Awase", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &restart_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
@@ -176,6 +193,21 @@ pub fn run() {
                             let _ = w.show();
                             let _ = w.set_focus();
                         }
+                    }
+                    "restart" => {
+                        #[cfg(windows)]
+                        {
+                            let h = SINGLE_INSTANCE_MUTEX.swap(0, Ordering::SeqCst);
+                            if h != 0 {
+                                unsafe {
+                                    CloseHandle(h);
+                                }
+                            }
+                        }
+                        if let Ok(exe) = std::env::current_exe() {
+                            let _ = std::process::Command::new(exe).arg("--restart").spawn();
+                        }
+                        app_handle.exit(0);
                     }
                     "quit" => {
                         app_handle.exit(0);
@@ -260,6 +292,11 @@ pub fn run() {
             commands::connect_soundcloud_token,
             commands::open_soundcloud_auth,
             commands::sync_soundcloud_library,
+            commands::get_soundcloud_profile,
+            commands::get_profile_auth_token,
+            commands::get_profile_auth_tokens,
+            commands::profile_api_request,
+            commands::get_artist_tracks,
             commands::disconnect_source,
             commands::get_process_memory_mb,
             commands::show_main_window,

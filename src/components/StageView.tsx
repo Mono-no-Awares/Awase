@@ -37,6 +37,7 @@ interface StageViewProps {
   onSelectView: (view: ActiveView) => void;
   onSelectSourceFilter: (source: SourceKind) => void;
   onAddLocalFolder: () => void;
+  onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
 }
 
 export const StageView: React.FC<StageViewProps> = ({
@@ -54,6 +55,7 @@ export const StageView: React.FC<StageViewProps> = ({
   onSelectView,
   onSelectSourceFilter,
   onAddLocalFolder,
+  onOpenArtist,
 }) => {
   const t = TRANSLATIONS[language];
   const activeMeta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
@@ -241,6 +243,7 @@ export const StageView: React.FC<StageViewProps> = ({
           onQueueTrack={onQueueTrack}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
+          onOpenArtist={onOpenArtist}
           emptyTitle={t.emptyLibraryTitle}
           emptySubtitle={t.emptyLibrarySubtitle}
         />

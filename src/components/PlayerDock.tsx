@@ -4,12 +4,13 @@ import type {
   AudioTelemetry,
   MiniVisualizerMode,
   RepeatMode,
+  SourceKind,
   Track,
 } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { api } from "../lib/ipc";
-import { formatDuration, SOURCE_META } from "../lib/sources";
+import { formatDuration, SOURCE_META, splitArtistParts } from "../lib/sources";
 import {
   IconEqualizer,
   IconHeart,
@@ -55,6 +56,7 @@ interface PlayerDockProps {
   onToggleEq: () => void;
   onToggleLyrics: () => void;
   onToggleResonance: () => void;
+  onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
 }
 
 export const PlayerDock: React.FC<PlayerDockProps> = ({
@@ -84,6 +86,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
   onToggleEq,
   onToggleLyrics,
   onToggleResonance,
+  onOpenArtist,
 }) => {
   const t = TRANSLATIONS[language];
   const sourceMeta = currentTrack
@@ -186,8 +189,33 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
           <div className="font-medium text-sm text-white truncate">
             {currentTrack ? currentTrack.title : t.notPlaying}
           </div>
-          <div className="text-xs text-slate-300 truncate">
-            {currentTrack ? currentTrack.artist : t.selectTrack}
+          <div className="text-xs text-slate-300 truncate flex items-center min-w-0">
+            {currentTrack && onOpenArtist && currentTrack.artist ? (
+              <div className="flex items-center min-w-0 truncate">
+                {splitArtistParts(currentTrack.artist).map((part, idx) =>
+                  part.isArtist ? (
+                    <button
+                      key={`${part.text}-${idx}`}
+                      type="button"
+                      onClick={() =>
+                        onOpenArtist(currentTrack.source, part.text, currentTrack.externalId)
+                      }
+                      className="truncate text-left hover:text-white hover:underline underline-offset-2 transition-colors cursor-pointer"
+                    >
+                      {part.text}
+                    </button>
+                  ) : (
+                    <span key={`sep-${idx}`} className="text-slate-400 whitespace-pre shrink-0">
+                      {part.text}
+                    </span>
+                  )
+                )}
+              </div>
+            ) : currentTrack ? (
+              currentTrack.artist
+            ) : (
+              t.selectTrack
+            )}
           </div>
         </div>
 

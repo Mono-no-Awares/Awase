@@ -171,7 +171,9 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       .getTrackLyrics(currentTrack)
       .then((res) => {
         if (!cancelled) {
-          lyricsMemCacheRef.current.set(currentTrack.id, res);
+          if (res.synced || res.instrumental) {
+            lyricsMemCacheRef.current.set(currentTrack.id, res);
+          }
           setLyrics(res);
         }
       })

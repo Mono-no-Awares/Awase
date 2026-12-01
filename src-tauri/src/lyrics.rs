@@ -262,12 +262,13 @@ async fn fetch_lrclib_get(
     duration_ms: u64,
     target_sec: f64,
 ) -> Option<LyricsPayload> {
+    let req_client = crate::providers::bypass_client(client);
     let dur_sec = (duration_ms / 1000).to_string();
-    let mut req = client
+    let mut req = req_client
         .get("https://lrclib.net/api/get")
         .query(&[("artist_name", artist), ("track_name", title)])
         .header("User-Agent", "Awase/0.3.0")
-        .timeout(Duration::from_secs(5));
+        .timeout(Duration::from_secs(12));
     if duration_ms > 0 {
         req = req.query(&[("duration", dur_sec.as_str())]);
     }
@@ -300,11 +301,12 @@ async fn fetch_lrclib_search(
         return None;
     }
 
-    let resp = client
+    let req_client = crate::providers::bypass_client(client);
+    let resp = req_client
         .get("https://lrclib.net/api/search")
         .query(&[("q", q.as_str())])
         .header("User-Agent", "Awase/0.3.0")
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(12))
         .send()
         .await
         .ok()?;

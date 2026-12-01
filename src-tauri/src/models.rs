@@ -128,11 +128,3 @@ impl Default for EqualizerState {
         }
     }
 }
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OAuthEventPayload {
-    pub source: String,
-    pub ok: bool,
-    pub message: String,
-}

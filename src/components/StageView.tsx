@@ -168,7 +168,7 @@ export const StageView: React.FC<StageViewProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
           {SOURCE_ORDER.map((sourceId) => {
             const meta = SOURCE_META[sourceId];
             const status = statuses.find((s) => s.source === sourceId);

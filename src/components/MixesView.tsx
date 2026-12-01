@@ -29,7 +29,7 @@ interface MixesViewProps {
   onSelectView: (view: ActiveView) => void;
 }
 
-const MIX_SOURCES = ["soundcloud", "yandex", "spotify"] as const;
+const MIX_SOURCES = ["soundcloud", "yandex"] as const;
 
 interface MixCardProps {
   mix: Playlist;
@@ -148,7 +148,7 @@ export const MixesView: React.FC<MixesViewProps> = ({
   onSelectView,
 }) => {
   const t = TRANSLATIONS[language];
-  const [mixFilter, setMixFilter] = useState<"all" | "spotify" | "yandex" | "soundcloud">("all");
+  const [mixFilter, setMixFilter] = useState<"all" | "yandex" | "soundcloud">("all");
 
   const scStatus = statuses.find((s) => s.source === "soundcloud");
   const scNeedsOAuth = Boolean(scStatus?.connected && !scStatus?.hasCredentials);

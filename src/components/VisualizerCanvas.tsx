@@ -162,104 +162,185 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
       const baseRadius = Math.min(width, height) * 0.22;
 
       if (mode === "silk") {
-        const ribbonCount = 5;
-        for (let r = 0; r < ribbonCount; r++) {
-          const offset = r * 0.55;
-          const baseY = height * (0.34 + r * 0.095);
-          const amp = (22 + bass * 68 + mid * 42) * (1 - r * 0.12);
+        const bgAura = ctx.createRadialGradient(cx, cy, baseRadius * 0.2, cx, cy, Math.max(width, height) * 0.72);
+        bgAura.addColorStop(0, hexToRgba(accent, 0.16 + bass * 0.2));
+        bgAura.addColorStop(0.5, hexToRgba(secondary, 0.08 + mid * 0.12));
+        bgAura.addColorStop(1, "rgba(5, 5, 7, 0)");
+        ctx.fillStyle = bgAura;
+        ctx.fillRect(0, 0, width, height);
 
-          ctx.beginPath();
+        const ribbonCount = 6;
+        for (let r = 0; r < ribbonCount; r++) {
+          const offset = r * 0.65;
+          const baseY = height * (0.28 + r * 0.085);
+          const amp = (28 + bass * 82 + mid * 48) * (1 - r * 0.08);
+          const colA = r % 2 === 0 ? accent : secondary;
+          const colB = r % 2 === 0 ? secondary : accent;
+
+          const pts: Array<{ x: number; y: number }> = [];
           for (let x = 0; x <= width; x += 8) {
             const norm = x / width;
             const bIdx = Math.min(n - 1, Math.floor(norm * n));
-            const envelope = Math.sin(norm * Math.PI);
+            const envelope = Math.pow(Math.sin(norm * Math.PI), 0.75);
             const y =
               baseY +
-              Math.sin(norm * 4.5 + phase * (1.1 + r * 0.14) + offset) * amp * envelope +
-              Math.cos(norm * 9.0 - phase * 0.8 + offset) * (amp * 0.36) * envelope +
-              (smoothBars[bIdx] - 0.1) * 32 * envelope * (r % 2 === 0 ? 1 : -1);
-            if (x === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
+              Math.sin(norm * 4.2 + phase * (1.05 + r * 0.13) + offset) * amp * envelope +
+              Math.cos(norm * 8.6 - phase * 0.85 + offset) * (amp * 0.38) * envelope +
+              (smoothBars[bIdx] - 0.1) * 40 * envelope * (r % 2 === 0 ? 1 : -1);
+            pts.push({ x, y });
           }
 
+          ctx.beginPath();
+          for (let i = 0; i < pts.length; i++) {
+            if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+            else ctx.lineTo(pts[i].x, pts[i].y);
+          }
+          ctx.lineTo(width, baseY + amp * 1.4);
+          ctx.lineTo(0, baseY + amp * 1.4);
+          ctx.closePath();
+          const fillGrad = ctx.createLinearGradient(0, baseY - amp, 0, baseY + amp * 1.4);
+          fillGrad.addColorStop(0, hexToRgba(colA, 0.11 + energy * 0.12));
+          fillGrad.addColorStop(1, "rgba(5, 5, 7, 0)");
+          ctx.fillStyle = fillGrad;
+          ctx.fill();
+
+          ctx.beginPath();
+          for (let i = 0; i < pts.length; i++) {
+            if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+            else ctx.lineTo(pts[i].x, pts[i].y);
+          }
           const lineGrad = ctx.createLinearGradient(0, baseY - amp, width, baseY + amp);
-          lineGrad.addColorStop(0, hexToRgba(accent, 0));
-          lineGrad.addColorStop(0.25, hexToRgba(r % 2 === 0 ? accent : secondary, 0.58 - r * 0.08));
-          lineGrad.addColorStop(0.5, hexToRgba("#FFFFFF", 0.45 - r * 0.07));
-          lineGrad.addColorStop(0.75, hexToRgba(r % 2 === 0 ? secondary : accent, 0.58 - r * 0.08));
-          lineGrad.addColorStop(1, hexToRgba(secondary, 0));
+          lineGrad.addColorStop(0, hexToRgba(colA, 0));
+          lineGrad.addColorStop(0.22, hexToRgba(colA, 0.72 - r * 0.08));
+          lineGrad.addColorStop(0.5, hexToRgba("#FFFFFF", 0.58 - r * 0.07));
+          lineGrad.addColorStop(0.78, hexToRgba(colB, 0.72 - r * 0.08));
+          lineGrad.addColorStop(1, hexToRgba(colB, 0));
 
           ctx.strokeStyle = lineGrad;
-          ctx.lineWidth = 2.6 - r * 0.3;
-          ctx.shadowColor = r % 2 === 0 ? accent : secondary;
-          ctx.shadowBlur = 16;
+          ctx.lineWidth = 3.0 - r * 0.32;
+          ctx.shadowColor = colA;
+          ctx.shadowBlur = 18;
           ctx.stroke();
           ctx.shadowBlur = 0;
         }
 
         for (const p of particles) {
-          p.y -= p.speed * (1 + energy * 4.5);
+          p.y -= p.speed * (1 + energy * 5.2);
           if (p.y < -0.05) p.y = 1.05;
-          const px = (p.x + Math.sin(phase * 0.6 + p.drift) * 0.02) * width;
+          const px = (p.x + Math.sin(phase * 0.6 + p.drift) * 0.025) * width;
           const py = p.y * height;
           ctx.beginPath();
-          ctx.arc(px, py, p.r * (1 + treble * 0.8), 0, Math.PI * 2);
-          ctx.fillStyle = hexToRgba(p.drift > 3 ? secondary : accent, 0.25 + energy * 0.4);
+          ctx.arc(px, py, p.r * (1.2 + treble * 1.1), 0, Math.PI * 2);
+          ctx.fillStyle = hexToRgba(p.drift > 3 ? secondary : accent, 0.35 + energy * 0.45);
           ctx.fill();
         }
         return;
       }
 
       if (mode === "orbital") {
-        const aura = ctx.createRadialGradient(cx, cy, baseRadius * 0.2, cx, cy, baseRadius * 2.4);
-        aura.addColorStop(0, hexToRgba(accent, 0.14 + bass * 0.18));
-        aura.addColorStop(0.55, hexToRgba(secondary, 0.07 + mid * 0.1));
+        const aura = ctx.createRadialGradient(cx, cy, baseRadius * 0.25, cx, cy, baseRadius * 3.4);
+        aura.addColorStop(0, hexToRgba(accent, 0.28 + bass * 0.28));
+        aura.addColorStop(0.48, hexToRgba(secondary, 0.15 + mid * 0.18));
         aura.addColorStop(1, "rgba(5, 5, 7, 0)");
         ctx.fillStyle = aura;
         ctx.fillRect(0, 0, width, height);
 
-        const rings = [
-          { rMult: 0.92, speed: 0.55, nodes: 8, color: accent, width: 1.6, react: bass },
-          { rMult: 1.24, speed: -0.38, nodes: 12, color: secondary, width: 1.3, react: mid },
-          { rMult: 1.58, speed: 0.24, nodes: 16, color: accent, width: 1.0, react: treble },
+        const tilts = [
+          { rx: 1.55, ry: 0.68, rot: 0.42, speed: 0.38, color: accent, react: bass },
+          { rx: 1.98, ry: 0.86, rot: -0.56, speed: -0.29, color: secondary, react: mid },
+          { rx: 2.42, ry: 1.08, rot: 1.04, speed: 0.22, color: accent, react: treble },
         ];
 
-        for (let ri = 0; ri < rings.length; ri++) {
-          const ring = rings[ri];
-          const rad = baseRadius * ring.rMult + ring.react * 22;
+        for (let ti = 0; ti < tilts.length; ti++) {
+          const tCfg = tilts[ti];
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(tCfg.rot + Math.sin(phase * 0.25 + ti) * 0.09);
+          const rx = baseRadius * tCfg.rx + tCfg.react * 34;
+          const ry = baseRadius * tCfg.ry + tCfg.react * 18;
 
           ctx.beginPath();
-          for (let a = 0; a <= 96; a++) {
-            const theta = (a / 96) * Math.PI * 2;
-            const bIdx = Math.floor((a / 96) * n) % n;
-            const ripple = Math.sin(theta * 4 + phase * (ri + 1.5)) * (4 + smoothBars[bIdx] * 14);
-            const rr = rad + ripple;
-            const px = cx + Math.cos(theta) * rr;
-            const py = cy + Math.sin(theta) * rr;
-            if (a === 0) ctx.moveTo(px, py);
+          for (let s = 0; s <= 96; s++) {
+            const ang = (s / 96) * Math.PI * 2;
+            const bIdx = (s + ti * 7) % n;
+            const wave = Math.sin(ang * 3 + phase * 1.6) * (3 + smoothBars[bIdx] * 12);
+            const px = Math.cos(ang) * (rx + wave);
+            const py = Math.sin(ang) * (ry + wave * 0.55);
+            if (s === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
           ctx.closePath();
-          ctx.strokeStyle = hexToRgba(ring.color, 0.26 + ring.react * 0.35);
-          ctx.lineWidth = ring.width;
+          ctx.strokeStyle = hexToRgba(tCfg.color, 0.38 + tCfg.react * 0.45);
+          ctx.lineWidth = 1.9 + tCfg.react * 1.2;
           ctx.stroke();
 
-          for (let k = 0; k < ring.nodes; k++) {
-            const theta = (k / ring.nodes) * Math.PI * 2 + phase * ring.speed;
-            const bIdx = (k * 3 + ri * 5) % n;
-            const pulse = smoothBars[bIdx];
-            const rr = rad + Math.sin(theta * 4 + phase * (ri + 1.5)) * (4 + pulse * 14);
-            const nx = cx + Math.cos(theta) * rr;
-            const ny = cy + Math.sin(theta) * rr;
-
-            ctx.beginPath();
-            ctx.arc(nx, ny, 2.1 + pulse * 3.8, 0, Math.PI * 2);
-            ctx.fillStyle = hexToRgba(ring.color, 0.65 + pulse * 0.35);
-            ctx.shadowColor = ring.color;
-            ctx.shadowBlur = 12;
-            ctx.fill();
-            ctx.shadowBlur = 0;
+          const arcStart = phase * tCfg.speed;
+          const arcSpan = 0.95 + tCfg.react * 1.05;
+          ctx.beginPath();
+          for (let s = 0; s <= 32; s++) {
+            const ang = arcStart + (s / 32) * arcSpan;
+            const px = Math.cos(ang) * rx;
+            const py = Math.sin(ang) * ry;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
           }
+          ctx.strokeStyle = hexToRgba("#FFFFFF", 0.52 + tCfg.react * 0.45);
+          ctx.lineWidth = 2.8;
+          ctx.shadowColor = tCfg.color;
+          ctx.shadowBlur = 18;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.restore();
+        }
+
+        const nodes: Array<{ x: number; y: number; z: number; e: number; col: string }> = [];
+        const totalNodes = 36;
+        for (let i = 0; i < totalNodes; i++) {
+          const phi = Math.acos(1 - (2 * (i + 0.5)) / totalNodes);
+          const theta = Math.PI * (1 + Math.sqrt(5)) * i + phase * (0.28 + (i % 3) * 0.08);
+          const bVal = smoothBars[i % n];
+          const rad = baseRadius * (1.45 + (i % 4) * 0.26) + bVal * 42;
+          const x3 = Math.sin(phi) * Math.cos(theta) * rad;
+          const y3 = Math.cos(phi) * rad * 0.82;
+          const z3 = Math.sin(phi) * Math.sin(theta) * rad;
+          const persp = 460 / (460 + z3);
+          nodes.push({
+            x: cx + x3 * persp,
+            y: cy + y3 * persp,
+            z: z3,
+            e: bVal,
+            col: i % 2 === 0 ? accent : secondary,
+          });
+        }
+        nodes.sort((a, b) => b.z - a.z);
+
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          if (a.e > 0.08) {
+            for (let j = i + 1; j < Math.min(i + 6, nodes.length); j++) {
+              const b = nodes[j];
+              const dx = a.x - b.x;
+              const dy = a.y - b.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist < baseRadius * 1.15) {
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.strokeStyle = hexToRgba(a.col, (1 - dist / (baseRadius * 1.15)) * (0.22 + a.e * 0.36));
+                ctx.lineWidth = 1.15;
+                ctx.stroke();
+              }
+            }
+          }
+          const depthAlpha = a.z > 0 ? 0.48 : 0.92;
+          const r = (2.3 + a.e * 4.5) * (a.z > 0 ? 0.85 : 1.2);
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = hexToRgba(a.col, Math.min(1, depthAlpha + a.e * 0.35));
+          ctx.shadowColor = a.col;
+          ctx.shadowBlur = a.z < 0 ? 16 : 6;
+          ctx.fill();
+          ctx.shadowBlur = 0;
         }
         return;
       }

@@ -21,14 +21,15 @@ interface SidebarProps {
   language: AppLanguage;
   activeView: ActiveView;
   onSelectView: (view: ActiveView) => void;
-  sourceFilter: SourceKind | "all" | "liked";
-  onSelectSourceFilter: (filter: SourceKind | "all" | "liked") => void;
+  sourceFilter: SourceKind | "all" | "liked" | "playlists";
+  onSelectSourceFilter: (filter: SourceKind | "all" | "liked" | "playlists") => void;
   statuses: SourceStatus[];
   sourceCounts?: Partial<Record<SourceKind, number>>;
   playlists: Playlist[];
   selectedPlaylistId: string | null;
   onSelectPlaylist: (id: string) => void;
   onCreatePlaylist: (name: string, coverUrl?: string | null) => void;
+  onRenamePlaylist?: (id: string, name: string) => void;
   onDeletePlaylist: (id: string) => void;
   likedCount: number;
   totalCount: number;
@@ -47,6 +48,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   selectedPlaylistId,
   onSelectPlaylist,
   onCreatePlaylist,
+  onRenamePlaylist,
   onDeletePlaylist,
   likedCount,
   wrappedEnabled = true,
@@ -54,6 +56,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [draftCover, setDraftCover] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [playlistsOpen, setPlaylistsOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -103,7 +107,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
 
   return (
     <aside className="w-56 shrink-0 border-r border-white/[0.07] bg-[#0A0B0E]/95 flex flex-col overflow-hidden">
-      <div className="shrink-0 px-3 pt-3 pb-2.5 space-y-2.5 border-b border-white/[0.06]">
+      <div className="shrink-0 px-3 pt-3 pb-2.5 space-y-2 border-b border-white/[0.06]">
         <nav className="space-y-0.5">
           {navItems.map((item) => {
             const active =
@@ -113,7 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectView(item.id)}
-                className={`group relative w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-[13px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer border ${
+                className={`group relative w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer border ${
                   active
                     ? "bg-white/[0.08] border-white/[0.09] text-white"
                     : "border-transparent text-slate-300 hover:text-white hover:bg-white/[0.05]"
@@ -222,23 +226,45 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               }`}
             />
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (creating) {
-                setCreating(false);
-                setDraftName("");
-                setDraftCover(null);
-              } else {
-                setPlaylistsOpen(true);
-                setCreating(true);
-              }
-            }}
-            aria-label={creating ? "Cancel" : "Create playlist"}
-            className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
-          >
-            {creating ? <IconWinClose size={12} /> : <IconPlus size={14} />}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectSourceFilter("playlists");
+                onSelectView("library");
+              }}
+              aria-label={t.playlists}
+              className={`p-1 rounded-md transition-colors cursor-pointer ${
+                activeView === "library" && sourceFilter === "playlists" && !selectedPlaylistId
+                  ? "text-white bg-white/[0.1]"
+                  : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+              }`}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (creating) {
+                  setCreating(false);
+                  setDraftName("");
+                  setDraftCover(null);
+                } else {
+                  setPlaylistsOpen(true);
+                  setCreating(true);
+                }
+              }}
+              aria-label={creating ? "Cancel" : "Create playlist"}
+              className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+            >
+              {creating ? <IconWinClose size={12} /> : <IconPlus size={14} />}
+            </button>
+          </div>
         </div>
 
         {playlistsOpen && (
@@ -319,16 +345,57 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                           : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
                       }`}
                     >
-                      <span className="flex items-center gap-2.5 truncate min-w-0">
+                      <span className="flex items-center gap-2.5 truncate min-w-0 flex-1">
                         <PlaylistCover
                           coverUrl={pl.coverUrl}
                           previewCovers={pl.previewCovers}
                           size="sm"
                         />
-                        <span className="truncate">{pl.name}</span>
+                        {renamingId === pl.id ? (
+                          <input
+                            type="text"
+                            autoFocus
+                            value={renameDraft}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onBlur={() => {
+                              const trimmed = renameDraft.trim();
+                              if (trimmed && trimmed !== pl.name && onRenamePlaylist) {
+                                onRenamePlaylist(pl.id, trimmed);
+                              }
+                              setRenamingId(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                const trimmed = renameDraft.trim();
+                                if (trimmed && trimmed !== pl.name && onRenamePlaylist) {
+                                  onRenamePlaylist(pl.id, trimmed);
+                                }
+                                setRenamingId(null);
+                              } else if (e.key === "Escape") {
+                                setRenamingId(null);
+                              }
+                            }}
+                            className="w-full min-w-0 px-1.5 py-0.5 rounded bg-black/50 border border-white/[0.2] text-xs text-white focus:outline-none focus:border-cyanpulse/60"
+                          />
+                        ) : (
+                          <span
+                            onDoubleClick={(e) => {
+                              if (pl.source === "local" && onRenamePlaylist) {
+                                e.stopPropagation();
+                                setRenamingId(pl.id);
+                                setRenameDraft(pl.name);
+                              }
+                            }}
+                            className="truncate"
+                          >
+                            {pl.name}
+                          </span>
+                        )}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
-                        {pl.trackCount > 0 && (
+                        {pl.trackCount > 0 && renamingId !== pl.id && (
                           <span
                             className={`text-[11px] font-medium text-white/35 tabular-nums ${
                               confirmDeleteId === pl.id ? "hidden" : "group-hover:hidden"
@@ -336,6 +403,23 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                           >
                             {pl.trackCount}
                           </span>
+                        )}
+                        {pl.source === "local" && onRenamePlaylist && renamingId !== pl.id && confirmDeleteId !== pl.id && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRenamingId(pl.id);
+                              setRenameDraft(pl.name);
+                            }}
+                            aria-label={language === "ru" ? "Переименовать" : "Rename"}
+                            className="hidden group-hover:flex p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer"
+                          >
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                          </button>
                         )}
                         <button
                           type="button"
@@ -375,7 +459,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           <button
             type="button"
             onClick={() => onSelectView("wrapped")}
-            className={`group relative w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-[13px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer ${
+            className={`group relative w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer ${
               activeView === "wrapped"
                 ? "bg-white/[0.08] text-white"
                 : "text-slate-300 hover:text-white hover:bg-white/[0.05]"

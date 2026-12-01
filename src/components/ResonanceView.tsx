@@ -125,8 +125,41 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   const [addedPlSet, setAddedPlSet] = useState<Set<string>>(new Set());
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
+  const [coverTilt, setCoverTilt] = useState<{ rx: number; ry: number; gx: number; gy: number; active: boolean }>({
+    rx: 0,
+    ry: 0,
+    gx: 50,
+    gy: 50,
+    active: false,
+  });
+  const [subBassPulse, setSubBassPulse] = useState(0);
+  const subBassTargetRef = useRef(0);
+  const subBassSmoothRef = useRef(0);
   const menusRef = useRef<HTMLDivElement | null>(null);
   const playlistMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const spec = telemetry.spectrum;
+    const raw =
+      telemetry.isPlaying && spec && spec.length >= 3
+        ? (spec[0] + spec[1] + spec[2]) / 3
+        : 0;
+    subBassTargetRef.current = Math.min(1, Math.max(0, raw));
+  }, [telemetry.isPlaying, telemetry.spectrum]);
+
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const target = subBassTargetRef.current;
+      const cur = subBassSmoothRef.current;
+      const next = cur + (target - cur) * 0.18;
+      subBassSmoothRef.current = Math.abs(next) < 0.002 && target === 0 ? 0 : next;
+      setSubBassPulse(subBassSmoothRef.current);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   useEffect(() => {
     const hold = seekHoldRef.current;
@@ -195,7 +228,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
     {
       id: "orbital",
       label: t.vizOrbital,
-      desc: language === "ru" ? "Парящее поле частиц" : "Floating particle field",
+      desc: language === "ru" ? "3D-призма и созвездия" : "3D prism & constellation",
     },
     {
       id: "liquid",
@@ -373,8 +406,9 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                         onStartWave(waveSource);
                       }
                     }}
+                    style={activeWave ? { backgroundColor: coverPalette.primary } : undefined}
                     className={`w-8 h-4.5 rounded-full p-0.5 transition-colors duration-200 flex items-center cursor-pointer ${
-                      activeWave ? "bg-cyanpulse" : "bg-white/[0.15]"
+                      activeWave ? "" : "bg-white/[0.15]"
                     }`}
                   >
                     <span
@@ -415,7 +449,9 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                             {language === "ru" ? "Подключить" : "Connect"}
                           </span>
                         ) : selected ? (
-                          <IconCheck size={13} className="text-cyanpulse" />
+                          <span style={{ color: coverPalette.primary }}>
+                            <IconCheck size={13} />
+                          </span>
                         ) : null}
                       </button>
                     );
@@ -468,7 +504,11 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                         <div className="text-xs font-medium">{s.label}</div>
                         <div className="text-[11px] text-slate-400">{s.desc}</div>
                       </div>
-                      {selected && <IconCheck size={13} className="text-cyanpulse shrink-0" />}
+                      {selected && (
+                        <span style={{ color: coverPalette.primary }} className="shrink-0">
+                          <IconCheck size={13} />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -482,28 +522,72 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
       <div className="relative z-10 flex-1 min-h-0 grid grid-rows-[1fr_auto_1fr] items-center justify-items-center pointer-events-none">
         <div />
         <div
-          className="relative w-[clamp(136px,24vmin,216px)] h-[clamp(136px,24vmin,216px)] rounded-3xl overflow-hidden border border-white/20 bg-[#0A0B0E] flex items-center justify-center transition-transform duration-500"
-          style={{
-            boxShadow: `0 24px 64px -10px ${coverPalette.glow}`,
-            transform: telemetry.isPlaying ? `scale(${1 + telemetry.peak * 0.04})` : "scale(1)",
+          className="pointer-events-auto"
+          style={{ perspective: "1000px" }}
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+            const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+            setCoverTilt({
+              rx: (0.5 - ny) * 14,
+              ry: (nx - 0.5) * 14,
+              gx: (1 - nx) * 100,
+              gy: (1 - ny) * 100,
+              active: true,
+            });
+          }}
+          onMouseLeave={() => {
+            setCoverTilt((prev) => ({ ...prev, rx: 0, ry: 0, active: false }));
           }}
         >
-          {coverSrc ? (
-            <img
-              src={coverSrc}
-              alt=""
-              onError={() => {
-                if (coverSrc.includes("-t500x500")) {
-                  setCoverSrc(coverSrc.replace("-t500x500", "-large"));
-                } else {
-                  setCoverSrc(null);
-                }
+          <div
+            className="relative w-[clamp(144px,25vmin,224px)] h-[clamp(144px,25vmin,224px)] rounded-[18px] overflow-hidden bg-[#0A0B0E] flex items-center justify-center"
+            style={{
+              transform: `rotateX(${coverTilt.rx.toFixed(2)}deg) rotateY(${coverTilt.ry.toFixed(2)}deg) scale(${
+                telemetry.isPlaying ? (1 + subBassPulse * 0.025).toFixed(4) : "0.92"
+              })`,
+              filter: telemetry.isPlaying ? "brightness(1)" : "brightness(0.85)",
+              boxShadow: telemetry.isPlaying
+                ? `0 ${Math.round(24 + subBassPulse * 18)}px ${Math.round(64 + subBassPulse * 42)}px -8px ${coverPalette.glow}`
+                : "0 12px 28px -8px rgba(0, 0, 0, 0.78)",
+              transition: coverTilt.active
+                ? "transform 90ms ease-out, filter 420ms ease, box-shadow 180ms ease-out"
+                : "transform 0.6s cubic-bezier(0.23, 1, 0.32, 1), filter 420ms ease, box-shadow 420ms ease",
+              willChange: "transform",
+            }}
+          >
+            {coverSrc ? (
+              <img
+                src={coverSrc}
+                alt=""
+                onError={() => {
+                  if (coverSrc.includes("-t500x500")) {
+                    setCoverSrc(coverSrc.replace("-t500x500", "-large"));
+                  } else {
+                    setCoverSrc(null);
+                  }
+                }}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <SourceIcon source={meta.id} size={54} />
+            )}
+            <div
+              className="absolute inset-0 pointer-events-none transition-opacity duration-300"
+              style={{
+                opacity: coverTilt.active ? 1 : 0,
+                background: `radial-gradient(circle at ${coverTilt.gx.toFixed(1)}% ${coverTilt.gy.toFixed(1)}%, rgba(255, 255, 255, 0.14) 0%, transparent 62%)`,
+                mixBlendMode: "overlay",
               }}
-              className="w-full h-full object-cover"
             />
-          ) : (
-            <SourceIcon source={meta.id} size={54} />
-          )}
+            <div
+              className="absolute inset-0 pointer-events-none rounded-[18px]"
+              style={{
+                boxShadow: "inset 0 0 0 1px rgba(255, 255, 255, 0.12)",
+              }}
+            />
+          </div>
         </div>
 
         <div className="self-start pt-4 text-center max-w-xl px-4">
@@ -569,9 +653,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                 type="button"
                 onClick={() => onToggleLike(currentTrack.id)}
                 aria-label="Like track"
+                style={currentTrack.liked ? { color: coverPalette.primary } : undefined}
                 className={`p-2 rounded-full transition-colors cursor-pointer ${
                   currentTrack.liked
-                    ? "text-cyanpulse bg-white/[0.1]"
+                    ? "bg-white/[0.1]"
                     : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
                 }`}
               >
@@ -595,9 +680,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               type="button"
               onClick={onToggleEq}
               aria-label={t.eqTitle}
+              style={eqOpen ? { color: coverPalette.primary } : undefined}
               className={`p-2 rounded-full transition-colors cursor-pointer ${
                 eqOpen
-                  ? "text-cyanpulse bg-white/[0.1]"
+                  ? "bg-white/[0.1]"
                   : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
               }`}
             >
@@ -667,7 +753,9 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                                 <span className="truncate">{pl.name}</span>
                               </span>
                               {isAdded && (
-                                <IconCheck size={13} className="text-cyanpulse shrink-0" />
+                                <span style={{ color: coverPalette.primary }} className="shrink-0">
+                                  <IconCheck size={13} />
+                                </span>
                               )}
                             </button>
                           );
@@ -722,9 +810,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                 type="button"
                 onClick={onToggleQueue}
                 aria-label={t.queueTitle}
+                style={queueOpen ? { color: coverPalette.primary } : undefined}
                 className={`p-2 rounded-full transition-colors cursor-pointer ${
                   queueOpen
-                    ? "text-cyanpulse bg-white/[0.1]"
+                    ? "bg-white/[0.1]"
                     : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
                 }`}
               >
@@ -738,9 +827,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               type="button"
               onClick={onToggleShuffle}
               aria-label="Shuffle"
+              style={shuffle ? { color: coverPalette.primary } : undefined}
               className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 shuffle
-                  ? "text-cyanpulse bg-white/[0.1]"
+                  ? "bg-white/[0.1]"
                   : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
               }`}
             >
@@ -774,9 +864,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               type="button"
               onClick={onCycleRepeat}
               aria-label="Repeat"
+              style={repeat !== "off" ? { color: coverPalette.primary } : undefined}
               className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 repeat !== "off"
-                  ? "text-cyanpulse bg-white/[0.1]"
+                  ? "bg-white/[0.1]"
                   : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
               }`}
             >

@@ -246,19 +246,27 @@ export const TrackList: React.FC<TrackListProps> = ({
                   >
                     <IconCheck size={12} />
                   </button>
-                ) : active && isPlaying ? (
-                  <div className="relative flex items-center justify-center w-5 h-5">
-                    <span
-                      className="absolute w-4 h-4 rounded-full opacity-35 animate-ping"
-                      style={{ backgroundColor: coverPalette.primary }}
-                    />
-                    <span
-                      className="relative w-2 h-2 rounded-full"
-                      style={{
-                        backgroundColor: coverPalette.primary,
-                        boxShadow: `0 0 10px ${coverPalette.primary}`,
-                      }}
-                    />
+                ) : active ? (
+                  <div className="flex items-end justify-center gap-[2.5px] w-5 h-3.5">
+                    {[
+                      { h: "9px", delay: "0ms" },
+                      { h: "13px", delay: "160ms" },
+                      { h: "10px", delay: "320ms" },
+                    ].map((bar, bIdx) => (
+                      <span
+                        key={bIdx}
+                        className="w-[2.5px] rounded-full origin-bottom"
+                        style={{
+                          height: bar.h,
+                          backgroundColor: coverPalette.primary,
+                          opacity: isPlaying ? 0.9 : 0.45,
+                          animation: isPlaying
+                            ? `awaseWaveBar 900ms ease-in-out ${bar.delay} infinite`
+                            : "none",
+                          transform: isPlaying ? undefined : "scaleY(0.42)",
+                        }}
+                      />
+                    ))}
                   </div>
                 ) : (
                   <>

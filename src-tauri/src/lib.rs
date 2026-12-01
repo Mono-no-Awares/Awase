@@ -2,11 +2,11 @@ mod audio_engine;
 mod commands;
 mod db;
 mod discord_rpc;
+mod dpi_bypass;
 mod local_scanner;
 mod lyrics;
 mod models;
 mod providers;
-mod spotify_player;
 
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
@@ -88,11 +88,24 @@ pub fn run() {
             if let Ok(Some(dev)) = db.get_setting("audio_device") {
                 let _ = engine.set_output_device(&dev);
             }
-            if let Ok(Some(mode_s)) = db.get_setting("sc_ru_bypass_mode") {
-                if let Ok(m) = mode_s.parse::<u8>() {
-                    providers::soundcloud::set_ru_bypass_mode(m);
-                }
-            }
+            let sc_ru_mode = db
+                .get_setting("sc_ru_bypass_mode")
+                .ok()
+                .flatten()
+                .and_then(|s| s.parse::<u8>().ok())
+                .unwrap_or(1);
+            providers::soundcloud::set_ru_bypass_mode(sc_ru_mode);
+            let net_mode = db
+                .get_setting("network_bypass_mode")
+                .ok()
+                .flatten()
+                .and_then(|s| s.parse::<u8>().ok())
+                .unwrap_or(dpi_bypass::MODE_DPI);
+            let net_proxy = db
+                .get_setting("network_proxy_url")
+                .ok()
+                .flatten();
+            dpi_bypass::configure(net_mode, net_proxy.as_deref());
             if db.get_setting("sc_ru_tripped").ok().flatten().as_deref() == Some("true") {
                 providers::soundcloud::set_ru_tripped(true);
             }
@@ -205,6 +218,7 @@ pub fn run() {
             commands::get_playlists,
             commands::get_playlist_tracks,
             commands::create_playlist,
+            commands::rename_playlist,
             commands::update_playlist_cover,
             commands::read_image_data_url,
             commands::add_track_to_playlist,
@@ -241,10 +255,6 @@ pub fn run() {
             commands::connect_yandex_token,
             commands::open_yandex_login_browser,
             commands::sync_yandex_library,
-            commands::connect_spotify_credentials,
-            commands::open_spotify_login_browser,
-            commands::open_spotify_web_login,
-            commands::sync_spotify_library,
             commands::import_spotify_playlist_url,
             commands::import_spotify_file,
             commands::connect_soundcloud_token,
@@ -254,6 +264,8 @@ pub fn run() {
             commands::get_process_memory_mb,
             commands::show_main_window,
             commands::set_gaming_mode,
+            commands::get_network_bypass_settings,
+            commands::set_network_bypass_settings,
             commands::open_external_url,
             commands::update_discord_presence,
             commands::export_user_backup,

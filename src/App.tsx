@@ -101,9 +101,9 @@ function hexToRgbTriplet(hex: string): string {
 }
 
 const FONT_SIZE_MAP: Record<FontScale, string> = {
-  sm: "14px",
-  md: "16px",
-  lg: "18px",
+  sm: "14.5px",
+  md: "17.5px",
+  lg: "20px",
 };
 
 const FONT_FAMILY_MAP: Record<FontFamilyChoice, string> = {
@@ -134,9 +134,9 @@ export const App: React.FC = () => {
   const crossfadeTriggeredRef = useRef<string | null>(null);
   const [preferences, setPreferences] = useState<AppPreferences>(loadPrefs);
   const [activeView, setActiveView] = useState<ActiveView>("stage");
-  const [sourceFilter, setSourceFilter] = useState<SourceKind | "all" | "liked">("liked");
+  const [sourceFilter, setSourceFilter] = useState<SourceKind | "all" | "liked" | "playlists">("liked");
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
-  const navHistoryRef = useRef<Array<{ view: ActiveView; filter: SourceKind | "all" | "liked"; playlistId: string | null }>>([
+  const navHistoryRef = useRef<Array<{ view: ActiveView; filter: SourceKind | "all" | "liked" | "playlists"; playlistId: string | null }>>([
     { view: "stage", filter: "liked", playlistId: null },
   ]);
   const navIdxRef = useRef(0);
@@ -1307,6 +1307,17 @@ export const App: React.FC = () => {
               notify(String(err), "error");
             }
           }}
+          onRenamePlaylist={async (playlistId, name) => {
+            try {
+              await api.renamePlaylist(playlistId, name);
+              setPlaylists((prev) =>
+                prev.map((p) => (p.id === playlistId ? { ...p, name } : p))
+              );
+              notify(preferences.language === "ru" ? "Плейлист переименован" : "Playlist renamed");
+            } catch (err) {
+              notify(String(err), "error");
+            }
+          }}
           onDeletePlaylist={async (playlistId) => {
             try {
               await api.deletePlaylist(playlistId);
@@ -1374,7 +1385,7 @@ export const App: React.FC = () => {
               language={preferences.language}
               currentTrack={currentTrack}
               telemetry={telemetry}
-              coverPalette={activePalette}
+              coverPalette={coverPalette}
               visualizerStyle={preferences.visualizerStyle}
               onSelectVisualizerStyle={(visualizerStyle) =>
                 setPreferences((prev) => ({ ...prev, visualizerStyle }))
@@ -1570,6 +1581,16 @@ export const App: React.FC = () => {
                 setSelectedPlaylistId(null);
                 setSourceFilter(f);
               }}
+              onSelectPlaylist={handleSelectPlaylist}
+              onCreatePlaylist={async (name) => {
+                try {
+                  const pl = await api.createPlaylist(name, undefined, null);
+                  setPlaylists((prev) => [pl, ...prev]);
+                  notify(`Created "${pl.name}"`);
+                } catch (err) {
+                  notify(String(err), "error");
+                }
+              }}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
               onQueueTrack={(track) => {
@@ -1611,6 +1632,17 @@ export const App: React.FC = () => {
                   setSelectedPlaylistId(null);
                   await refreshLibrary();
                   notify("Playlist deleted");
+                } catch (err) {
+                  notify(String(err), "error");
+                }
+              }}
+              onRenamePlaylist={async (playlistId, name) => {
+                try {
+                  await api.renamePlaylist(playlistId, name);
+                  setPlaylists((prev) =>
+                    prev.map((p) => (p.id === playlistId ? { ...p, name } : p))
+                  );
+                  notify(preferences.language === "ru" ? "Плейлист переименован" : "Playlist renamed");
                 } catch (err) {
                   notify(String(err), "error");
                 }
@@ -1679,21 +1711,6 @@ export const App: React.FC = () => {
                 try {
                   const n = await api.syncYandexLibrary();
                   notify(`Synced ${n} Yandex tracks`);
-                  await refreshLibrary();
-                } catch (e) {
-                  notify(String(e), "error");
-                } finally {
-                  setBusySource(null);
-                }
-              }}
-              onOpenSpotifyWebLogin={() =>
-                api.openSpotifyWebLogin().catch((e) => notify(String(e), "error"))
-              }
-              onSyncSpotify={async () => {
-                setBusySource("spotify");
-                try {
-                  const n = await api.syncSpotifyLibrary();
-                  notify(`Synced ${n} Spotify tracks`);
                   await refreshLibrary();
                 } catch (e) {
                   notify(String(e), "error");
@@ -1852,6 +1869,8 @@ export const App: React.FC = () => {
                       });
                     }
                     await api.getEqualizer().then(setEqState).catch(() => {});
+                    await api.getDspEffect().then(setDspEffect).catch(() => {});
+                    await api.getCrossfade().then(setCrossfadeSecs).catch(() => {});
                     await refreshLibrary();
                     notify("Backup imported");
                   }
@@ -1957,7 +1976,7 @@ export const App: React.FC = () => {
         currentTrack={currentTrack}
         telemetry={telemetry}
         dspEffect={dspEffect}
-        coverPalette={activePalette}
+        coverPalette={coverPalette}
         shuffle={shuffle}
         repeat={repeat}
         onClose={() => setLyricsOpen(false)}
@@ -2115,11 +2134,11 @@ export const App: React.FC = () => {
       />
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.2.9"
+        version="0.3.0"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.2.9" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.3.0" }));
         }}
       />
       <UpdateModal
@@ -2155,10 +2174,16 @@ export const App: React.FC = () => {
             setBusySource(null);
           }
         }}
-        onConnectSpotify={async () => {
+        onImportSpotifyUrl={async (url) => {
           setBusySource("spotify");
           try {
-            await api.openSpotifyWebLogin();
+            const n = await api.importSpotifyPlaylistUrl(url);
+            notify(
+              preferences.language === "ru"
+                ? `Импортировано треков: ${n}`
+                : `Imported ${n} tracks`
+            );
+            await refreshLibrary();
           } catch (e) {
             notify(String(e), "error");
           } finally {
@@ -2201,8 +2226,17 @@ export const App: React.FC = () => {
             setBusySource(null);
           }
         }}
-        onOpenSoundcloudBrowser={() => {
-          void api.openExternalUrl("https://soundcloud.com/signin").catch(() => {});
+        onOpenSoundcloudBrowser={async () => {
+          setBusySource("soundcloud");
+          try {
+            await api.openSoundcloudAuth();
+            await refreshLibrary();
+            notify("SoundCloud connected");
+          } catch (e) {
+            notify(String(e), "error");
+          } finally {
+            setBusySource(null);
+          }
         }}
         onConnectYoutube={async () => {
           setBusySource("youtube");

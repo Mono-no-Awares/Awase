@@ -359,6 +359,20 @@ impl Database {
         Ok(())
     }
 
+    pub fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<(), String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("Playlist name cannot be empty".to_string());
+        }
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE playlists SET name = ?1 WHERE id = ?2",
+            params![trimmed, playlist_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     pub fn delete_playlist(&self, playlist_id: &str) -> Result<(), String> {
         let conn = self.conn.lock();
         conn.execute(

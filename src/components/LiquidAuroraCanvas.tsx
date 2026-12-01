@@ -81,24 +81,27 @@ void main() {
     fbm(p * 1.6 + 2.2 * q + vec2(8.3, 2.8) - t * 0.3)
   );
 
-  float f = fbm(p * 1.2 + 2.4 * r + u_bass * 0.35);
+  float f = fbm(p * 1.15 + 2.5 * r + u_bass * 0.42);
+  float curtain = sin(p.x * 3.8 + f * 4.5 + t * 1.2) * 0.5 + 0.5;
 
   vec3 base = vec3(0.0196, 0.0196, 0.0275);
-  float ribbon1 = smoothstep(0.18, 0.78, f);
-  float ribbon2 = smoothstep(0.32, 0.92, length(r) * 0.72);
-  float highlight = pow(max(0.0, f * ribbon2), 2.2) * (0.55 + u_bass * 0.95);
+  float ribbon1 = smoothstep(0.14, 0.76, f);
+  float ribbon2 = smoothstep(0.26, 0.88, length(r) * 0.76);
+  float beam = pow(curtain * ribbon1, 1.55) * (0.42 + u_energy * 0.65);
+  float highlight = pow(max(0.0, f * ribbon2), 2.0) * (0.7 + u_bass * 1.1);
 
   vec3 col = base;
-  col = mix(col, u_c1 * 0.62, ribbon1 * (0.48 + u_energy * 0.38));
-  col = mix(col, u_c2 * 0.72, ribbon2 * (0.36 + u_bass * 0.42));
-  col += mix(u_c1, u_c2, 0.55) * highlight * 0.55;
+  col = mix(col, u_c1 * 0.72, ribbon1 * (0.58 + u_energy * 0.42));
+  col = mix(col, u_c2 * 0.84, ribbon2 * (0.45 + u_bass * 0.48));
+  col += mix(u_c1, u_c2, curtain) * beam * 0.45;
+  col += mix(u_c1, vec3(1.0), 0.25) * highlight * 0.5;
 
-  float centerGlow = exp(-dot(p, p) * 1.45) * (0.14 + u_bass * 0.28);
+  float centerGlow = exp(-dot(p, p) * 1.25) * (0.18 + u_bass * 0.34);
   col += u_c1 * centerGlow;
 
-  float vig = 1.0 - smoothstep(0.45, 1.25, length(p));
-  col = mix(base, col, mix(0.38, 1.0, vig));
-  col *= mix(0.42, 1.0, u_playing);
+  float vig = 1.0 - smoothstep(0.55, 1.45, length(p));
+  col = mix(base, col, mix(0.42, 1.0, vig));
+  col *= mix(0.45, 1.0, u_playing);
   col = max(col, base);
 
   gl_FragColor = vec4(col, 1.0);

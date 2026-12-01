@@ -159,6 +159,7 @@ fn parse_track_renderer(item: &Value) -> Option<Track> {
 }
 
 pub async fn search_tracks(client: &Client, query: &str) -> Result<Vec<Track>, String> {
+    let client = &crate::providers::bypass_client(client);
     let body = serde_json::json!({
         "context": web_remix_context(),
         "query": query,
@@ -198,6 +199,7 @@ pub async fn search_tracks(client: &Client, query: &str) -> Result<Vec<Track>, S
 }
 
 pub async fn search_playlists(client: &Client, query: &str) -> Result<Vec<Playlist>, String> {
+    let client = &crate::providers::bypass_client(client);
     let body = serde_json::json!({
         "context": web_remix_context(),
         "query": query,
@@ -264,6 +266,7 @@ pub async fn search_playlists(client: &Client, query: &str) -> Result<Vec<Playli
 }
 
 pub async fn fetch_playlist_tracks(client: &Client, browse_id: &str) -> Result<Vec<Track>, String> {
+    let client = &crate::providers::bypass_client(client);
     let bid = browse_id.strip_prefix("yt_pl_").unwrap_or(browse_id);
     let body = serde_json::json!({
         "context": web_remix_context(),
@@ -299,7 +302,8 @@ pub async fn fetch_playlist_tracks(client: &Client, browse_id: &str) -> Result<V
     Ok(out)
 }
 
-async fn resolve_direct_audio_url(client: &Client, video_id: &str) -> Option<(String, String, &'static str)> {
+async fn resolve_direct_audio_url(client: &Client, video_id: &str) -> Option<(String, String, &'static str, Option<usize>)> {
+    let client = &crate::providers::bypass_client(client);
     let clients = [
         (
             "ANDROID",
@@ -354,7 +358,7 @@ async fn resolve_direct_audio_url(client: &Client, video_id: &str) -> Option<(St
             .pointer("/streamingData/adaptiveFormats")
             .and_then(|v| v.as_array())
         {
-            let mut best_url: Option<(u64, String, &'static str)> = None;
+            let mut best_url: Option<(u64, String, &'static str, Option<usize>)> = None;
             for fmt in formats {
                 let mime = fmt.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
                 if !mime.starts_with("audio/") || !mime.contains("mp4") {
@@ -364,16 +368,74 @@ async fn resolve_direct_audio_url(client: &Client, video_id: &str) -> Option<(St
                     continue;
                 };
                 let bitrate = fmt.get("bitrate").and_then(|v| v.as_u64()).unwrap_or(0);
+                let clen = fmt
+                    .get("contentLength")
+                    .and_then(|v| v.as_str())
+                    .and_then(|s| s.parse::<usize>().ok());
                 if best_url.as_ref().map(|b| bitrate > b.0).unwrap_or(true) {
-                    best_url = Some((bitrate, url.to_string(), ua));
+                    best_url = Some((bitrate, url.to_string(), ua, clen));
                 }
             }
-            if let Some((_b, url, used_ua)) = best_url {
-                return Some((url, "m4a".to_string(), used_ua));
+            if let Some((_b, url, used_ua, clen)) = best_url {
+                return Some((url, "m4a".to_string(), used_ua, clen));
             }
         }
     }
     None
+}
+
+async fn download_googlevideo_parallel(
+    client: &Client,
+    cache_dir: &PathBuf,
+    cache_key: &str,
+    ext: &str,
+    url: &str,
+    total_len: usize,
+) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(cache_dir).map_err(|e| e.to_string())?;
+    let safe_key = sanitize_cache_key(cache_key);
+    let target = cache_dir.join(format!("{}.{}", safe_key, ext));
+    let chunk_size: usize = 512 * 1024;
+    let mut ranges = Vec::new();
+    let mut pos = 0usize;
+    while pos < total_len {
+        let end = (pos + chunk_size - 1).min(total_len - 1);
+        ranges.push((pos, end));
+        pos = end + 1;
+    }
+
+    let mut out = vec![0u8; total_len];
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
+    let mut set = tokio::task::JoinSet::new();
+    for (s, e) in ranges {
+        let c = client.clone();
+        let sep = if url.contains('?') { '&' } else { '?' };
+        let ranged_url = format!("{}{}range={}-{}", url, sep, s, e);
+        let permit = sem.clone();
+        set.spawn(async move {
+            let _p = permit.acquire_owned().await.map_err(|err| err.to_string())?;
+            let resp = c
+                .get(&ranged_url)
+                .timeout(std::time::Duration::from_secs(15))
+                .send()
+                .await
+                .map_err(|err| err.to_string())?;
+            if !resp.status().is_success() {
+                return Err(format!("HTTP {}", resp.status()));
+            }
+            let bytes = resp.bytes().await.map_err(|err| err.to_string())?;
+            Ok::<(usize, Vec<u8>), String>((s, bytes.to_vec()))
+        });
+    }
+
+    while let Some(joined) = set.join_next().await {
+        let (offset, bytes) = joined.map_err(|e| e.to_string())??;
+        let end = (offset + bytes.len()).min(out.len());
+        out[offset..end].copy_from_slice(&bytes[..end - offset]);
+    }
+
+    std::fs::write(&target, &out).map_err(|e| e.to_string())?;
+    Ok(target)
 }
 
 fn ensure_playable_audio(path: &PathBuf, cache_dir: &PathBuf, cache_key: &str) -> Option<PathBuf> {
@@ -424,8 +486,18 @@ pub async fn resolve_and_download(
     video_id: &str,
     cache_key: &str,
 ) -> Result<PathBuf, String> {
-    if let Some((url, ext, _ua)) = resolve_direct_audio_url(client, video_id).await {
-        if let Ok(path) = download_to_cache(client, cache_dir, cache_key, &ext, &url, None).await {
+    let client = &crate::providers::bypass_client(client);
+    if let Some((url, ext, _ua, content_len)) = resolve_direct_audio_url(client, video_id).await {
+        let dl_res = if let Some(total) = content_len.filter(|&n| n > 256 * 1024 && n < 80 * 1024 * 1024) {
+            match download_googlevideo_parallel(client, cache_dir, cache_key, &ext, &url, total).await {
+                Ok(p) => Ok(p),
+                Err(_) => download_to_cache(client, cache_dir, cache_key, &ext, &url, None).await,
+            }
+        } else {
+            download_to_cache(client, cache_dir, cache_key, &ext, &url, None).await
+        };
+
+        if let Ok(path) = dl_res {
             let p_check = path.clone();
             let cd = cache_dir.clone();
             let ck = cache_key.to_string();
@@ -447,9 +519,23 @@ pub async fn resolve_and_download(
     let target_clone = target.clone();
     let cd = cache_dir.clone();
     let ck = cache_key.to_string();
+    let proxy_arg = match crate::dpi_bypass::get_mode() {
+        crate::dpi_bypass::MODE_DPI => {
+            let p = crate::dpi_bypass::get_local_port();
+            if p > 0 { Some(format!("socks5://127.0.0.1:{}", p)) } else { None }
+        }
+        crate::dpi_bypass::MODE_PROXY => {
+            let u = crate::dpi_bypass::get_proxy_url();
+            if u.is_empty() { None } else { Some(u) }
+        }
+        _ => None,
+    };
 
     tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
         let mut cmd = std::process::Command::new(&ytdlp);
+        if let Some(ref p) = proxy_arg {
+            cmd.args(["--proxy", p]);
+        }
         cmd.args([
             "-f",
             "140/bestaudio[ext=m4a]/bestaudio",

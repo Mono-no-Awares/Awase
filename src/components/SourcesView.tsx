@@ -51,8 +51,6 @@ interface SourcesViewProps {
   onOpenYandexLogin: () => void;
   onConnectYandexToken: (token: string) => void;
   onSyncYandex: () => void;
-  onOpenSpotifyWebLogin: () => void;
-  onSyncSpotify: () => void;
   onImportSpotifyUrl: (url: string) => void;
   onImportSpotifyFile: () => void;
   onConnectSoundcloud: (token: string, handle?: string) => void;
@@ -88,8 +86,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   onOpenYandexLogin,
   onConnectYandexToken,
   onSyncYandex,
-  onOpenSpotifyWebLogin,
-  onSyncSpotify,
   onImportSpotifyUrl,
   onImportSpotifyFile,
   onConnectSoundcloud,
@@ -114,12 +110,18 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [scHandle, setScHandle] = useState("");
   const [vkToken, setVkToken] = useState("");
   const [ruBypass, setRuBypass] = useState<[number, boolean]>([1, false]);
+  const [netBypass, setNetBypass] = useState<[number, string, number]>([1, "", 0]);
+  const [proxyInput, setProxyInput] = useState("");
   const [yandexQuality, setYandexQuality] = useState<number>(1);
   const [dspEffect, setDspEffect] = useState<number>(0);
   const [crossfadeSecs, setCrossfadeSecs] = useState<number>(0);
 
   useEffect(() => {
     api.getRuBypassStatus().then(setRuBypass).catch(() => {});
+    api.getNetworkBypassSettings().then((res) => {
+      setNetBypass(res);
+      setProxyInput(res[1] || "");
+    }).catch(() => {});
     api.getYandexQuality().then(setYandexQuality).catch(() => {});
     api.getDspEffect().then(setDspEffect).catch(() => {});
     api.getCrossfade().then(setCrossfadeSecs).catch(() => {});
@@ -440,89 +442,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       </div>
                     )}
 
-                    {src === "spotify" && (
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-mintsignal/10 border border-mintsignal/25">
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-white">
-                              {preferences.language === "ru"
-                                ? "Вход в аккаунт Spotify Premium"
-                                : "Spotify Premium Account"}
-                            </div>
-                            <div className="text-[11px] text-slate-300">
-                              {preferences.language === "ru"
-                                ? "Официальный вход для воспроизведения и синхронизации плейлистов/лайков"
-                                : "Official login for Premium playback & syncing playlists/likes"}
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={onOpenSpotifyWebLogin}
-                              className="px-4 py-2 rounded-xl bg-mintsignal text-[#050507] text-xs font-semibold hover:brightness-105 transition-all active:scale-95 cursor-pointer"
-                            >
-                              {preferences.language === "ru" ? "Войти в Spotify" : "Login with Spotify"}
-                            </button>
-                            {isConnected && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={onSyncSpotify}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
-                                >
-                                  <IconRefresh
-                                    size={14}
-                                    className={busySource === "spotify" ? "animate-spin" : ""}
-                                  />
-                                  <span>{t.syncLibrary}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onDisconnectSource("spotify")}
-                                  className="px-3 py-2 rounded-xl text-xs text-rose-400 hover:bg-rose-500/12 transition-colors cursor-pointer"
-                                >
-                                  {t.disconnect}
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          <input
-                            type="text"
-                            value={spotifyPlaylistInput}
-                            onChange={(e) => setSpotifyPlaylistInput(e.target.value)}
-                            placeholder={t.spotifyPlaylistUrl}
-                            className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl bg-[#0B0C10] border border-white/[0.14] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-mintsignal/60"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (spotifyPlaylistInput.trim()) {
-                                onImportSpotifyUrl(spotifyPlaylistInput.trim());
-                                setSpotifyPlaylistInput("");
-                              }
-                            }}
-                            className="px-4 py-2 rounded-xl bg-mintsignal text-[#050507] text-xs font-semibold hover:brightness-105 transition-all active:scale-95 cursor-pointer"
-                          >
-                            {t.spotifyImportUrlBtn}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={onImportSpotifyFile}
-                            className="px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
-                          >
-                            {t.spotifyImportFileBtn}
-                          </button>
-                        </div>
-
-                        <p className="text-[11px] text-slate-200 bg-white/[0.05] border border-white/[0.1] rounded-xl px-3.5 py-2.5 leading-relaxed">
-                          {t.spotifyPremiumNote}
-                        </p>
-                      </div>
-                    )}
-
                     {src === "soundcloud" && (
                       <div className="space-y-3">
                         <p className="text-[11px] text-slate-200 bg-white/[0.05] border border-white/[0.09] rounded-xl px-3.5 py-2.5 leading-relaxed">
@@ -687,6 +606,53 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             </div>
           );
         })}
+          <div className="awase-card rounded-2xl p-5 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.05] flex items-center justify-center shrink-0">
+                <SourceIcon source="spotify" size={22} />
+              </div>
+              <div className="min-w-0">
+                <div className="font-display font-semibold text-sm text-white">
+                  {preferences.language === "ru"
+                    ? "Импорт плейлистов Spotify"
+                    : "Import Spotify Playlists"}
+                </div>
+                <div className="text-xs text-slate-300 leading-snug">
+                  {preferences.language === "ru"
+                    ? "Вставь ссылку на публичный плейлист — Awase бесплатно найдёт точные копии треков на твоих подключённых сервисах или в SoundCloud. В РФ для загрузки из Spotify может потребоваться VPN."
+                    : "Paste a public playlist link — Awase finds matching tracks on your connected services or SoundCloud for free. A VPN may be required in Russia."}
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={spotifyPlaylistInput}
+                onChange={(e) => setSpotifyPlaylistInput(e.target.value)}
+                placeholder={t.spotifyPlaylistUrl}
+                className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl bg-[#0B0C10] border border-white/[0.14] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-mintsignal/60"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (spotifyPlaylistInput.trim()) {
+                    onImportSpotifyUrl(spotifyPlaylistInput.trim());
+                    setSpotifyPlaylistInput("");
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-mintsignal text-[#050507] text-xs font-semibold hover:brightness-105 transition-all active:scale-95 cursor-pointer"
+              >
+                {t.spotifyImportUrlBtn}
+              </button>
+              <button
+                type="button"
+                onClick={onImportSpotifyFile}
+                className="px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
+              >
+                {t.spotifyImportFileBtn}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -742,7 +708,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     {preferences.language === "ru" ? "Базовый масштаб текста" : "Global interface text scale"}
                   </div>
                 </div>
-                <div className="w-[240px] grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/35 border border-white/[0.07]">
+                <div className="min-w-[290px] sm:w-[320px] grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/35 border border-white/[0.07]">
                   {(
                     [
                       { id: "sm", label: t.fontSizeSmall },
@@ -850,7 +816,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     {preferences.language === "ru" ? "Спектр на нижней панели плеера" : "Spectrum strip in player dock"}
                   </div>
                 </div>
-                <div className="w-[240px] grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/35 border border-white/[0.07]">
+                <div className="min-w-[290px] sm:w-[320px] grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/35 border border-white/[0.07]">
                   {(
                     [
                       { id: "bars", label: t.miniVizBars },
@@ -881,7 +847,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     {preferences.language === "ru" ? "Характер переходов интерфейса" : "UI transition curves"}
                   </div>
                 </div>
-                <div className="w-[240px] grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/35 border border-white/[0.07]">
+                <div className="min-w-[290px] sm:w-[320px] grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/35 border border-white/[0.07]">
                   {(
                     [
                       { id: "fluid", label: t.motionFluid },
@@ -986,6 +952,90 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             {preferences.language === "ru" ? "Система, сеть и данные" : "System, Network & Data"}
           </h2>
           <div className="space-y-3.5">
+            <div className="space-y-2.5 pb-2.5 border-b border-white/[0.08]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-white">
+                      {preferences.language === "ru"
+                        ? "Сетевой обход (SoundCloud + YouTube Music)"
+                        : "Network Bypass (SoundCloud + YouTube Music)"}
+                    </span>
+                    {netBypass[0] === 1 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
+                        {preferences.language === "ru"
+                          ? `DPI-сплит${netBypass[2] ? ` :${netBypass[2]}` : ""}`
+                          : `DPI Split${netBypass[2] ? ` :${netBypass[2]}` : ""}`}
+                      </span>
+                    )}
+                    {netBypass[0] === 2 && netBypass[1] && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/20 text-cyan-300">
+                        {preferences.language === "ru" ? "Прокси" : "Proxy"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-400 leading-snug">
+                    {preferences.language === "ru"
+                      ? "DPI-сплит для SoundCloud и YouTube Music, либо SOCKS5/HTTP прокси для SC, YouTube Music и Spotify."
+                      : "DPI split for SoundCloud & YouTube Music, or SOCKS5/HTTP proxy for SC, YouTube Music & Spotify."}
+                  </div>
+                </div>
+                <div className="inline-flex rounded-xl bg-black/35 border border-white/[0.08] p-0.5 shrink-0">
+                  {(
+                    [
+                      { id: 0, label: preferences.language === "ru" ? "Выкл" : "Off" },
+                      { id: 1, label: preferences.language === "ru" ? "DPI-сплит" : "DPI Split" },
+                      { id: 2, label: preferences.language === "ru" ? "Прокси" : "Proxy" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        api
+                          .setNetworkBypassSettings(opt.id, proxyInput)
+                          .then((res) => {
+                            setNetBypass(res);
+                          })
+                          .catch(() => {});
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
+                        netBypass[0] === opt.id
+                          ? "bg-white/[0.14] text-white shadow-sm"
+                          : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {netBypass[0] === 2 && (
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={proxyInput}
+                    onChange={(e) => setProxyInput(e.target.value)}
+                    placeholder="socks5://127.0.0.1:10808"
+                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-black/45 border border-white/[0.1] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-white/25"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      api
+                        .setNetworkBypassSettings(2, proxyInput)
+                        .then((res) => {
+                          setNetBypass(res);
+                        })
+                        .catch(() => {});
+                    }}
+                    className="py-1.5 px-3 rounded-xl bg-white/[0.1] hover:bg-white/[0.16] border border-white/[0.1] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer shrink-0"
+                  >
+                    {preferences.language === "ru" ? "Применить" : "Apply"}
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -1134,49 +1184,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     );
                   })}
                 </div>
-              </div>
-
-              <div className="pt-2 border-t border-white/[0.08] space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-white">
-                      {preferences.language === "ru" ? "Обновления Awase" : "Awase Updates"}
-                    </div>
-                    <div className="text-[11px] text-slate-400 truncate">
-                      {updateInfo
-                        ? updateInfo.hasUpdate
-                          ? `${preferences.language === "ru" ? "Доступна версия" : "Available"}: ${updateInfo.latestVersion}`
-                          : `${preferences.language === "ru" ? "Установлена актуальная версия" : "Up to date"} (${updateInfo.latestVersion})`
-                        : "GitHub: Mono-no-Awares/Awase"}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {updateInfo?.hasUpdate && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenExternalUrl(updateInfo.releaseUrl)}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-[11px] font-medium text-emerald-200 transition-all cursor-pointer"
-                      >
-                        {preferences.language === "ru" ? "Скачать" : "Download"}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={updateBusy}
-                      onClick={handleCheckUpdates}
-                      className="px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-[11px] font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-                    >
-                      {updateBusy
-                        ? preferences.language === "ru"
-                          ? "Проверка..."
-                          : "Checking..."
-                        : preferences.language === "ru"
-                          ? "Проверить"
-                          : "Check"}
-                    </button>
-                  </div>
-                </div>
-                {updateErr && <div className="text-[11px] text-rose-300">{updateErr}</div>}
               </div>
 
               <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-3">
@@ -1635,29 +1642,70 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
       )}
 
       <div className="awase-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3.5 min-w-0">
           <AwaseLogo size={36} />
-          <div>
-            <div className="font-display font-semibold text-sm text-white">
-              Awase{" "}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.2.9"}
+                v{updateInfo?.currentVersion ?? "0.3.0"}
               </span>
+              {updateInfo && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                    updateInfo.hasUpdate
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                      : "bg-white/[0.07] text-slate-300"
+                  }`}
+                >
+                  {updateInfo.hasUpdate
+                    ? `${preferences.language === "ru" ? "Доступна" : "New"}: ${updateInfo.latestVersion}`
+                    : preferences.language === "ru"
+                      ? "Актуальная версия"
+                      : "Up to date"}
+                </span>
+              )}
             </div>
-            <div className="text-xs text-slate-300 mt-0.5">
+            <div className="text-xs text-slate-300 mt-0.5 truncate">
               Crafted with care by <span className="text-white font-medium">Mono no Aware</span>
             </div>
+            {updateErr && <div className="text-[11px] text-rose-300 mt-0.5">{updateErr}</div>}
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onOpenExternalUrl("https://github.com/Mono-no-Awares")}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
-        >
-          <IconLink size={14} />
-          <span>github.com/Mono-no-Awares</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {updateInfo?.hasUpdate && (
+            <button
+              type="button"
+              onClick={() => onOpenExternalUrl(updateInfo.releaseUrl)}
+              className="px-3.5 py-2 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-xs font-medium text-emerald-200 transition-all active:scale-95 cursor-pointer"
+            >
+              {preferences.language === "ru" ? "Скачать" : "Download"}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={updateBusy}
+            onClick={handleCheckUpdates}
+            className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+          >
+            {updateBusy
+              ? preferences.language === "ru"
+                ? "Проверка..."
+                : "Checking..."
+              : preferences.language === "ru"
+                ? "Обновления"
+                : "Check Updates"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenExternalUrl("https://github.com/Mono-no-Awares")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
+          >
+            <IconLink size={14} />
+            <span>github.com/Mono-no-Awares</span>
+          </button>
+        </div>
       </div>
 
       {wipeModalOpen &&
@@ -1676,8 +1724,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
                   {preferences.language === "ru"
-                    ? "Выберите, нужно ли сохранить подключённые аккаунты Яндекс Музыки, Spotify и SoundCloud."
-                    : "Choose whether to keep your connected Yandex Music, Spotify, and SoundCloud accounts."}
+                    ? "Выберите, нужно ли сохранить подключённые музыкальные сервисы и токены."
+                    : "Choose whether to keep your connected music services and tokens."}
                 </p>
               </div>
               <div className="space-y-2.5">

@@ -19,7 +19,7 @@ import { TrackList, type SortDir, type SortField } from "./TrackList";
 interface LibraryViewProps {
   language: AppLanguage;
   tracks: Track[];
-  sourceFilter: SourceKind | "all" | "liked";
+  sourceFilter: SourceKind | "all" | "liked" | "playlists";
   selectedPlaylist: Playlist | null;
   currentTrackId: string | null;
   isPlaying: boolean;
@@ -27,13 +27,16 @@ interface LibraryViewProps {
   playlists: Playlist[];
   statuses?: SourceStatus[];
   scanning?: boolean;
-  onSelectSourceFilter: (filter: SourceKind | "all" | "liked") => void;
+  onSelectSourceFilter: (filter: SourceKind | "all" | "liked" | "playlists") => void;
+  onSelectPlaylist?: (playlistId: string) => void;
+  onCreatePlaylist?: (name: string) => void;
   onOpenSettings?: () => void;
   onPlayTrack: (track: Track, list: Track[]) => void;
   onToggleLike: (trackId: string) => void;
   onQueueTrack: (track: Track) => void;
   onAddToPlaylist: (playlistId: string, track: Track) => void;
   onRemoveFromPlaylist?: (playlistId: string, track: Track) => void;
+  onRenamePlaylist?: (playlistId: string, name: string) => void;
   onDeletePlaylist?: (playlistId: string) => void;
   onUpdatePlaylistCover?: (playlistId: string, coverUrl: string | null) => void;
   onDeleteTracks: (trackIds: string[]) => void;
@@ -53,12 +56,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   playlists,
   statuses = [],
   onSelectSourceFilter,
+  onSelectPlaylist,
+  onCreatePlaylist,
   onOpenSettings,
   onPlayTrack,
   onToggleLike,
   onQueueTrack,
   onAddToPlaylist,
   onRemoveFromPlaylist,
+  onRenamePlaylist,
   onDeletePlaylist,
   onUpdatePlaylistCover,
   onDeleteTracks,
@@ -72,6 +78,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [confirmDeletePlaylist, setConfirmDeletePlaylist] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [renamingPlaylist, setRenamingPlaylist] = useState(false);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [creatingGalleryPl, setCreatingGalleryPl] = useState(false);
+  const [galleryPlDraft, setGalleryPlDraft] = useState("");
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const t = TRANSLATIONS[language];
@@ -149,7 +159,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       ? t.allMusic
       : sourceFilter === "liked"
         ? t.favorites
-        : SOURCE_META[sourceFilter].name;
+        : sourceFilter === "playlists"
+          ? t.playlists
+          : SOURCE_META[sourceFilter].name;
+
+  const filteredPlaylists = useMemo(() => {
+    const q = localFilter.trim().toLowerCase();
+    if (!q) return playlists;
+    return playlists.filter((p) => p.name.toLowerCase().includes(q));
+  }, [playlists, localFilter]);
 
   const allSelected =
     displayedTracks.length > 0 && displayedTracks.every((tr) => selectedIds.has(tr.id));
@@ -218,6 +236,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
               )}
             </button>
+          ) : sourceFilter === "playlists" ? (
+            <div className="w-20 h-20 rounded-2xl shrink-0 border border-white/[0.1] bg-white/[0.06] flex items-center justify-center text-white/80">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+              </svg>
+            </div>
           ) : sourceFilter !== "all" ? (
             <div
               className="w-20 h-20 rounded-2xl shrink-0 border border-white/[0.1] flex items-center justify-center"
@@ -227,23 +254,82 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
           ) : null}
           <div className="min-w-0">
-            <h1
-              className={`font-display font-bold text-white truncate ${
-                selectedPlaylist ? "text-2xl sm:text-3xl" : "text-2xl"
-              }`}
-            >
-              {!selectedPlaylist && sourceFilter === "liked"
-                ? "Liked Songs"
-                : title}
-            </h1>
+            {selectedPlaylist && selectedPlaylist.source === "local" && renamingPlaylist ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = renameDraft.trim();
+                  if (trimmed && trimmed !== selectedPlaylist.name && onRenamePlaylist) {
+                    onRenamePlaylist(selectedPlaylist.id, trimmed);
+                  }
+                  setRenamingPlaylist(false);
+                }}
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={renameDraft}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  onBlur={() => {
+                    const trimmed = renameDraft.trim();
+                    if (trimmed && trimmed !== selectedPlaylist.name && onRenamePlaylist) {
+                      onRenamePlaylist(selectedPlaylist.id, trimmed);
+                    }
+                    setRenamingPlaylist(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setRenamingPlaylist(false);
+                    }
+                  }}
+                  className="font-display font-bold text-2xl sm:text-3xl text-white bg-white/[0.08] border border-white/[0.2] rounded-xl px-3 py-0.5 focus:outline-none focus:border-cyanpulse/60 max-w-md w-full"
+                />
+              </form>
+            ) : (
+              <div className="flex items-center gap-2 min-w-0">
+                <h1
+                  onDoubleClick={() => {
+                    if (selectedPlaylist && selectedPlaylist.source === "local" && onRenamePlaylist) {
+                      setRenameDraft(selectedPlaylist.name);
+                      setRenamingPlaylist(true);
+                    }
+                  }}
+                  className={`font-display font-bold text-white truncate ${
+                    selectedPlaylist ? "text-2xl sm:text-3xl" : "text-2xl"
+                  } ${selectedPlaylist?.source === "local" && onRenamePlaylist ? "cursor-text" : ""}`}
+                >
+                  {!selectedPlaylist && sourceFilter === "liked"
+                    ? "Liked Songs"
+                    : title}
+                </h1>
+                {selectedPlaylist && selectedPlaylist.source === "local" && onRenamePlaylist && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenameDraft(selectedPlaylist.name);
+                      setRenamingPlaylist(true);
+                    }}
+                    aria-label={language === "ru" ? "Переименовать плейлист" : "Rename playlist"}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+            )}
             <p className="text-xs font-medium text-slate-300 mt-0.5">
-              {displayedTracks.length} {t.tracksCount}
+              {!selectedPlaylist && sourceFilter === "playlists"
+                ? `${filteredPlaylists.length} ${language === "ru" ? "плейлистов" : "playlists"}`
+                : `${displayedTracks.length} ${t.tracksCount}`}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {displayedTracks.length > 0 && (
+          {displayedTracks.length > 0 && (selectedPlaylist || sourceFilter !== "playlists") && (
             <button
               type="button"
               onClick={() => onPlayTrack(displayedTracks[0], displayedTracks)}
@@ -266,6 +352,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </button>
               {moreMenuOpen && (
                 <div className="awase-menu-pop absolute right-0 mt-2 w-52 rounded-2xl awase-glass border border-white/[0.1] shadow-[0_18px_48px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-1">
+                  {selectedPlaylist && selectedPlaylist.source === "local" && onRenamePlaylist && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setRenameDraft(selectedPlaylist.name);
+                        setRenamingPlaylist(true);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                      <span>{language === "ru" ? "Переименовать" : "Rename playlist"}</span>
+                    </button>
+                  )}
                   {selectedPlaylist && onDeletePlaylist && (
                     <button
                       type="button"
@@ -338,6 +441,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               }`}
             >
               {t.favorites}
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectSourceFilter("playlists")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                sourceFilter === "playlists"
+                  ? "bg-white text-[#090B10]"
+                  : "bg-white/[0.07] text-slate-200 hover:bg-white/[0.12]"
+              }`}
+            >
+              {t.playlists}
             </button>
             {SOURCE_ORDER.filter((id) => {
               const st = statuses.find((s) => s.source === id);
@@ -423,7 +537,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
           )}
 
-          <div className="relative w-full sm:w-56">
+          <div className="relative w-full sm:w-72">
             <IconSearch
               size={13}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
@@ -432,14 +546,131 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               type="text"
               value={localFilter}
               onChange={(e) => setLocalFilter(e.target.value)}
-              placeholder={t.filterInList}
+              placeholder={
+                !selectedPlaylist && sourceFilter === "playlists"
+                  ? language === "ru"
+                    ? "Поиск плейлиста..."
+                    : "Filter playlists..."
+                  : t.filterInList
+              }
               className="w-full pl-8 pr-3 py-1.5 rounded-full bg-white/[0.06] border border-white/[0.09] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-cyanpulse/50"
             />
           </div>
         </div>
       </div>
 
-      {!selectedPlaylist &&
+      {!selectedPlaylist && sourceFilter === "playlists" ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {onCreatePlaylist && (
+            <div className="awase-card rounded-2xl p-3.5 border-dashed border-white/[0.16] flex items-center gap-3.5 min-h-[92px]">
+              {creatingGalleryPl ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = galleryPlDraft.trim();
+                    if (trimmed) onCreatePlaylist(trimmed);
+                    setGalleryPlDraft("");
+                    setCreatingGalleryPl(false);
+                  }}
+                  className="flex-1 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    autoFocus
+                    value={galleryPlDraft}
+                    onChange={(e) => setGalleryPlDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setCreatingGalleryPl(false);
+                        setGalleryPlDraft("");
+                      }
+                    }}
+                    placeholder={t.playlistPlaceholder}
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white/[0.07] border border-white/[0.15] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-cyanpulse/50"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-xl bg-white text-[#050507] text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    OK
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setCreatingGalleryPl(true)}
+                  className="w-full h-full flex items-center gap-3.5 text-left group cursor-pointer"
+                >
+                  <div className="w-[64px] h-[64px] rounded-xl bg-white/[0.05] group-hover:bg-white/[0.1] border border-white/[0.1] flex items-center justify-center text-slate-300 group-hover:text-white transition-colors shrink-0">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 5v14" />
+                      <path d="M5 12h14" />
+                    </svg>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white">
+                      {language === "ru" ? "Новый плейлист" : "New Playlist"}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">
+                      {language === "ru" ? "Создать свою подборку" : "Create a custom collection"}
+                    </div>
+                  </div>
+                </button>
+              )}
+            </div>
+          )}
+
+          {filteredPlaylists.map((pl) => (
+            <div
+              key={pl.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelectPlaylist?.(pl.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectPlaylist?.(pl.id);
+                }
+              }}
+              className="group awase-card awase-card-hover rounded-2xl p-3.5 flex items-center gap-3.5 text-left cursor-pointer"
+            >
+              <div className="relative w-[64px] h-[64px] rounded-xl overflow-hidden shrink-0">
+                <PlaylistCover
+                  coverUrl={pl.coverUrl}
+                  previewCovers={pl.previewCovers}
+                  size="lg"
+                  className="w-full h-full rounded-xl"
+                />
+                <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <span className="w-8 h-8 rounded-full bg-white text-[#050507] flex items-center justify-center shadow-lg">
+                    <IconPlay size={13} />
+                  </span>
+                </div>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-white truncate">{pl.name}</div>
+                <div className="text-xs text-slate-400 mt-0.5 truncate">
+                  {pl.trackCount} {t.tracksCount}
+                  {pl.description ? ` · ${pl.description}` : ""}
+                </div>
+              </div>
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="text-slate-500 group-hover:text-white transition-colors shrink-0 mr-1"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          ))}
+        </div>
+      ) : !selectedPlaylist &&
       displayedTracks.length === 0 &&
       !statuses.some((s) => s.connected) ? (
         <button

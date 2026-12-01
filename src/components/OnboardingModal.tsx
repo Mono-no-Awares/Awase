@@ -10,7 +10,7 @@ interface OnboardingModalProps {
   busySource: string | null;
   onConnectYandexBrowser: () => void;
   onConnectYandexToken: (token: string) => void;
-  onConnectSpotify: () => void;
+  onImportSpotifyUrl: (url: string) => void;
   onConnectVkWebview: () => void;
   onConnectVkToken: (token: string) => void;
   onConnectSoundcloudToken: (token: string, handle?: string) => void;
@@ -27,7 +27,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   busySource,
   onConnectYandexBrowser,
   onConnectYandexToken,
-  onConnectSpotify,
+  onImportSpotifyUrl,
   onConnectVkWebview,
   onConnectVkToken,
   onConnectSoundcloudToken,
@@ -36,11 +36,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onAddLocalFolder,
   onClose,
 }) => {
-  const [expanded, setExpanded] = useState<"yandex" | "vk" | "soundcloud" | null>(null);
+  const [expanded, setExpanded] = useState<"yandex" | "vk" | "soundcloud" | "spotify" | null>(null);
   const [yandexInput, setYandexInput] = useState("");
   const [vkInput, setVkInput] = useState("");
   const [scToken, setScToken] = useState("");
   const [scHandle, setScHandle] = useState("");
+  const [spotifyUrl, setSpotifyUrl] = useState("");
 
   if (!open) return null;
   const isRu = language === "ru";
@@ -79,17 +80,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     {
       id: "spotify",
       desc: isRu
-        ? "Web Playback SDK для Spotify Premium"
-        : "Web Playback SDK for Spotify Premium",
-      actionLabel: isRu ? "Войти" : "Sign in",
-      onClick: onConnectSpotify,
+        ? "Импорт публичных плейлистов по ссылке (в РФ может потребоваться VPN)"
+        : "Import public playlists by link (VPN may be needed in RU)",
+      actionLabel: isRu ? "Импорт" : "Import",
+      onClick: () => setExpanded((e) => (e === "spotify" ? null : "spotify")),
     },
     {
       id: "soundcloud",
       desc: isRu
-        ? "Поиск, плейлисты и импорт лайков"
-        : "Search, playlists & profile likes",
-      actionLabel: isRu ? "Настроить" : "Setup",
+        ? "Вход в аккаунт для миксов, поиска и импорта лайков"
+        : "Sign in for personal mixes, search & profile likes",
+      actionLabel: isRu ? "Войти" : "Sign in",
       onClick: () => setExpanded((e) => (e === "soundcloud" ? null : "soundcloud")),
     },
     {
@@ -266,23 +267,57 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </div>
         )}
 
-        {expanded === "soundcloud" && (
-          <div className="rounded-2xl border border-orange-400/25 bg-orange-500/[0.06] p-4 space-y-3">
-            <div className="text-xs font-semibold text-orange-200">
-              {isRu ? "Подключение SoundCloud:" : "Connect SoundCloud:"}
+        {expanded === "spotify" && (
+          <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.06] p-4 space-y-3">
+            <div className="text-xs font-semibold text-emerald-200">
+              {isRu ? "Импорт плейлиста из Spotify:" : "Import a Spotify playlist:"}
             </div>
             <p className="text-[11px] text-slate-300 leading-relaxed">
               {isRu
-                ? "Для импорта ваших лайков достаточно указать @username профиля (или oauth_token из cookie для приватных треков)."
-                : "Enter your SoundCloud @username to import public likes (and optionally oauth_token from cookies)."}
+                ? "Вставьте ссылку на публичный плейлист — Awase бесплатно найдёт копии треков на ваших подключённых сервисах или в SoundCloud. В РФ для загрузки списка из Spotify может потребоваться VPN."
+                : "Paste a public playlist link — Awase finds matching tracks on your connected services or SoundCloud for free. In Russia, a VPN may be required to fetch Spotify playlists."}
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={spotifyUrl}
+                onChange={(e) => setSpotifyUrl(e.target.value)}
+                placeholder="https://open.spotify.com/playlist/..."
+                className="flex-1 px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.12] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-white/30"
+              />
+              <button
+                type="button"
+                disabled={!spotifyUrl.trim() || busySource === "spotify"}
+                onClick={() => {
+                  onImportSpotifyUrl(spotifyUrl.trim());
+                  setSpotifyUrl("");
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-400 text-[#050507] text-xs font-semibold cursor-pointer disabled:opacity-40"
+              >
+                {busySource === "spotify" ? "..." : isRu ? "Импорт" : "Import"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {expanded === "soundcloud" && (
+          <div className="rounded-2xl border border-orange-400/25 bg-orange-500/[0.06] p-4 space-y-3">
+            <div className="text-xs font-semibold text-orange-200">
+              {isRu ? "Авторизация SoundCloud:" : "SoundCloud Sign-In:"}
+            </div>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              {isRu
+                ? "Войдите в свой аккаунт SoundCloud, чтобы слушать персональные миксы (Mixed for You) и импортировать лайки. Либо укажите @username / oauth_token вручную."
+                : "Sign into your SoundCloud account to unlock personalized Mixed for You playlists and import likes, or enter @username / oauth_token below."}
             </p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={busySource === "soundcloud"}
                 onClick={onOpenSoundcloudBrowser}
-                className="px-3.5 py-2 rounded-full bg-white/[0.1] hover:bg-white/[0.16] text-xs font-medium text-white transition-all cursor-pointer"
+                className="px-4 py-2 rounded-full bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-[#050507] transition-all cursor-pointer disabled:opacity-50"
               >
-                {isRu ? "Открыть SoundCloud в браузере" : "Open SoundCloud in browser"}
+                {isRu ? "Войти в SoundCloud" : "Sign in to SoundCloud"}
               </button>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">

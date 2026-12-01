@@ -70,7 +70,6 @@ export const SOURCE_META: Record<SourceKind, SourceMeta> = {
 export const SOURCE_ORDER: SourceKind[] = [
   "local",
   "yandex",
-  "spotify",
   "soundcloud",
   "youtube",
   "vk",

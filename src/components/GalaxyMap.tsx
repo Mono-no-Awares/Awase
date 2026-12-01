@@ -516,21 +516,6 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
       )}
 
       <div className="absolute top-4 left-4 pointer-events-none space-y-2">
-        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/55 border border-white/[0.08] backdrop-blur-xl text-[11px] text-slate-300 w-fit">
-          <span
-            className="w-2 h-2 rounded-full animate-pulse"
-            style={{
-              backgroundColor: coverPalette.primary,
-              boxShadow: `0 0 8px ${coverPalette.primary}`,
-            }}
-          />
-          <span>
-            {isRu
-              ? `${stars.length} звёзд · тяни и приближай, клик — играть`
-              : `${stars.length} stars · drag & zoom to explore, click to play`}
-          </span>
-        </div>
-
         {presentSources.length > 0 && (
           <div className="flex flex-wrap items-center gap-2.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md text-[10px] text-slate-300/85 w-fit">
             {presentSources.map((srcId) => {

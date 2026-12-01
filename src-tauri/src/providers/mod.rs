@@ -15,6 +15,13 @@ use tokio::sync::watch;
 type InFlightTx = watch::Sender<Option<Result<PathBuf, String>>>;
 static IN_FLIGHT: OnceLock<Mutex<HashMap<String, InFlightTx>>> = OnceLock::new();
 
+pub fn bypass_client(fallback: &Client) -> Client {
+    if crate::dpi_bypass::get_mode() == crate::dpi_bypass::MODE_OFF {
+        return fallback.clone();
+    }
+    crate::dpi_bypass::get_http_client()
+}
+
 pub fn build_http_client() -> Client {
     Client::builder()
         .user_agent("Yandex-Music-API")

@@ -27,6 +27,8 @@ export const api = {
     invoke<Track[]>("get_playlist_tracks", { playlistId }),
   createPlaylist: (name: string, description?: string, coverUrl?: string | null) =>
     invoke<Playlist>("create_playlist", { name, description: description ?? null, coverUrl: coverUrl ?? null }),
+  renamePlaylist: (playlistId: string, name: string) =>
+    invoke<void>("rename_playlist", { playlistId, name }),
   updatePlaylistCover: (playlistId: string, coverUrl: string | null) =>
     invoke<void>("update_playlist_cover", { playlistId, coverUrl }),
   readImageDataUrl: (path: string) => invoke<string>("read_image_data_url", { path }),
@@ -125,6 +127,11 @@ export const api = {
     invoke<Track[]>("get_wave_tracks", { source, reset }),
   getRuBypassStatus: () => invoke<[number, boolean]>("get_ru_bypass_status"),
   setRuBypassMode: (mode: number) => invoke<[number, boolean]>("set_ru_bypass_mode", { mode }),
+  getNetworkBypassSettings: () => invoke<[number, string, number]>("get_network_bypass_settings"),
+  setNetworkBypassSettings: (mode: number, proxyUrl: string) =>
+    invoke<[number, string, number]>("set_network_bypass_settings", { mode, proxyUrl }),
+  getSpotifyClientId: () => invoke<string>("get_spotify_client_id"),
+  setSpotifyClientId: (clientId: string) => invoke<string>("set_spotify_client_id", { clientId }),
   getYandexQuality: () => invoke<number>("get_yandex_quality"),
   setYandexQuality: (mode: number) => invoke<number>("set_yandex_quality", { mode }),
   prefetchTrack: (track: Track) => invoke<void>("prefetch_track", { track }),

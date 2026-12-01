@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use parking_lot::Mutex;
 use reqwest::Client;
 use serde::Deserialize;
@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+use crate::audio_engine::{AudioEngine, PcmMsg};
 use crate::models::{AudioTelemetry, Playlist, SourceKind, Track};
 
 struct SpotifyPlaybackState {
@@ -14,8 +15,6 @@ struct SpotifyPlaybackState {
     is_playing: bool,
     position_ms: u64,
     duration_ms: u64,
-    track_id: Option<String>,
-    external_id: Option<String>,
     pending_play_id: Option<String>,
     target_volume: f32,
     device_id: Option<String>,
@@ -31,8 +30,6 @@ static SP_STATE: Mutex<SpotifyPlaybackState> = Mutex::new(SpotifyPlaybackState {
     is_playing: false,
     position_ms: 0,
     duration_ms: 0,
-    track_id: None,
-    external_id: None,
     pending_play_id: None,
     target_volume: 0.8,
     device_id: None,
@@ -846,6 +843,76 @@ fn ensure_server() {
                     let _ = stream.write_all(resp.as_bytes()).await;
                     return;
                 }
+                if first.starts_with("GET /sp_sdk.html") {
+                    let html = r#"<!doctype html><html><head><meta charset="utf-8"><script src="https://sdk.scdn.co/spotify-player.js"></script></head><body><script>
+(function(){
+  var params = new URLSearchParams(location.search);
+  window.__awaseToken = params.get("token") || "";
+  window.__awaseVol = parseFloat(params.get("vol") || "0.8");
+  var lastPos = -1, lastPlaying = null, lastTrack = "";
+  function report(obj) {
+    fetch("/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(obj)
+    }).catch(function(){});
+  }
+  window.onSpotifyWebPlaybackSDKReady = function() {
+    var player = new Spotify.Player({
+      name: "Awase",
+      getOAuthToken: function(cb) { cb(window.__awaseToken); },
+      volume: isFinite(window.__awaseVol) ? window.__awaseVol : 0.8
+    });
+    window.__awaseSdkPlayer = player;
+    player.addListener("ready", function(d) {
+      try { player.activateElement(); } catch(e) {}
+      report({ kind: "device", deviceId: d.device_id });
+    });
+    player.addListener("not_ready", function() {
+      report({ kind: "error", message: "Spotify Web Playback device not ready" });
+    });
+    player.addListener("initialization_error", function(e) {
+      report({ kind: "error", message: "Spotify SDK init: " + (e && e.message) });
+    });
+    player.addListener("authentication_error", function(e) {
+      report({ kind: "error", message: "Spotify SDK auth: " + (e && e.message) });
+    });
+    player.addListener("account_error", function(e) {
+      report({ kind: "error", message: "Spotify Premium required: " + (e && e.message) });
+    });
+    player.addListener("playback_error", function(e) {
+      report({ kind: "error", message: "Spotify playback error: " + (e && e.message) });
+    });
+    player.addListener("player_state_changed", function(st) {
+      if (!st) return;
+      var tr = st.track_window && st.track_window.current_track;
+      var tid = tr && tr.id ? tr.id : "";
+      var playing = !st.paused;
+      var pos = st.position || 0;
+      var dur = st.duration || 0;
+      if (playing !== lastPlaying || Math.abs(pos - lastPos) > 400 || tid !== lastTrack) {
+        lastPlaying = playing; lastPos = pos; lastTrack = tid;
+        report({ kind: "player_state", isPlaying: playing, positionMs: pos, durationMs: dur, trackId: tid });
+      }
+    });
+    try { player.activateElement(); } catch(e) {}
+    player.connect();
+  };
+  window.__awaseSdkPause = function() { try { window.__awaseSdkPlayer && window.__awaseSdkPlayer.pause(); } catch(e) {} };
+  window.__awaseSdkResume = function() { try { window.__awaseSdkPlayer && window.__awaseSdkPlayer.resume(); } catch(e) {} };
+  window.__awaseSdkSeek = function(ms) { try { window.__awaseSdkPlayer && window.__awaseSdkPlayer.seek(ms); } catch(e) {} };
+  window.__awaseSdkSetVolume = function(v) { try { window.__awaseSdkPlayer && window.__awaseSdkPlayer.setVolume(v); } catch(e) {} };
+  window.__awaseSdkUpdateToken = function(t) { window.__awaseToken = t; };
+})();
+</script></body></html>"#;
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        html.len(),
+                        html
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                    return;
+                }
                 if first.starts_with("GET /cmd") {
                     let (pid, vol) = {
                         let st = SP_STATE.lock();
@@ -1011,13 +1078,23 @@ async fn ensure_web_player_window(app: &AppHandle, target_url: &str, reload: boo
         return Ok(());
     }
     let url = tauri::Url::parse(target_url).map_err(|e| e.to_string())?;
-    tauri::WebviewWindowBuilder::new(app, "sp_player", tauri::WebviewUrl::External(url))
+    let mut args = String::from("--autoplay-policy=no-user-gesture-required");
+    if let Some(proxy_arg) = crate::dpi_bypass::webview_proxy_arg() {
+        args.push(' ');
+        args.push_str(&proxy_arg);
+    }
+    let mut builder = tauri::WebviewWindowBuilder::new(app, "sp_player", tauri::WebviewUrl::External(url))
         .title("Awase Spotify Engine")
         .inner_size(900.0, 680.0)
         .visible(false)
-        .initialization_script(SP_BRIDGE_JS)
-        .build()
-        .map_err(|e| e.to_string())?;
+        .additional_browser_args(&args)
+        .initialization_script(SP_BRIDGE_JS);
+    if let Ok(dir) = app.path().app_local_data_dir() {
+        let sp_dir = dir.join("sp_webview");
+        let _ = std::fs::create_dir_all(&sp_dir);
+        builder = builder.data_directory(sp_dir);
+    }
+    builder.build().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -1030,13 +1107,20 @@ async fn ensure_search_window(app: &AppHandle, target_url: &str) -> Result<(), S
         return Ok(());
     }
     let url = tauri::Url::parse(target_url).map_err(|e| e.to_string())?;
-    tauri::WebviewWindowBuilder::new(app, "sp_search", tauri::WebviewUrl::External(url))
+    let mut builder = tauri::WebviewWindowBuilder::new(app, "sp_search", tauri::WebviewUrl::External(url))
         .title("Awase Spotify Search")
         .inner_size(900.0, 680.0)
         .visible(false)
-        .initialization_script(SP_BRIDGE_JS)
-        .build()
-        .map_err(|e| e.to_string())?;
+        .initialization_script(SP_BRIDGE_JS);
+    if let Some(proxy_arg) = crate::dpi_bypass::webview_proxy_arg() {
+        builder = builder.additional_browser_args(&proxy_arg);
+        if let Ok(dir) = app.path().app_local_data_dir() {
+            let sp_dir = dir.join("sp_webview");
+            let _ = std::fs::create_dir_all(&sp_dir);
+            builder = builder.data_directory(sp_dir);
+        }
+    }
+    builder.build().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -1268,173 +1352,272 @@ pub async fn refresh_web_session(
     Err("Spotify session expired, reconnect Spotify".to_string())
 }
 
+pub const DEFAULT_SPOTIFY_CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
+
+pub fn set_custom_client_id(cid: &str) {
+    let store = CUSTOM_CLIENT_ID.get_or_init(|| Mutex::new(String::new()));
+    *store.lock() = cid.trim().to_string();
+}
+
+pub fn get_custom_client_id() -> String {
+    CUSTOM_CLIENT_ID
+        .get_or_init(|| Mutex::new(String::new()))
+        .lock()
+        .clone()
+}
+
+pub fn get_effective_client_id() -> String {
+    let custom = get_custom_client_id();
+    if custom.is_empty() {
+        DEFAULT_SPOTIFY_CLIENT_ID.to_string()
+    } else {
+        custom
+    }
+}
+
+static CUSTOM_CLIENT_ID: OnceLock<Mutex<String>> = OnceLock::new();
+
+pub fn write_sp_debug(line: &str) {
+    if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+        let log_path = std::path::PathBuf::from(local_app)
+            .join("com.awase.player")
+            .join("sp_debug.log");
+        if let Some(parent) = log_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+        {
+            use std::io::Write;
+            let _ = writeln!(f, "{}", line);
+        }
+    }
+}
+
+static NATIVE_PLAYER: OnceLock<tokio::sync::Mutex<Option<(String, librespot::core::session::Session, Arc<librespot::playback::player::Player>)>>> = OnceLock::new();
+static ACTIVE_PCM_TX: Mutex<Option<std::sync::mpsc::SyncSender<PcmMsg>>> = Mutex::new(None);
+static NATIVE_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+fn native_player_store() -> &'static tokio::sync::Mutex<Option<(String, librespot::core::session::Session, Arc<librespot::playback::player::Player>)>> {
+    NATIVE_PLAYER.get_or_init(|| tokio::sync::Mutex::new(None))
+}
+
+struct AwasePcmSink;
+
+impl librespot::playback::audio_backend::Sink for AwasePcmSink {
+    fn start(&mut self) -> librespot::playback::audio_backend::SinkResult<()> {
+        Ok(())
+    }
+
+    fn stop(&mut self) -> librespot::playback::audio_backend::SinkResult<()> {
+        Ok(())
+    }
+
+    fn write(
+        &mut self,
+        packet: librespot::playback::decoder::AudioPacket,
+        _converter: &mut librespot::playback::convert::Converter,
+    ) -> librespot::playback::audio_backend::SinkResult<()> {
+        if let Ok(samples) = packet.samples() {
+            let f32_samples: Vec<f32> = samples.iter().map(|&s| s as f32).collect();
+            let tx_opt = ACTIVE_PCM_TX.lock().clone();
+            if let Some(tx) = tx_opt {
+                let _ = tx.send(PcmMsg::Samples(f32_samples));
+            }
+        }
+        Ok(())
+    }
+}
+
+async fn ensure_native_player(
+    access_token: &str,
+) -> Result<Arc<librespot::playback::player::Player>, String> {
+    let mut guard = native_player_store().lock().await;
+    if let Some((ref tok, ref sess, ref player)) = *guard {
+        if tok == access_token && !sess.is_invalid() {
+            return Ok(Arc::clone(player));
+        }
+    }
+
+    let mut scfg = librespot::core::config::SessionConfig::default();
+    if crate::dpi_bypass::get_mode() == crate::dpi_bypass::MODE_PROXY {
+        let raw = crate::dpi_bypass::get_proxy_url();
+        if !raw.is_empty() {
+            let norm = if raw.contains("://") {
+                raw
+            } else {
+                format!("socks5://{}", raw)
+            };
+            scfg.proxy = url::Url::parse(&norm).ok();
+        }
+    }
+    let session = librespot::core::session::Session::new(scfg, None);
+    let creds =
+        librespot::core::authentication::Credentials::with_access_token(access_token.to_string());
+    session
+        .connect(creds, false)
+        .await
+        .map_err(|e| format!("Spotify session error: {}", e))?;
+
+    let mut pcfg = librespot::playback::config::PlayerConfig::default();
+    pcfg.bitrate = librespot::playback::config::Bitrate::Bitrate320;
+    pcfg.normalisation = false;
+
+    let player = librespot::playback::player::Player::new(
+        pcfg,
+        session.clone(),
+        Box::new(librespot::playback::mixer::NoOpVolume),
+        move || Box::new(AwasePcmSink),
+    );
+
+    let mut ev_rx = player.get_player_event_channel();
+    tokio::spawn(async move {
+        while let Some(ev) = ev_rx.recv().await {
+            match ev {
+                librespot::playback::player::PlayerEvent::EndOfTrack { .. }
+                | librespot::playback::player::PlayerEvent::Unavailable { .. } => {
+                    if let Some(tx) = ACTIVE_PCM_TX.lock().take() {
+                        let _ = tx.send(PcmMsg::End);
+                    }
+                }
+                _ => {}
+            }
+        }
+    });
+
+    *guard = Some((access_token.to_string(), session, Arc::clone(&player)));
+    Ok(player)
+}
+
 pub async fn play_track(
     app: &AppHandle,
+    engine: &Arc<AudioEngine>,
     client: &Client,
     db_token: &str,
+    db_refresh_token: Option<&str>,
     db_ct: Option<&str>,
     track: &Track,
-    volume: f32,
+    _volume: f32,
 ) -> Result<(String, Option<String>), String> {
     let _ = APP_HANDLE.set(app.clone());
-    {
-        let mut st = SP_STATE.lock();
-        st.active = true;
-        st.is_playing = true;
-        st.position_ms = 0;
-        st.duration_ms = track.duration_ms;
-        st.track_id = Some(track.id.clone());
-        st.external_id = Some(track.external_id.clone());
-        st.pending_play_id = Some(track.external_id.clone());
-        st.target_volume = volume.clamp(0.0, 1.0);
-        st.on_login_page = false;
-        st.last_update_ts = now_ms();
+
+    let mut active_token = db_token.trim().to_string();
+    if active_token.is_empty() {
+        if let Some(rt) = db_refresh_token.filter(|s| !s.trim().is_empty()) {
+            if let Ok(new_tok) = refresh_pkce_token(client, rt).await {
+                active_token = new_tok;
+            }
+        }
+    }
+    if active_token.is_empty() {
+        let (tok, _) = refresh_web_session(app, client, db_token, db_ct).await?;
+        active_token = tok;
     }
 
-    let track_url = format!("https://open.spotify.com/track/{}", track.external_id);
-    ensure_web_player_window(app, &track_url, true).await?;
-
-    let mut waited_login = 0;
-    while waited_login < 20 {
-        let (on_login, pending_done) = {
-            let st = SP_STATE.lock();
-            (st.on_login_page, st.pending_play_id.is_none())
-        };
-        if on_login {
-            SP_STATE.lock().pending_play_id = None;
-            SP_STATE.lock().active = false;
-            return Err("Please log in to Spotify in Settings -> Sources".to_string());
+    let player = match ensure_native_player(&active_token).await {
+        Ok(p) => p,
+        Err(first_err) => {
+            if let Some(rt) = db_refresh_token.filter(|s| !s.trim().is_empty()) {
+                if let Ok(new_tok) = refresh_pkce_token(client, rt).await {
+                    active_token = new_tok;
+                    ensure_native_player(&active_token).await?
+                } else {
+                    return Err(first_err);
+                }
+            } else {
+                return Err(first_err);
+            }
         }
-        if pending_done {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-        waited_login += 1;
-    }
-
-    let (token, client_token) = {
-        let st = SP_STATE.lock();
-        (
-            st.token.clone().unwrap_or_else(|| db_token.to_string()),
-            st.client_token.clone().or_else(|| db_ct.map(str::to_string)),
-        )
     };
 
-    let _ = client;
-    Ok((token, client_token))
+    let sp_id = librespot::core::spotify_id::SpotifyId::from_base62(&track.external_id)
+        .map_err(|_| format!("Invalid Spotify track ID: {}", track.external_id))?;
+    let uri = librespot::core::SpotifyUri::Track { id: sp_id };
+
+    if let Some(prev_tx) = ACTIVE_PCM_TX.lock().take() {
+        let _ = prev_tx.send(PcmMsg::End);
+    }
+
+    let (tx, rx) = std::sync::mpsc::sync_channel::<PcmMsg>(64);
+    *ACTIVE_PCM_TX.lock() = Some(tx);
+
+    engine.play_pcm_stream(&track.id, track.duration_ms, "OGG", 320, rx)?;
+    NATIVE_ACTIVE.store(true, Ordering::SeqCst);
+    player.load(uri, true, 0);
+
+    Ok((active_token, db_ct.map(str::to_string)))
+}
+
+pub async fn refresh_pkce_token(client: &Client, refresh_token: &str) -> Result<String, String> {
+    let cid = get_effective_client_id();
+    let resp = client
+        .post("https://accounts.spotify.com/api/token")
+        .form(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh_token),
+            ("client_id", cid.as_str()),
+        ])
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Spotify token refresh HTTP {}", resp.status()));
+    }
+    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    json.get("access_token")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .ok_or_else(|| "Missing access_token in refresh response".to_string())
 }
 
 pub fn is_active() -> bool {
-    SP_STATE.lock().active
+    NATIVE_ACTIVE.load(Ordering::SeqCst)
 }
 
 pub fn stop(_client: &Client) {
-    let was_active = {
-        let mut st = SP_STATE.lock();
-        let wa = st.active;
-        st.active = false;
-        st.is_playing = false;
-        st.position_ms = 0;
-        st.pending_play_id = None;
-        wa
-    };
-    if was_active {
-        if let Some(app) = APP_HANDLE.get() {
-            if let Some(w) = app.get_webview_window("sp_player") {
-                let _ = w.eval("window.__awaseSpSetPlaying && window.__awaseSpSetPlaying(false);");
-            }
+    NATIVE_ACTIVE.store(false, Ordering::SeqCst);
+    if let Some(tx) = ACTIVE_PCM_TX.lock().take() {
+        let _ = tx.send(PcmMsg::End);
+    }
+    if let Some(guard) = native_player_store().try_lock().ok() {
+        if let Some((_, _, ref player)) = *guard {
+            player.stop();
         }
     }
 }
 
 pub fn pause(_client: &Client) {
-    SP_STATE.lock().is_playing = false;
-    if let Some(app) = APP_HANDLE.get() {
-        if let Some(w) = app.get_webview_window("sp_player") {
-            let _ = w.eval("window.__awaseSpSetPlaying && window.__awaseSpSetPlaying(false);");
+    if let Ok(guard) = native_player_store().try_lock() {
+        if let Some((_, _, ref player)) = *guard {
+            player.pause();
         }
     }
 }
 
 pub fn resume(_client: &Client) {
-    {
-        let mut st = SP_STATE.lock();
-        st.is_playing = true;
-        st.last_update_ts = now_ms();
-    }
-    if let Some(app) = APP_HANDLE.get() {
-        if let Some(w) = app.get_webview_window("sp_player") {
-            let _ = w.eval("window.__awaseSpSetPlaying && window.__awaseSpSetPlaying(true);");
+    if let Ok(guard) = native_player_store().try_lock() {
+        if let Some((_, _, ref player)) = *guard {
+            player.play();
         }
     }
 }
 
-pub fn seek(_client: &Client, position_ms: u64) {
-    let dur = {
-        let mut st = SP_STATE.lock();
-        st.position_ms = position_ms;
-        st.last_update_ts = now_ms();
-        st.duration_ms
-    };
-    let ratio = if dur > 0 {
-        (position_ms as f64 / dur as f64).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    if let Some(app) = APP_HANDLE.get() {
-        if let Some(w) = app.get_webview_window("sp_player") {
-            let _ = w.eval(&format!(
-                "window.__awaseSpSeek && window.__awaseSpSeek({}, {});",
-                position_ms, ratio
-            ));
+pub fn seek(engine: &Arc<AudioEngine>, position_ms: u64) {
+    if let Some(tx) = ACTIVE_PCM_TX.lock().as_ref() {
+        let _ = tx.send(PcmMsg::Reset);
+    }
+    if let Ok(guard) = native_player_store().try_lock() {
+        if let Some((_, _, ref player)) = *guard {
+            player.seek(position_ms.min(u32::MAX as u64) as u32);
         }
     }
+    engine.set_position_ms(position_ms);
 }
 
-pub fn set_volume(_client: &Client, volume: f32) {
-    let v = volume.clamp(0.0, 1.0);
-    SP_STATE.lock().target_volume = v;
-    if let Some(app) = APP_HANDLE.get() {
-        if let Some(w) = app.get_webview_window("sp_player") {
-            let _ = w.eval(&format!("window.__awaseSpSetVolume && window.__awaseSpSetVolume({});", v));
-        }
-    }
-}
+pub fn set_volume(_client: &Client, _volume: f32) {}
 
 pub fn overlay_telemetry(base: AudioTelemetry) -> AudioTelemetry {
-    let st = SP_STATE.lock();
-    if !st.active {
-        return base;
-    }
-    let elapsed = if st.is_playing && st.last_update_ts > 0 {
-        now_ms().saturating_sub(st.last_update_ts).min(1500)
-    } else {
-        0
-    };
-    let pos = (st.position_ms + elapsed).min(st.duration_ms.max(st.position_ms + elapsed));
-    let mut spec = [0.0f32; 32];
-    if st.is_playing {
-        let t = now_ms() as f32 * 0.004;
-        for (i, v) in spec.iter_mut().enumerate() {
-            let wave = ((t + i as f32 * 0.45).sin() * 0.5 + 0.5) * 0.42;
-            *v = (0.12 + wave).min(0.85);
-        }
-    }
-    AudioTelemetry {
-        is_playing: st.is_playing,
-        current_track_id: st.track_id.clone(),
-        position_ms: pos,
-        duration_ms: st.duration_ms,
-        sample_rate_hz: 44100,
-        channels: 2,
-        codec: "SPOTIFY".to_string(),
-        bitrate_kbps: 256,
-        device_name: base.device_name,
-        volume: base.volume,
-        muted: base.muted,
-        spectrum: spec.to_vec(),
-        rms_left: if st.is_playing { 0.35 } else { 0.0 },
-        rms_right: if st.is_playing { 0.35 } else { 0.0 },
-        peak: if st.is_playing { 0.45 } else { 0.0 },
-    }
+    base
 }

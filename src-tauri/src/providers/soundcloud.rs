@@ -37,6 +37,7 @@ pub fn get_ru_bypass_state() -> (u8, bool) {
 }
 
 pub async fn resolve_client_id(client: &Client, cached: Option<&str>) -> Result<String, String> {
+    let client = &crate::providers::bypass_client(client);
     let mem = CACHED_CLIENT_ID.get_or_init(|| parking_lot::Mutex::new(None));
     if let Some(ref cid) = *mem.lock() {
         if !cid.trim().is_empty() {
@@ -115,6 +116,7 @@ pub async fn search_tracks(
     client_id: &str,
     query: &str,
 ) -> Result<Vec<Track>, String> {
+    let client = &crate::providers::bypass_client(client);
     let resp = client
         .get(format!("{}/search/tracks", SC_API))
         .query(&[("q", query), ("client_id", client_id), ("limit", "20")])
@@ -140,6 +142,7 @@ pub async fn sync_likes(
     profile_handle: Option<&str>,
     token: Option<&str>,
 ) -> Result<Vec<Track>, String> {
+    let client = &crate::providers::bypass_client(client);
     let mut active_cid = client_id.to_string();
     let base_url = if let Some(tok) = token {
         let me_resp = client
@@ -298,6 +301,7 @@ pub async fn set_track_like(
     track_id: &str,
     liked: bool,
 ) -> Result<(), String> {
+    let client = &crate::providers::bypass_client(client);
     let Some(tok) = token.filter(|t| !t.trim().is_empty()) else {
         return Ok(());
     };
@@ -339,6 +343,7 @@ pub async fn fetch_my_wave(
     seed_ids: &[String],
 ) -> Result<Vec<Track>, String> {
     use rand::seq::SliceRandom;
+    let client = &crate::providers::bypass_client(client);
 
     let mut active_cid = client_id.to_string();
     let mut seeds = seed_ids.to_vec();
@@ -685,6 +690,7 @@ pub async fn resolve_and_download(
     external_id: &str,
     track_id: &str,
 ) -> Result<PathBuf, String> {
+    let client = &crate::providers::bypass_client(client);
     std::fs::create_dir_all(cache_dir).map_err(|e| e.to_string())?;
     let safe_id: String = track_id
         .chars()
@@ -968,6 +974,7 @@ async fn download_via_range_chunks(client: &Client, url: &str) -> Result<Vec<u8>
 }
 
 pub async fn fetch_stream_bytes(client: &Client, url: &str) -> Result<Vec<u8>, String> {
+    let client = &crate::providers::bypass_client(client);
     let mode = RU_BYPASS_MODE.load(Ordering::Relaxed);
     let use_range_directly = mode == 1 || (mode == 0 && RU_TRIPPED.load(Ordering::Relaxed));
     if use_range_directly {
@@ -1195,6 +1202,7 @@ pub async fn search_playlists(
     client_id: &str,
     query: &str,
 ) -> Result<Vec<crate::models::Playlist>, String> {
+    let client = &crate::providers::bypass_client(client);
     let resp = client
         .get("https://api-v2.soundcloud.com/search/playlists")
         .query(&[("q", query), ("client_id", client_id), ("limit", "12")])
@@ -1245,6 +1253,7 @@ pub async fn fetch_playlist_tracks(
     playlist_id: &str,
     oauth_token: Option<&str>,
 ) -> Result<Vec<Track>, String> {
+    let client = &crate::providers::bypass_client(client);
     let pid = playlist_id.strip_prefix("sc_pl_").unwrap_or(playlist_id);
     let mut urls = Vec::new();
     if pid.contains("system-playlists") {
@@ -1377,6 +1386,7 @@ pub async fn fetch_mixed_selections(
     client_id: &str,
     oauth_token: Option<&str>,
 ) -> Result<Vec<crate::models::Playlist>, String> {
+    let client = &crate::providers::bypass_client(client);
     let mut mixed_for = Vec::new();
     let mut personal = Vec::new();
     let mut fallback = Vec::new();

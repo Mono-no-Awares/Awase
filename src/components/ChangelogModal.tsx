@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Новый дизайн Awase Violet, иконка и тосты",
-    desc: "Обновлённая иконка приложения и фирменная тема Awase Violet по умолчанию (с опцией подстройки под обложку), прозрачное стекло в Resonance и компактные тосты сверху по центру.",
+    title: "Стабильный релиз и полная полировка интерфейса",
+    desc: "Отполированы все экраны и элементы GUI: сбалансированный сайдбар и стандартный масштаб текста, исправленные переключатели и фильтры, а также аккуратный индикатор играющего трека в библиотеке.",
   },
   {
-    title: "Лёгкая OAuth-авторизация SoundCloud и персональные миксы",
-    desc: "Встроенный вход в аккаунт SoundCloud для загрузки персональных миксов (Mixed for You), секционное разделение платформ в «Твоих миксах», параллакс-эффект карточек и отдельный экран микса с кнопкой «Назад».",
+    title: "Галерея плейлистов и переименование",
+    desc: "Открывайте плейлисты в отдельной красивой галерее в Библиотеке с обложками, быстрым поиском и созданием, а также переименовывайте локальные плейлисты в один клик.",
   },
   {
-    title: "Переработка Настроек, Эквалайзера и Очереди",
-    desc: "Двухколоночный интерфейс настроек с разделением на «Воспроизведение и вывод» и «Эквалайзер и DSP», перенос Discord RPC в «Система», перетаскивание треков в очереди (drag & drop) и превью шрифтов.",
+    title: "Бесплатный кросс-платформенный импорт из Spotify",
+    desc: "Вставьте ссылку на публичный плейлист Spotify — Awase найдёт точные копии треков на ваших подключённых сервисах или в SoundCloud без подписки и входа в аккаунт.",
   },
   {
-    title: "Stats и обновлённая Карта галактики",
-    desc: "Полный экран для Galaxy Map с цветами звёзд по платформам, легендой, пульсацией текущего трека и улучшенными подписями, а также аватарки артистов и активность библиотеки в Stats.",
+    title: "Resonance: 3D-обложка, визуализаторы и адаптивный цвет",
+    desc: "Магнитный 3D-наклон обложки со скользящим бликом, саб-басовое дыхание, стеклянная фаска, обновлённые визуализаторы Prism, Silk и Liquid Aurora, а также цвет элементов Resonance и Lyrics всегда в тон обложке.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "New Awase Violet Theme, App Icon & Top Toasts",
-    desc: "Refreshed Awase app icon and signature Awase Violet static theme by default (with optional Cover-Adaptive mode), true glassmorphism in Resonance, and compact top-center toast notifications.",
+    title: "Stable Release & Full GUI Polish",
+    desc: "Polished every screen and control across Awase: balanced sidebar and Standard text scale, clean switches and search filters, and a refined mini-equalizer playing indicator.",
   },
   {
-    title: "SoundCloud OAuth Sign-In & Personalized Mixes",
-    desc: "Built-in SoundCloud sign-in to unlock personalized Mixed for You playlists, platform sections in Your Mixes, smooth card parallax, and a dedicated playlist/mix view with Back navigation.",
+    title: "Playlists Gallery & Instant Renaming",
+    desc: "Browse your playlists in a dedicated Library gallery view with covers, quick filtering, and inline creation, plus one-click renaming for custom playlists.",
   },
   {
-    title: "Redesigned Settings, Equalizer & Queue",
-    desc: "Clean two-column Settings separating Playback & Output from Equalizer & DSP, Discord RPC moved to System, live font previews, drag-and-drop Queue reordering, and compact EQ faders.",
+    title: "Free Cross-Platform Spotify Playlist Import",
+    desc: "Paste any public Spotify playlist link and Awase matches each track on your connected services or SoundCloud for free — no Spotify login or Premium required.",
   },
   {
-    title: "Stats Dashboard & Full-Canvas Galaxy Map",
-    desc: "Expanded borderless Galaxy Map with platform-colored stars, source legend, radar pulse on the playing track, and artist avatars + weekly library activity in Stats.",
+    title: "Resonance: 3D Cover Physics, Upgraded Visualizers & Cover Sync",
+    desc: "Magnetic 3D cover tilt with counter-phase glare, sub-bass breathing, 1px acrylic rim, upgraded Prism, Silk & Liquid Aurora visualizers, and cover-adaptive colors in Resonance & Lyrics.",
   },
 ];
 

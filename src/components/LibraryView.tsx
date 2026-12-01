@@ -43,6 +43,7 @@ interface LibraryViewProps {
   onClearLibrary: () => void;
   onRescanLocal?: () => void;
   onAddLocalFolder?: () => void;
+  onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
@@ -69,6 +70,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onUpdatePlaylistCover,
   onDeleteTracks,
   onClearLibrary,
+  onOpenArtist,
 }) => {
   const [localFilter, setLocalFilter] = useState("");
   const [sortField, setSortField] = useState<SortField>("added");
@@ -706,6 +708,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           onQueueTrack={onQueueTrack}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
+          onOpenArtist={onOpenArtist}
           onRemoveFromPlaylist={
             selectedPlaylist && onRemoveFromPlaylist
               ? (tr) => onRemoveFromPlaylist(selectedPlaylist.id, tr)

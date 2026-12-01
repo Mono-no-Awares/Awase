@@ -1,0 +1,2062 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+import type {
+  AppLanguage,
+  AudioTelemetry,
+  Playlist,
+  SoundCloudProfile,
+  SourceKind,
+  SourceStatus,
+  Track,
+} from "../types";
+import type { CoverPalette } from "../lib/colorExtract";
+import { api } from "../lib/ipc";
+import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
+import {
+  IconCheck,
+  IconHeart,
+  IconLibrary,
+  IconPause,
+  IconPlay,
+  IconPlaylistAdd,
+  IconPlus,
+  IconRefresh,
+  IconSearch,
+  IconSources,
+  IconSparkles,
+  SourceIcon,
+} from "./AwaseIcons";
+import { TrackList } from "./TrackList";
+
+type BannerPresetId = "aurora" | "sunset" | "obsidian" | "cyber" | "ocean" | "crimson";
+type AvatarShape = "circle" | "squircle";
+type VisualizerMode = "off" | "bars" | "wave" | "aurora";
+type ProfileAccentId =
+  | "auto"
+  | "cyan"
+  | "violet"
+  | "rose"
+  | "emerald"
+  | "amber"
+  | "orange"
+  | "gradient";
+type BannerHeight = "compact" | "standard" | "tall";
+
+interface PrivacySettings {
+  showLikedTracks: boolean;
+  showConnectedSources: boolean;
+  showStats: boolean;
+  showBio: boolean;
+}
+
+interface ProfileCustomization {
+  bannerType: "preset" | "custom";
+  bannerPreset: BannerPresetId;
+  bannerImage: string | null;
+  bannerBlur: number;
+  bannerDim: number;
+  bannerHeight: BannerHeight;
+  avatarRing: boolean;
+  avatarShape: AvatarShape;
+  visualizer: VisualizerMode;
+  accentColor: ProfileAccentId;
+  accentGradientFrom: string;
+  accentGradientTo: string;
+  parallaxEnabled: boolean;
+  autoPlayFeatured: boolean;
+  featuredTrack: Track | null;
+  customAvatar: string | null;
+  customName: string;
+  customHandle: string;
+  customStatus: string;
+  customBio: string;
+}
+
+interface RemoteProfileData {
+  uid: number;
+  handle: string | null;
+  displayName: string;
+  avatarUrl: string | null;
+  status: string | null;
+  bio: string | null;
+  customization: Partial<ProfileCustomization>;
+  connectedSources: string[];
+  likedTracks: Track[];
+  stats: { likedCount: number; sourcesCount: number } | null;
+  profileLikesCount?: number;
+  likedByMe?: boolean;
+}
+
+const PROFILE_API_URL = (
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_AWASE_PROFILE_API ||
+  "https://awase-profiles.awase-music.workers.dev"
+)
+  .trim()
+  .replace(/\/+$/, "");
+
+const STORAGE_CUSTOM_KEY = "awase_profile_custom_v2";
+const STORAGE_PRIVACY_KEY = "awase_profile_privacy_v2";
+const STORAGE_CLOUD_UID_KEY = "awase_profile_cloud_uid_v1";
+const STORAGE_CLOUD_JWT_KEY = "awase_profile_jwt_v1";
+
+const DEFAULT_PRIVACY: PrivacySettings = {
+  showLikedTracks: true,
+  showConnectedSources: false,
+  showStats: false,
+  showBio: true,
+};
+
+const DEFAULT_CUSTOMIZATION: ProfileCustomization = {
+  bannerType: "preset",
+  bannerPreset: "aurora",
+  bannerImage: null,
+  bannerBlur: 8,
+  bannerDim: 50,
+  bannerHeight: "standard",
+  avatarRing: true,
+  avatarShape: "circle",
+  visualizer: "bars",
+  accentColor: "auto",
+  accentGradientFrom: "#22d3ee",
+  accentGradientTo: "#a855f7",
+  parallaxEnabled: false,
+  autoPlayFeatured: false,
+  featuredTrack: null,
+  customAvatar: null,
+  customName: "",
+  customHandle: "",
+  customStatus: "",
+  customBio: "",
+};
+
+const GRADIENT_PRESETS: Array<{ from: string; to: string; label: string }> = [
+  { from: "#22d3ee", to: "#a855f7", label: "Cyber" },
+  { from: "#ff5500", to: "#ec4899", label: "Sunset" },
+  { from: "#10b981", to: "#38bdf8", label: "Aurora" },
+  { from: "#f43f5e", to: "#f59e0b", label: "Solar" },
+];
+
+function hexToRgbStr(hex: string, fallback = "34, 211, 238"): string {
+  const clean = hex.replace("#", "").trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `${r}, ${g}, ${b}`;
+}
+
+const ACCENT_MAP: Record<
+  ProfileAccentId,
+  { labelRu: string; labelEn: string; rgb: string; hex: string }
+> = {
+  auto: {
+    labelRu: "Авто",
+    labelEn: "Auto",
+    rgb: "var(--awase-accent-rgb)",
+    hex: "rgb(var(--awase-accent-rgb))",
+  },
+  cyan: { labelRu: "Неон", labelEn: "Cyan", rgb: "34, 211, 238", hex: "#22d3ee" },
+  violet: { labelRu: "Аметист", labelEn: "Violet", rgb: "168, 85, 247", hex: "#a855f7" },
+  rose: { labelRu: "Рубин", labelEn: "Rose", rgb: "244, 63, 94", hex: "#f43f5e" },
+  emerald: { labelRu: "Изумруд", labelEn: "Emerald", rgb: "16, 185, 129", hex: "#10b981" },
+  amber: { labelRu: "Янтарь", labelEn: "Amber", rgb: "245, 158, 11", hex: "#f59e0b" },
+  orange: { labelRu: "SC", labelEn: "SC", rgb: "255, 85, 0", hex: "#ff5500" },
+  gradient: { labelRu: "Градиент", labelEn: "Gradient", rgb: "34, 211, 238", hex: "#22d3ee" },
+};
+
+const BANNER_PRESETS: Record<
+  BannerPresetId,
+  { labelRu: string; labelEn: string; style: string; swatch: string }
+> = {
+  aurora: {
+    labelRu: "Аврора",
+    labelEn: "Aurora",
+    style:
+      "radial-gradient(circle at 20% 25%, rgba(var(--awase-accent-rgb), 0.45), transparent 55%), radial-gradient(circle at 80% 70%, rgba(16, 185, 129, 0.28), transparent 52%), linear-gradient(135deg, #060a0d 0%, #080b10 100%)",
+    swatch: "linear-gradient(135deg, rgb(var(--awase-accent-rgb)), #10b981)",
+  },
+  sunset: {
+    labelRu: "Закат",
+    labelEn: "Sunset",
+    style:
+      "radial-gradient(circle at 18% 22%, rgba(255, 85, 0, 0.45), transparent 52%), radial-gradient(circle at 82% 28%, rgba(236, 72, 153, 0.35), transparent 50%), linear-gradient(135deg, #16090b 0%, #09090d 55%, #120816 100%)",
+    swatch: "linear-gradient(135deg, #ff5500, #ec4899)",
+  },
+  obsidian: {
+    labelRu: "Обсидиан",
+    labelEn: "Obsidian",
+    style:
+      "radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.12), transparent 58%), linear-gradient(160deg, #141418 0%, #050507 70%)",
+    swatch: "linear-gradient(135deg, #3f3f46, #09090b)",
+  },
+  cyber: {
+    labelRu: "Неон",
+    labelEn: "Neon",
+    style:
+      "radial-gradient(circle at 15% 80%, rgba(168, 85, 247, 0.4), transparent 52%), radial-gradient(circle at 85% 20%, rgba(34, 211, 238, 0.35), transparent 52%), linear-gradient(135deg, #0b0614 0%, #060b12 100%)",
+    swatch: "linear-gradient(135deg, #a855f7, #22d3ee)",
+  },
+  ocean: {
+    labelRu: "Глубина",
+    labelEn: "Ocean",
+    style:
+      "radial-gradient(circle at 25% 20%, rgba(56, 189, 248, 0.38), transparent 55%), radial-gradient(circle at 75% 75%, rgba(99, 102, 241, 0.34), transparent 52%), linear-gradient(135deg, #050a12 0%, #07070b 100%)",
+    swatch: "linear-gradient(135deg, #38bdf8, #6366f1)",
+  },
+  crimson: {
+    labelRu: "Рубин",
+    labelEn: "Crimson",
+    style:
+      "radial-gradient(circle at 22% 30%, rgba(244, 63, 94, 0.4), transparent 55%), radial-gradient(circle at 85% 65%, rgba(251, 146, 60, 0.28), transparent 50%), linear-gradient(135deg, #15060a 0%, #070609 100%)",
+    swatch: "linear-gradient(135deg, #f43f5e, #fb923c)",
+  },
+};
+
+function sanitizeInput(val: string, maxLen: number): string {
+  return val
+    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF<>]/g, "")
+    .slice(0, maxLen);
+}
+
+function sanitizeHandle(val: string): string {
+  return val.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
+}
+
+function safeParseJson<T>(raw: string): T | null {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function loadJsonStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return { ...fallback, ...JSON.parse(raw) };
+  } catch {
+    return fallback;
+  }
+}
+
+function loadStoredCloudUid(): number | null {
+  try {
+    localStorage.removeItem("awase_profile_local_uid_v1");
+    const existing = localStorage.getItem(STORAGE_CLOUD_UID_KEY);
+    if (existing && /^\d+$/.test(existing)) {
+      return Number(existing);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function compressDataUrl(
+  rawUrl: string,
+  targetW: number,
+  targetH: number,
+  quality: number,
+  cropSquare: boolean
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      let w = targetW;
+      let h = targetH;
+      let sx = 0;
+      let sy = 0;
+      let sw = img.width;
+      let sh = img.height;
+
+      if (cropSquare) {
+        const side = Math.min(img.width, img.height);
+        sx = (img.width - side) / 2;
+        sy = (img.height - side) / 2;
+        sw = side;
+        sh = side;
+      } else {
+        const ratio = Math.min(targetW / img.width, targetH / img.height, 1);
+        w = Math.max(1, Math.round(img.width * ratio));
+        h = Math.max(1, Math.round(img.height * ratio));
+      }
+
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("Canvas unavailable"));
+        return;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+      const webp = canvas.toDataURL("image/webp", quality);
+      if (webp.startsWith("data:image/webp")) {
+        resolve(webp);
+      } else {
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      }
+    };
+    img.onerror = () => reject(new Error("Failed to decode image"));
+    img.src = rawUrl;
+  });
+}
+
+const ProfileBannerVisualizer: React.FC<{
+  mode: VisualizerMode;
+  spectrum: number[];
+  peak: number;
+  isPlaying: boolean;
+  accentRgb: string;
+  accentRgb2?: string | null;
+}> = ({ mode, spectrum, peak, isPlaying, accentRgb, accentRgb2 = null }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const specRef = useRef<number[]>(spectrum);
+  const peakRef = useRef<number>(peak);
+  const playingRef = useRef<boolean>(isPlaying);
+
+  specRef.current = spectrum;
+  peakRef.current = peak;
+  playingRef.current = isPlaying;
+
+  useEffect(() => {
+    if (mode === "off") return;
+    let raf = 0;
+    let phase = 0;
+    const smooth = new Float32Array(48);
+
+    const draw = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w > 0 && h > 0 && (canvas.width !== w * dpr || canvas.height !== h * dpr)) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const resolvedRgb = accentRgb.startsWith("var(")
+        ? getComputedStyle(document.documentElement)
+            .getPropertyValue("--awase-accent-rgb")
+            .trim() || "56, 189, 248"
+        : accentRgb;
+
+      const spec = specRef.current;
+      const active = playingRef.current;
+      phase += active ? 0.045 + peakRef.current * 0.06 : 0.012;
+
+      for (let i = 0; i < smooth.length; i++) {
+        const idx = Math.min(spec.length - 1, Math.floor((i / smooth.length) * spec.length));
+        const target = active
+          ? Math.max(0.06, Math.min(1, (spec[idx] ?? 0) * 1.45))
+          : 0.06 + Math.sin(phase + i * 0.35) * 0.03;
+        smooth[i] += (target - smooth[i]) * 0.22;
+      }
+
+      if (mode === "bars") {
+        const count = smooth.length;
+        const gap = 4;
+        const barW = Math.max(2, (w - gap * (count - 1)) / count);
+        for (let i = 0; i < count; i++) {
+          const val = smooth[i];
+          const bh = Math.max(3, val * (h * 0.85));
+          const x = i * (barW + gap);
+          const y = h - bh;
+          if (accentRgb2) {
+            const grad = ctx.createLinearGradient(0, y, 0, h);
+            grad.addColorStop(0, `rgba(${resolvedRgb}, ${0.28 + val * 0.6})`);
+            grad.addColorStop(1, `rgba(${accentRgb2}, ${0.18 + val * 0.45})`);
+            ctx.fillStyle = grad;
+          } else {
+            ctx.fillStyle = `rgba(${resolvedRgb}, ${0.22 + val * 0.55})`;
+          }
+          ctx.beginPath();
+          ctx.roundRect(x, y, barW, bh + 4, 3);
+          ctx.fill();
+        }
+      } else if (mode === "wave") {
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (let i = 0; i <= smooth.length; i++) {
+          const x = (i / smooth.length) * w;
+          const v = smooth[Math.min(i, smooth.length - 1)];
+          const y = h - 8 - v * (h * 0.72) - Math.sin(phase * 1.3 + i * 0.4) * 4;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, `rgba(${resolvedRgb}, 0.42)`);
+        grad.addColorStop(1, `rgba(${accentRgb2 || resolvedRgb}, 0.04)`);
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.beginPath();
+        for (let i = 0; i <= smooth.length; i++) {
+          const x = (i / smooth.length) * w;
+          const v = smooth[Math.min(i, smooth.length - 1)];
+          const y = h - 8 - v * (h * 0.72) - Math.sin(phase * 1.3 + i * 0.4) * 4;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        if (accentRgb2) {
+          const strokeGrad = ctx.createLinearGradient(0, 0, w, 0);
+          strokeGrad.addColorStop(0, `rgba(${resolvedRgb}, 0.9)`);
+          strokeGrad.addColorStop(1, `rgba(${accentRgb2}, 0.9)`);
+          ctx.strokeStyle = strokeGrad;
+        } else {
+          ctx.strokeStyle = `rgba(${resolvedRgb}, 0.85)`;
+        }
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (mode === "aurora") {
+        for (let layer = 0; layer < 2; layer++) {
+          ctx.beginPath();
+          ctx.moveTo(0, h);
+          for (let x = 0; x <= w; x += 14) {
+            const norm = x / w;
+            const idx = Math.min(smooth.length - 1, Math.floor(norm * smooth.length));
+            const amp = smooth[idx] * (h * 0.65);
+            const y =
+              h -
+              10 -
+              amp -
+              Math.sin(norm * 6 + phase * (layer === 0 ? 1.1 : -0.8) + layer * 1.8) * 10;
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(w, h);
+          ctx.closePath();
+          const grad = ctx.createLinearGradient(0, 0, w, 0);
+          grad.addColorStop(0, `rgba(${resolvedRgb}, ${layer === 0 ? 0.3 : 0.18})`);
+          grad.addColorStop(0.5, `rgba(255, 255, 255, ${layer === 0 ? 0.14 : 0.08})`);
+          grad.addColorStop(1, `rgba(${accentRgb2 || resolvedRgb}, ${layer === 0 ? 0.28 : 0.16})`);
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+      raf = requestAnimationFrame(draw);
+    };
+
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [mode, accentRgb, accentRgb2]);
+
+  if (mode === "off") return null;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="absolute bottom-0 left-0 right-0 w-full h-24 pointer-events-none opacity-85"
+    />
+  );
+};
+
+interface AwaseProfileViewProps {
+  language: AppLanguage;
+  statuses: SourceStatus[];
+  tracks: Track[];
+  playlists: Playlist[];
+  currentTrackId: string | null;
+  isPlaying: boolean;
+  telemetry: AudioTelemetry;
+  coverPalette: CoverPalette;
+  onPlayTrack: (track: Track, list: Track[]) => void;
+  onToggleLike: (trackId: string, track?: Track) => void;
+  onQueueTrack: (track: Track) => void;
+  onAddToPlaylist: (playlistId: string, track: Track) => void;
+  onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
+  onOpenSources: () => void;
+  onOpenExternalUrl: (url: string) => void;
+}
+
+export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
+  language,
+  statuses,
+  tracks,
+  playlists,
+  currentTrackId,
+  isPlaying,
+  telemetry,
+  coverPalette,
+  onPlayTrack,
+  onToggleLike,
+  onQueueTrack,
+  onAddToPlaylist,
+  onOpenArtist,
+  onOpenSources,
+}) => {
+  const isRu = language === "ru";
+  const scConnected = statuses.some((s) => s.source === "soundcloud" && s.connected);
+
+  const [scProfile, setScProfile] = useState<SoundCloudProfile | null>(null);
+  const [custom, setCustom] = useState<ProfileCustomization>(() =>
+    loadJsonStorage(STORAGE_CUSTOM_KEY, DEFAULT_CUSTOMIZATION)
+  );
+  const [privacy, setPrivacy] = useState<PrivacySettings>(() =>
+    loadJsonStorage(STORAGE_PRIVACY_KEY, DEFAULT_PRIVACY)
+  );
+  const [uid, setUid] = useState<number | null>(() => loadStoredCloudUid());
+  const [jwt, setJwt] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(STORAGE_CLOUD_JWT_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncRetryNonce, setSyncRetryNonce] = useState(0);
+  const [ownProfileLikesCount, setOwnProfileLikesCount] = useState(0);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const retryCountRef = useRef(0);
+
+  const [activeTab, setActiveTab] = useState<"likes" | "services" | "playlists">("likes");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<"visual" | "identity" | "privacy">("visual");
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [uidQuery, setUidQuery] = useState("");
+  const [viewingRemote, setViewingRemote] = useState<RemoteProfileData | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [copiedUid, setCopiedUid] = useState(false);
+  const [parallaxOffset, setParallaxOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const [nameDraft, setNameDraft] = useState(custom.customName);
+  const [handleDraft, setHandleDraft] = useState(custom.customHandle);
+  const [statusDraft, setStatusDraft] = useState(custom.customStatus);
+  const [bioDraft, setBioDraft] = useState(custom.customBio);
+  const [trackPickQuery, setTrackPickQuery] = useState("");
+  const lastPayloadRef = useRef<string>("");
+  const autoPlayedRef = useRef<string | null>(null);
+
+  const updateCustom = useCallback((patch: Partial<ProfileCustomization>) => {
+    setCustom((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(next));
+      } catch {
+        return next;
+      }
+      return next;
+    });
+  }, []);
+
+  const updatePrivacy = useCallback((patch: Partial<PrivacySettings>) => {
+    setPrivacy((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(STORAGE_PRIVACY_KEY, JSON.stringify(next));
+      } catch {
+        return next;
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!scConnected) return;
+    api.getSoundcloudProfile().then(setScProfile).catch(() => {});
+  }, [scConnected]);
+
+  const connectedSources = useMemo(
+    () => SOURCE_ORDER.filter((id) => statuses.some((s) => s.source === id && s.connected)),
+    [statuses]
+  );
+
+  const localLikedTracks = useMemo(() => tracks.filter((t) => t.liked), [tracks]);
+
+  const ownDisplayName =
+    custom.customName.trim() ||
+    scProfile?.username ||
+    statuses.find((s) => s.connected && s.accountLabel)?.accountLabel ||
+    "Awase Listener";
+
+  const ownAvatarUrl = custom.customAvatar ?? scProfile?.avatarUrl ?? null;
+  const ownBio = custom.customBio.trim() || scProfile?.description || "";
+
+  useEffect(() => {
+    if (!PROFILE_API_URL) return;
+    let cancelled = false;
+    let retryTimer: number | null = null;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        if (!cancelled) setSyncBusy(true);
+        let token = jwt;
+        if (!token) {
+          const authPairs = await api.getProfileAuthTokens();
+          if (!authPairs || authPairs.length === 0) {
+            if (!cancelled) setSyncBusy(false);
+            return;
+          }
+          let authedUid: number | null = null;
+          let hasSavedRemote = false;
+          let lastAuthErr = "";
+          for (const [provider, provToken] of authPairs) {
+            const [authStatus, authText] = await api.profileApiRequest(
+              `${PROFILE_API_URL}/api/auth/verify`,
+              "POST",
+              null,
+              JSON.stringify({ provider, token: provToken })
+            );
+            const authParsed = safeParseJson<{
+              token?: string;
+              uid?: number;
+              hasSavedRemote?: boolean;
+              error?: string;
+            }>(authText);
+            if (authStatus >= 200 && authStatus < 300 && authParsed?.token) {
+              token = authParsed.token;
+              authedUid = authParsed.uid ?? null;
+              hasSavedRemote = Boolean(authParsed.hasSavedRemote);
+              break;
+            }
+            lastAuthErr = authParsed?.error || `HTTP ${authStatus}`;
+          }
+          if (!token || cancelled) {
+            if (!cancelled) {
+              setSyncError(lastAuthErr || (isRu ? "Ошибка авторизации" : "Auth failed"));
+              setSyncBusy(false);
+            }
+            return;
+          }
+          setJwt(token);
+          try {
+            localStorage.setItem(STORAGE_CLOUD_JWT_KEY, token);
+            if (authedUid !== null) {
+              setUid(authedUid);
+              localStorage.setItem(STORAGE_CLOUD_UID_KEY, String(authedUid));
+            }
+          } catch {
+            return;
+          }
+          if (hasSavedRemote) {
+            const [meStatus, meText] = await api.profileApiRequest(
+              `${PROFILE_API_URL}/api/profile/me`,
+              "GET",
+              token
+            );
+            const meParsed = safeParseJson<{
+              profile?: RemoteProfileData & { privacy?: Partial<PrivacySettings> };
+            }>(meText);
+            const authedProfile = meStatus >= 200 && meStatus < 300 ? meParsed?.profile : null;
+            if (authedProfile && !cancelled) {
+              const mergedCustom: ProfileCustomization = {
+                ...DEFAULT_CUSTOMIZATION,
+                ...authedProfile.customization,
+                customAvatar:
+                  authedProfile.avatarUrl && authedProfile.avatarUrl.startsWith("data:")
+                    ? authedProfile.avatarUrl
+                    : custom.customAvatar,
+                customName: custom.customName || authedProfile.displayName || "",
+                customHandle: custom.customHandle || authedProfile.handle || "",
+                customStatus: custom.customStatus || authedProfile.status || "",
+                customBio: custom.customBio || authedProfile.bio || "",
+              };
+              const mergedPrivacy: PrivacySettings = {
+                ...DEFAULT_PRIVACY,
+                ...(authedProfile.privacy || {}),
+              };
+              updateCustom(mergedCustom);
+              updatePrivacy(mergedPrivacy);
+              setNameDraft(mergedCustom.customName);
+              setHandleDraft(mergedCustom.customHandle);
+              setStatusDraft(mergedCustom.customStatus);
+              setBioDraft(mergedCustom.customBio);
+            }
+          }
+        }
+
+        const payloadObj = {
+          handle: custom.customHandle.trim() || null,
+          displayName: ownDisplayName,
+          avatarUrl: ownAvatarUrl,
+          bio: ownBio || null,
+          status: custom.customStatus.trim() || null,
+          customization: {
+            bannerType: custom.bannerType,
+            bannerPreset: custom.bannerPreset,
+            bannerImage: custom.bannerImage,
+            bannerBlur: custom.bannerBlur,
+            bannerDim: custom.bannerDim,
+            bannerHeight: custom.bannerHeight,
+            avatarRing: custom.avatarRing,
+            avatarShape: custom.avatarShape,
+            visualizer: custom.visualizer,
+            accentColor: custom.accentColor,
+            accentGradientFrom: custom.accentGradientFrom,
+            accentGradientTo: custom.accentGradientTo,
+            parallaxEnabled: custom.parallaxEnabled,
+            autoPlayFeatured: custom.autoPlayFeatured,
+            featuredTrack: custom.featuredTrack,
+          },
+          privacy,
+          connectedSources,
+          likedTracks: localLikedTracks.slice(0, 80),
+        };
+        const payloadStr = JSON.stringify(payloadObj);
+        if (payloadStr === lastPayloadRef.current) {
+          if (!cancelled) setSyncBusy(false);
+          return;
+        }
+
+        const [putStatus, putText] = await api.profileApiRequest(
+          `${PROFILE_API_URL}/api/profile/me`,
+          "PUT",
+          token,
+          payloadStr
+        );
+        const putParsed = safeParseJson<{
+          profile?: { uid: number; profileLikesCount?: number };
+          error?: string;
+        }>(putText);
+        if (putStatus >= 200 && putStatus < 300) {
+          lastPayloadRef.current = payloadStr;
+          retryCountRef.current = 0;
+          if (putParsed?.profile && !cancelled) {
+            setUid(putParsed.profile.uid);
+            if (typeof putParsed.profile.profileLikesCount === "number") {
+              setOwnProfileLikesCount(putParsed.profile.profileLikesCount);
+            }
+            setSyncError(null);
+            try {
+              localStorage.setItem(STORAGE_CLOUD_UID_KEY, String(putParsed.profile.uid));
+            } catch {
+              return;
+            }
+          }
+        } else if (putStatus === 401) {
+          setJwt(null);
+          try {
+            localStorage.removeItem(STORAGE_CLOUD_JWT_KEY);
+          } catch {
+            return;
+          }
+        } else if (!cancelled) {
+          setSyncError(putParsed?.error || `HTTP ${putStatus}`);
+          if ((putStatus >= 500 || putStatus === 429) && retryCountRef.current < 3) {
+            retryCountRef.current += 1;
+            const delay = putStatus === 429 ? 5000 : 4000;
+            retryTimer = window.setTimeout(() => setSyncRetryNonce((n) => n + 1), delay);
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSyncError(String(err));
+          if (retryCountRef.current < 3) {
+            retryCountRef.current += 1;
+            retryTimer = window.setTimeout(() => setSyncRetryNonce((n) => n + 1), 4000);
+          }
+        }
+      } finally {
+        if (!cancelled) setSyncBusy(false);
+      }
+    }, 1800);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    };
+  }, [
+    jwt,
+    custom,
+    privacy,
+    ownDisplayName,
+    ownAvatarUrl,
+    ownBio,
+    connectedSources,
+    localLikedTracks,
+    updateCustom,
+    updatePrivacy,
+    syncRetryNonce,
+    isRu,
+  ]);
+
+  const fetchRemoteProfile = useCallback(
+    async (rawTarget: string) => {
+      const target = rawTarget.trim().replace(/^[@#]/, "");
+      if (!target) {
+        setViewingRemote(null);
+        setLookupError(null);
+        return;
+      }
+      setLookupBusy(true);
+      setLookupError(null);
+      try {
+        const [status, text] = await api.profileApiRequest(
+          `${PROFILE_API_URL}/api/profile/${encodeURIComponent(target)}`,
+          "GET",
+          jwt
+        );
+        const data = safeParseJson<{ profile?: RemoteProfileData; error?: string }>(text);
+        if (status < 200 || status >= 300) {
+          throw new Error(data?.error || `HTTP ${status}`);
+        }
+        if (!data?.profile) {
+          throw new Error(isRu ? "Не удалось прочитать профиль" : "Invalid profile response");
+        }
+        const normTrack = (tr: Track): Track => ({
+          ...tr,
+          album: tr.album ?? "",
+          durationMs: tr.durationMs ?? 0,
+          liked: Boolean(tr.liked),
+          addedAt: tr.addedAt ?? 0,
+        });
+        const normalizedProfile: RemoteProfileData = {
+          ...data.profile,
+          likedTracks: Array.isArray(data.profile.likedTracks)
+            ? data.profile.likedTracks.map(normTrack)
+            : [],
+          customization: data.profile.customization
+            ? {
+                ...data.profile.customization,
+                featuredTrack: data.profile.customization.featuredTrack
+                  ? normTrack(data.profile.customization.featuredTrack)
+                  : null,
+              }
+            : {},
+        };
+        setViewingRemote(normalizedProfile);
+        setLookupOpen(false);
+        setSettingsOpen(false);
+        setActiveTab("likes");
+      } catch (err) {
+        setLookupError(String(err));
+      } finally {
+        setLookupBusy(false);
+      }
+    },
+    [jwt, isRu]
+  );
+
+  const handleLookupUid = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await fetchRemoteProfile(uidQuery);
+  };
+
+  const handleToggleProfileLike = async () => {
+    if (!viewingRemote || !jwt || likeBusy) return;
+    setLikeBusy(true);
+    const prevLiked = Boolean(viewingRemote.likedByMe);
+    const prevCount = viewingRemote.profileLikesCount ?? 0;
+    setViewingRemote((cur) =>
+      cur
+        ? {
+            ...cur,
+            likedByMe: !prevLiked,
+            profileLikesCount: Math.max(0, prevCount + (prevLiked ? -1 : 1)),
+          }
+        : cur
+    );
+    try {
+      const [status, text] = await api.profileApiRequest(
+        `${PROFILE_API_URL}/api/profile/${encodeURIComponent(String(viewingRemote.uid))}/like`,
+        "POST",
+        jwt
+      );
+      const parsed = safeParseJson<{ liked?: boolean; profileLikesCount?: number; error?: string }>(
+        text
+      );
+      if (status >= 200 && status < 300 && parsed) {
+        setViewingRemote((cur) =>
+          cur
+            ? {
+                ...cur,
+                likedByMe: Boolean(parsed.liked),
+                profileLikesCount:
+                  typeof parsed.profileLikesCount === "number"
+                    ? parsed.profileLikesCount
+                    : cur.profileLikesCount,
+              }
+            : cur
+        );
+      } else {
+        setViewingRemote((cur) =>
+          cur ? { ...cur, likedByMe: prevLiked, profileLikesCount: prevCount } : cur
+        );
+      }
+    } catch {
+      setViewingRemote((cur) =>
+        cur ? { ...cur, likedByMe: prevLiked, profileLikesCount: prevCount } : cur
+      );
+    } finally {
+      setLikeBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!jwt || !PROFILE_API_URL) return;
+    let cancelled = false;
+    api
+      .profileApiRequest(`${PROFILE_API_URL}/api/profile/me`, "GET", jwt)
+      .then(([status, text]) => {
+        if (cancelled || status < 200 || status >= 300) return;
+        const parsed = safeParseJson<{ profile?: RemoteProfileData }>(text);
+        if (typeof parsed?.profile?.profileLikesCount === "number") {
+          setOwnProfileLikesCount(parsed.profile.profileLikesCount);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [jwt]);
+
+  useEffect(() => {
+    if (!viewingRemote) {
+      autoPlayedRef.current = null;
+      return;
+    }
+    const remoteCust = viewingRemote.customization;
+    const feat = remoteCust?.featuredTrack;
+    const key = `${viewingRemote.uid}:${feat?.id ?? ""}`;
+    if (remoteCust?.autoPlayFeatured && feat && autoPlayedRef.current !== key) {
+      autoPlayedRef.current = key;
+      onPlayTrack(feat, viewingRemote.likedTracks.length > 0 ? [feat, ...viewingRemote.likedTracks.filter((x) => x.id !== feat.id)] : [feat]);
+    }
+  }, [viewingRemote, onPlayTrack]);
+
+  const pickCompressedImage = async (kind: "avatar" | "banner") => {
+    try {
+      const picked = await open({
+        multiple: false,
+        filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
+      });
+      if (typeof picked !== "string") return;
+      const rawDataUrl = await api.readImageDataUrl(picked);
+      if (kind === "avatar") {
+        const compressed = await compressDataUrl(rawDataUrl, 160, 160, 0.76, true);
+        updateCustom({ customAvatar: compressed });
+      } else {
+        const compressed = await compressDataUrl(rawDataUrl, 720, 240, 0.7, false);
+        updateCustom({ bannerType: "custom", bannerImage: compressed });
+      }
+    } catch (err) {
+      setSyncError(String(err));
+    }
+  };
+
+  const trackCandidates = useMemo(() => {
+    const pool = [...localLikedTracks, ...tracks];
+    const seen = new Set<string>();
+    const unique: Track[] = [];
+    for (const tr of pool) {
+      if (seen.has(tr.id)) continue;
+      seen.add(tr.id);
+      unique.push(tr);
+    }
+    const q = trackPickQuery.trim().toLowerCase();
+    if (!q) return unique.slice(0, 100);
+    return unique
+      .filter(
+        (t) =>
+          t.title.toLowerCase().includes(q) ||
+          t.artist.toLowerCase().includes(q) ||
+          (t.album || "").toLowerCase().includes(q)
+      )
+      .slice(0, 100);
+  }, [localLikedTracks, tracks, trackPickQuery]);
+
+  const activeCustom: ProfileCustomization = viewingRemote
+    ? { ...DEFAULT_CUSTOMIZATION, ...viewingRemote.customization }
+    : custom;
+
+  const activeLikes = viewingRemote ? viewingRemote.likedTracks : localLikedTracks;
+
+  const preset = BANNER_PRESETS[activeCustom.bannerPreset] ?? BANNER_PRESETS.aurora;
+  const accentInfo = ACCENT_MAP[activeCustom.accentColor] ?? ACCENT_MAP.auto;
+  const isGradientAccent = activeCustom.accentColor === "gradient";
+  const gradFromHex = activeCustom.accentGradientFrom || "#22d3ee";
+  const gradToHex = activeCustom.accentGradientTo || "#a855f7";
+  const accentRgb = isGradientAccent ? hexToRgbStr(gradFromHex) : accentInfo.rgb;
+  const accentRgb2 = isGradientAccent ? hexToRgbStr(gradToHex, "168, 85, 247") : null;
+  const accentHex = isGradientAccent ? gradFromHex : accentInfo.hex;
+  const accentGradientCss = isGradientAccent
+    ? `linear-gradient(135deg, ${gradFromHex}, ${gradToHex})`
+    : accentInfo.hex;
+  const ringEnergy =
+    activeCustom.avatarRing && isPlaying
+      ? Math.min(1, Math.max(0.08, telemetry.peak * 1.25))
+      : 0;
+  const avatarShapeClass = activeCustom.avatarShape === "squircle" ? "rounded-2xl" : "rounded-full";
+  const bannerPaddingClass =
+    activeCustom.bannerHeight === "compact"
+      ? "p-5 sm:p-6"
+      : activeCustom.bannerHeight === "tall"
+        ? "p-7 sm:p-11"
+        : "p-6 sm:p-8";
+
+  const heroName = viewingRemote ? viewingRemote.displayName : ownDisplayName;
+  const heroHandle = viewingRemote
+    ? viewingRemote.handle
+    : custom.customHandle.trim() || scProfile?.permalink || null;
+  const heroUid = viewingRemote ? viewingRemote.uid : uid;
+  const heroAvatar = viewingRemote ? viewingRemote.avatarUrl : ownAvatarUrl;
+  const heroStatus = viewingRemote ? viewingRemote.status : custom.customStatus.trim();
+  const heroBio = viewingRemote ? viewingRemote.bio : ownBio;
+  const heroSources = viewingRemote
+    ? (viewingRemote.connectedSources as SourceKind[])
+    : connectedSources;
+  const featured = activeCustom.featuredTrack ?? null;
+  const featuredPlaying = Boolean(featured && currentTrackId === featured.id && isPlaying);
+  const parallaxTransform = activeCustom.parallaxEnabled
+    ? `translate3d(${parallaxOffset.x}px, ${parallaxOffset.y}px, 0) scale(1.09)`
+    : "scale(1.06)";
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6 pb-8 awase-view-enter">
+      <section
+        onMouseMove={(e) => {
+          if (!activeCustom.parallaxEnabled) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const nx = (e.clientX - rect.left) / rect.width - 0.5;
+            const ny = (e.clientY - rect.top) / rect.height - 0.5;
+            setParallaxOffset({ x: -nx * 18, y: -ny * 12 });
+          }
+        }}
+        onMouseLeave={() => {
+          if (activeCustom.parallaxEnabled) setParallaxOffset({ x: 0, y: 0 });
+        }}
+        className="relative rounded-3xl overflow-hidden border border-white/[0.08] bg-[#07070A] shadow-2xl"
+      >
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          {activeCustom.bannerType === "custom" && activeCustom.bannerImage ? (
+            <img
+              src={activeCustom.bannerImage}
+              alt=""
+              className="w-full h-full object-cover transition-transform duration-300 ease-out"
+              style={{
+                filter: `blur(${activeCustom.bannerBlur}px)`,
+                transform: parallaxTransform,
+              }}
+            />
+          ) : (
+            <div
+              className="w-full h-full transition-transform duration-300 ease-out"
+              style={{ background: preset.style, transform: parallaxTransform }}
+            />
+          )}
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(180deg, rgba(5,5,7,${(activeCustom.bannerDim * 0.45) / 100}) 0%, rgba(5,5,7,${Math.min(0.96, (activeCustom.bannerDim + 42) / 100)}) 100%)`,
+            }}
+          />
+          <ProfileBannerVisualizer
+            mode={activeCustom.visualizer}
+            spectrum={telemetry.spectrum}
+            peak={telemetry.peak}
+            isPlaying={isPlaying}
+            accentRgb={accentRgb}
+            accentRgb2={accentRgb2}
+          />
+        </div>
+
+        <div className={`relative z-10 ${bannerPaddingClass} space-y-6`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {viewingRemote && (
+                <button
+                  type="button"
+                  disabled={lookupBusy}
+                  onClick={() => void fetchRemoteProfile(String(viewingRemote.uid))}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/[0.1] text-xs text-slate-200 cursor-pointer disabled:opacity-50"
+                >
+                  <IconRefresh size={12} className={lookupBusy ? "animate-spin" : ""} />
+                  <span>{isRu ? "Обновить" : "Refresh"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (heroUid === null) return;
+                  navigator.clipboard?.writeText(String(heroUid)).catch(() => {});
+                  setCopiedUid(true);
+                  window.setTimeout(() => setCopiedUid(false), 1600);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/[0.1] text-xs font-mono text-white/85 cursor-pointer transition-colors"
+              >
+                <span>{heroUid !== null ? `UID #${heroUid}` : "UID —"}</span>
+                {copiedUid && <IconCheck size={12} />}
+              </button>
+              {viewingRemote && viewingRemote.uid !== uid ? (
+                <button
+                  type="button"
+                  disabled={likeBusy || !jwt}
+                  onClick={() => void handleToggleProfileLike()}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md border text-xs font-medium tabular-nums transition-all cursor-pointer disabled:opacity-60 ${
+                    viewingRemote.likedByMe
+                      ? "bg-rose-500/20 border-rose-400/45 text-rose-200 hover:bg-rose-500/30"
+                      : "bg-black/45 hover:bg-black/65 border-white/[0.1] text-slate-200"
+                  }`}
+                >
+                  <IconHeart size={12} filled={Boolean(viewingRemote.likedByMe)} />
+                  <span>{viewingRemote.profileLikesCount ?? 0}</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/[0.1] text-xs text-slate-300 tabular-nums">
+                  <IconHeart size={12} filled={ownProfileLikesCount > 0} />
+                  <span>{ownProfileLikesCount}</span>
+                </span>
+              )}
+              {!viewingRemote && syncError && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    retryCountRef.current = 0;
+                    setSyncRetryNonce((n) => n + 1);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-xs text-rose-200 cursor-pointer transition-colors max-w-[260px]"
+                >
+                  <IconRefresh size={12} className={`shrink-0 ${syncBusy ? "animate-spin" : ""}`} />
+                  <span className="truncate">
+                    {isRu ? `Синхр.: ${syncError}` : `Sync: ${syncError}`}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setLookupOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-medium transition-all cursor-pointer ${
+                  lookupOpen
+                    ? "bg-white/[0.16] border-white/30 text-white"
+                    : "bg-black/45 hover:bg-black/65 border-white/[0.1] text-slate-200"
+                }`}
+              >
+                <IconSearch size={13} />
+                <span>{isRu ? "Найти" : "Find"}</span>
+              </button>
+              {!viewingRemote && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-medium transition-all cursor-pointer ${
+                    settingsOpen
+                      ? "bg-white text-black border-white"
+                      : "bg-black/45 hover:bg-black/65 border-white/[0.1] text-white"
+                  }`}
+                >
+                  <IconSources size={13} />
+                  <span>{isRu ? "Настроить" : "Customize"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {lookupOpen && (
+            <form onSubmit={handleLookupUid} className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={uidQuery}
+                maxLength={24}
+                onChange={(e) => setUidQuery(e.target.value.replace(/[^a-zA-Z0-9_@#]/g, ""))}
+                placeholder={isRu ? "Введите UID (#0) или @ник..." : "Enter UID (#0) or @handle..."}
+                className="flex-1 min-w-[200px] px-4 py-2 rounded-full bg-black/60 border border-white/[0.12] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+              />
+              <button
+                type="submit"
+                disabled={lookupBusy}
+                className="px-4 py-2 rounded-full bg-white text-black text-xs font-semibold hover:bg-white/90 cursor-pointer disabled:opacity-50"
+              >
+                {isRu ? "Открыть" : "Open"}
+              </button>
+              {lookupError && <span className="text-xs text-rose-300 w-full">{lookupError}</span>}
+            </form>
+          )}
+
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="flex items-center gap-5 min-w-0">
+              <div
+                className={`relative shrink-0 ${avatarShapeClass} p-[2.5px] transition-transform duration-150`}
+                style={{
+                  transform: `scale(${1 + ringEnergy * 0.04})`,
+                  background: activeCustom.avatarRing
+                    ? `linear-gradient(135deg, rgba(${accentRgb}, ${0.55 + ringEnergy * 0.45}), rgba(${accentRgb2 || "var(--awase-accent2-rgb)"}, ${0.45 + ringEnergy * 0.4}))`
+                    : "rgba(255,255,255,0.14)",
+                }}
+              >
+                <div
+                  className={`w-20 h-20 sm:w-24 sm:h-24 ${avatarShapeClass} overflow-hidden bg-[#101014] border-2 border-[#050507] flex items-center justify-center`}
+                >
+                  {heroAvatar ? (
+                    <img src={heroAvatar} alt={heroName} className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-2xl font-bold text-white/80">
+                      {heroName.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white truncate">
+                    {heroName}
+                  </h1>
+                  {heroStatus && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.1] border text-[11px] font-medium text-white/95"
+                      style={{ borderColor: `rgba(${accentRgb}, 0.5)` }}
+                    >
+                      <span style={{ color: accentHex }}>
+                        <IconSparkles size={11} />
+                      </span>
+                      <span>{heroStatus}</span>
+                    </span>
+                  )}
+                </div>
+
+                {heroHandle && (
+                  <div className="text-xs font-mono text-white/60">@{heroHandle}</div>
+                )}
+
+                {heroBio && (
+                  <p className="text-sm text-slate-300/90 max-w-xl line-clamp-2 pt-0.5">
+                    {heroBio}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {featured && (
+              <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-black/45 hover:bg-black/55 backdrop-blur-xl border border-white/[0.08] max-w-[300px] shrink-0 transition-colors">
+                <div className="w-10 h-10 rounded-xl overflow-hidden bg-white/[0.06] border border-white/[0.08] shrink-0 flex items-center justify-center">
+                  {featured.coverUrl ? (
+                    <img src={featured.coverUrl} alt={featured.title} className="w-full h-full object-cover" />
+                  ) : (
+                    <SourceIcon source={featured.source} size={18} />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-medium text-white/45">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ background: accentGradientCss }}
+                    />
+                    <span>{isRu ? "Трек профиля" : "Profile Track"}</span>
+                  </div>
+                  <div className="text-xs font-semibold text-white truncate">{featured.title}</div>
+                  <div className="text-[11px] text-slate-400 truncate">{featured.artist}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (featuredPlaying) {
+                      void api.pausePlayback();
+                    } else {
+                      onPlayTrack(featured, [featured, ...activeLikes.filter((x) => x.id !== featured.id)]);
+                    }
+                  }}
+                  style={
+                    featuredPlaying
+                      ? { background: accentGradientCss, color: "#050507" }
+                      : undefined
+                  }
+                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer ${
+                    featuredPlaying
+                      ? ""
+                      : "bg-white/[0.1] hover:bg-white/[0.18] text-white border border-white/[0.08]"
+                  }`}
+                >
+                  {featuredPlaying ? <IconPause size={13} /> : <IconPlay size={13} />}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {settingsOpen && !viewingRemote && (
+        <section className="rounded-3xl border border-white/[0.08] bg-[#0B0C10]/95 backdrop-blur-xl p-6 space-y-5 shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.06]">
+            <div className="inline-flex items-center p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
+              {(
+                [
+                  { id: "visual", ru: "Визуал", en: "Visuals" },
+                  { id: "identity", ru: "Профиль и трек", en: "Identity & Track" },
+                  { id: "privacy", ru: "Приватность", en: "Privacy" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSettingsTab(tab.id)}
+                  className={`px-4 py-1.5 rounded-[8px] text-xs font-medium transition-all cursor-pointer ${
+                    settingsTab === tab.id
+                      ? "bg-white/[0.12] text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {isRu ? tab.ru : tab.en}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCustom(DEFAULT_CUSTOMIZATION);
+                setPrivacy(DEFAULT_PRIVACY);
+                setNameDraft("");
+                setHandleDraft("");
+                setStatusDraft("");
+                setBioDraft("");
+                localStorage.removeItem(STORAGE_CUSTOM_KEY);
+                localStorage.removeItem(STORAGE_PRIVACY_KEY);
+              }}
+              className="px-3 py-1.5 rounded-[8px] text-xs font-medium text-white opacity-60 hover:opacity-100 hover:text-[#ff4d4f] hover:bg-[#ff4d4f]/10 transition-all cursor-pointer"
+            >
+              {isRu ? "Сбросить всё" : "Reset All"}
+            </button>
+          </div>
+
+          {settingsTab === "visual" && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div className="space-y-5">
+                <div>
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                    {isRu ? "Медиа" : "Media"}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[12px] bg-white/[0.03] border border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => void pickCompressedImage("avatar")}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                      >
+                        <div className="w-7 h-7 rounded-full overflow-hidden bg-white/[0.06] border border-white/[0.1] shrink-0 flex items-center justify-center">
+                          {ownAvatarUrl ? (
+                            <img src={ownAvatarUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <IconPlus size={12} className="text-white/60 group-hover:text-white" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-white truncate">
+                            {isRu ? "Аватар" : "Avatar"}
+                          </div>
+                          <div className="text-[10px] text-white/40 truncate">
+                            {custom.customAvatar
+                              ? isRu
+                                ? "Изменить"
+                                : "Change"
+                              : isRu
+                                ? "Загрузить"
+                                : "Upload"}
+                          </div>
+                        </div>
+                      </button>
+                      {custom.customAvatar && (
+                        <button
+                          type="button"
+                          aria-label={isRu ? "Убрать аватар" : "Remove avatar"}
+                          onClick={() => updateCustom({ customAvatar: null })}
+                          className="w-7 h-7 rounded-[8px] flex items-center justify-center text-white/45 hover:text-[#ff4d4f] hover:bg-[#ff4d4f]/10 transition-colors cursor-pointer shrink-0"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                            <path d="M10 11v6M14 11v6" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[12px] bg-white/[0.03] border border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => void pickCompressedImage("banner")}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                      >
+                        <div
+                          className="w-10 h-7 rounded-[8px] overflow-hidden bg-white/[0.06] border border-white/[0.1] shrink-0 flex items-center justify-center"
+                          style={
+                            !custom.bannerImage
+                              ? { background: preset.swatch }
+                              : undefined
+                          }
+                        >
+                          {custom.bannerImage ? (
+                            <img src={custom.bannerImage} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <IconPlus size={12} className="text-white/80 drop-shadow" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-white truncate">
+                            {isRu ? "Баннер" : "Banner"}
+                          </div>
+                          <div className="text-[10px] text-white/40 truncate">
+                            {custom.bannerImage
+                              ? isRu
+                                ? "Изменить"
+                                : "Change"
+                              : isRu
+                                ? "Загрузить"
+                                : "Upload"}
+                          </div>
+                        </div>
+                      </button>
+                      {custom.bannerImage && (
+                        <button
+                          type="button"
+                          aria-label={isRu ? "Убрать баннер" : "Remove banner"}
+                          onClick={() => updateCustom({ bannerType: "preset", bannerImage: null })}
+                          className="w-7 h-7 rounded-[8px] flex items-center justify-center text-white/45 hover:text-[#ff4d4f] hover:bg-[#ff4d4f]/10 transition-colors cursor-pointer shrink-0"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                            <path d="M10 11v6M14 11v6" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                    {isRu ? "Тема баннера" : "Theme Preset"}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(Object.keys(BANNER_PRESETS) as BannerPresetId[]).map((id) => {
+                      const p = BANNER_PRESETS[id];
+                      const active = custom.bannerType === "preset" && custom.bannerPreset === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => updateCustom({ bannerType: "preset", bannerPreset: id })}
+                          style={
+                            active
+                              ? {
+                                  borderColor: `rgba(${accentRgb}, 0.55)`,
+                                  backgroundColor: "rgba(255, 255, 255, 0.08)",
+                                }
+                              : undefined
+                          }
+                          className={`relative overflow-hidden flex items-center gap-2 px-3 py-2 rounded-[12px] border text-xs transition-all cursor-pointer ${
+                            active
+                              ? "text-white font-medium"
+                              : "border-white/[0.08] bg-white/[0.02] text-slate-300 hover:bg-white/[0.05]"
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/15"
+                            style={{ background: p.swatch }}
+                          />
+                          <span className="truncate">{isRu ? p.labelRu : p.labelEn}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                    {isRu ? "Настройки фона" : "Background Adjustments"}
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <label className="space-y-2">
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>{isRu ? "Размытие" : "Blur"}</span>
+                        <span className="tabular-nums text-white/80">{custom.bannerBlur}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={24}
+                        value={custom.bannerBlur}
+                        onChange={(e) => updateCustom({ bannerBlur: Number(e.target.value) })}
+                        style={{
+                          background: `linear-gradient(to right, ${accentHex} ${(custom.bannerBlur / 24) * 100}%, rgba(255,255,255,0.12) ${(custom.bannerBlur / 24) * 100}%)`,
+                        }}
+                        className="awase-range awase-range-thin w-full h-1 rounded-full"
+                      />
+                    </label>
+                    <label className="space-y-2">
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>{isRu ? "Затемнение" : "Dim"}</span>
+                        <span className="tabular-nums text-white/80">{custom.bannerDim}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={20}
+                        max={85}
+                        value={custom.bannerDim}
+                        onChange={(e) => updateCustom({ bannerDim: Number(e.target.value) })}
+                        style={{
+                          background: `linear-gradient(to right, ${accentHex} ${((custom.bannerDim - 20) / 65) * 100}%, rgba(255,255,255,0.12) ${((custom.bannerDim - 20) / 65) * 100}%)`,
+                        }}
+                        className="awase-range awase-range-thin w-full h-1 rounded-full"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-5">
+                <div>
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                    {isRu ? "Визуализатор баннера" : "Banner Visualizer"}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
+                    {(
+                      [
+                        { id: "off", ru: "Выкл", en: "Off" },
+                        { id: "bars", ru: "Спектр", en: "Bars" },
+                        { id: "wave", ru: "Волна", en: "Wave" },
+                        { id: "aurora", ru: "Аврора", en: "Aurora" },
+                      ] as const
+                    ).map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => updateCustom({ visualizer: v.id })}
+                        className={`py-1.5 rounded-[8px] text-xs transition-colors cursor-pointer ${
+                          custom.visualizer === v.id
+                            ? "bg-white/[0.12] text-white font-medium"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        {isRu ? v.ru : v.en}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                    {isRu ? "Акцент профиля" : "Profile Accent"}
+                  </div>
+                  <div className="flex items-center gap-2.5 py-0.5">
+                    {(Object.keys(ACCENT_MAP) as ProfileAccentId[]).map((key) => {
+                      const a = ACCENT_MAP[key];
+                      const active = custom.accentColor === key;
+                      const swatchBg =
+                        key === "auto"
+                          ? "conic-gradient(from 135deg, rgb(var(--awase-accent-rgb)) 0deg 180deg, rgb(var(--awase-accent2-rgb)) 180deg 360deg)"
+                          : key === "gradient"
+                            ? `linear-gradient(135deg, ${custom.accentGradientFrom}, ${custom.accentGradientTo}, #ec4899)`
+                            : a.hex;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-label={isRu ? a.labelRu : a.labelEn}
+                          onClick={() => updateCustom({ accentColor: key })}
+                          style={{
+                            background: swatchBg,
+                            boxShadow: active
+                              ? `0 0 0 2px #0B0C10, 0 0 0 4px ${key === "auto" ? "rgba(255,255,255,0.85)" : accentHex}`
+                              : undefined,
+                          }}
+                          className={`group relative w-7 h-7 rounded-full transition-transform cursor-pointer shrink-0 border border-white/15 ${
+                            active ? "scale-105" : "hover:scale-110"
+                          }`}
+                        >
+                          <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/90 border border-white/10 text-[10px] font-medium text-white whitespace-nowrap z-20">
+                            {isRu ? a.labelRu : a.labelEn}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {custom.accentColor === "gradient" && (
+                    <div className="flex flex-wrap items-center gap-2 pt-3">
+                      {GRADIENT_PRESETS.map((gp) => (
+                        <button
+                          key={gp.label}
+                          type="button"
+                          onClick={() =>
+                            updateCustom({
+                              accentGradientFrom: gp.from,
+                              accentGradientTo: gp.to,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[11px] text-slate-200 cursor-pointer"
+                        >
+                          <span
+                            className="w-3 h-3 rounded-full"
+                            style={{ background: `linear-gradient(135deg, ${gp.from}, ${gp.to})` }}
+                          />
+                          <span>{gp.label}</span>
+                        </button>
+                      ))}
+                      <div className="inline-flex items-center gap-1.5 ml-auto">
+                        <input
+                          type="color"
+                          value={custom.accentGradientFrom}
+                          onChange={(e) => updateCustom({ accentGradientFrom: e.target.value })}
+                          className="w-6 h-6 rounded-[6px] bg-transparent border border-white/15 cursor-pointer"
+                        />
+                        <span className="text-[10px] text-slate-500">→</span>
+                        <input
+                          type="color"
+                          value={custom.accentGradientTo}
+                          onChange={(e) => updateCustom({ accentGradientTo: e.target.value })}
+                          className="w-6 h-6 rounded-[6px] bg-transparent border border-white/15 cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                    {isRu ? "Стиль и эффекты" : "Avatar Style & Effects"}
+                  </div>
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-2 p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
+                        {(["circle", "squircle"] as const).map((sh) => (
+                          <button
+                            key={sh}
+                            type="button"
+                            onClick={() => updateCustom({ avatarShape: sh })}
+                            className={`py-1.5 rounded-[8px] text-xs font-medium transition-colors cursor-pointer ${
+                              custom.avatarShape === sh
+                                ? "bg-white/[0.12] text-white"
+                                : "text-slate-400 hover:text-white"
+                            }`}
+                          >
+                            {sh === "circle" ? (isRu ? "Круг" : "Circle") : isRu ? "Квадрат" : "Squircle"}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-3 p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
+                        {(
+                          [
+                            { id: "compact", ru: "S", en: "S" },
+                            { id: "standard", ru: "M", en: "M" },
+                            { id: "tall", ru: "L", en: "L" },
+                          ] as const
+                        ).map((bh) => (
+                          <button
+                            key={bh.id}
+                            type="button"
+                            onClick={() => updateCustom({ bannerHeight: bh.id })}
+                            className={`py-1.5 rounded-[8px] text-xs font-medium transition-colors cursor-pointer ${
+                              custom.bannerHeight === bh.id
+                                ? "bg-white/[0.12] text-white"
+                                : "text-slate-400 hover:text-white"
+                            }`}
+                          >
+                            {isRu ? bh.ru : bh.en}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => updateCustom({ avatarRing: !custom.avatarRing })}
+                        className="flex items-center justify-between px-3 py-2 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-xs text-slate-200 cursor-pointer transition-colors"
+                      >
+                        <span>{isRu ? "Аудио-кольцо" : "Audio Ring"}</span>
+                        <span
+                          style={custom.avatarRing ? { background: accentGradientCss } : undefined}
+                          className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${
+                            custom.avatarRing ? "" : "bg-white/15"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                              custom.avatarRing ? "translate-x-4" : "translate-x-0"
+                            }`}
+                          />
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => updateCustom({ parallaxEnabled: !custom.parallaxEnabled })}
+                        className="flex items-center justify-between px-3 py-2 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-xs text-slate-200 cursor-pointer transition-colors"
+                      >
+                        <span>{isRu ? "Параллакс" : "Parallax"}</span>
+                        <span
+                          style={custom.parallaxEnabled ? { background: accentGradientCss } : undefined}
+                          className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${
+                            custom.parallaxEnabled ? "" : "bg-white/15"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                              custom.parallaxEnabled ? "translate-x-4" : "translate-x-0"
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {settingsTab === "identity" && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400">{isRu ? "Имя (2–24)" : "Name (2–24)"}</label>
+                    <input
+                      type="text"
+                      value={nameDraft}
+                      maxLength={24}
+                      onChange={(e) => {
+                        const v = sanitizeInput(e.target.value, 24);
+                        setNameDraft(v);
+                        updateCustom({ customName: v.trim() });
+                      }}
+                      placeholder={ownDisplayName}
+                      className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-slate-400">{isRu ? "@ник (уникальный)" : "@handle (unique)"}</label>
+                    <input
+                      type="text"
+                      value={handleDraft}
+                      maxLength={20}
+                      onChange={(e) => {
+                        const v = sanitizeHandle(e.target.value);
+                        setHandleDraft(v);
+                        updateCustom({ customHandle: v });
+                      }}
+                      placeholder="awase_user"
+                      className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-slate-400">{isRu ? "Статус (до 28 симв.)" : "Status (max 28)"}</label>
+                  <input
+                    type="text"
+                    value={statusDraft}
+                    maxLength={28}
+                    onChange={(e) => {
+                      const v = sanitizeInput(e.target.value, 28);
+                      setStatusDraft(v);
+                      updateCustom({ customStatus: v.trim() });
+                    }}
+                    placeholder={isRu ? "Например: night drive" : "e.g. night drive"}
+                    className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-slate-400">{isRu ? "О себе (до 120 симв.)" : "Bio (max 120)"}</label>
+                  <input
+                    type="text"
+                    value={bioDraft}
+                    maxLength={120}
+                    onChange={(e) => {
+                      const v = sanitizeInput(e.target.value, 120);
+                      setBioDraft(v);
+                      updateCustom({ customBio: v.trim() });
+                    }}
+                    placeholder={isRu ? "Расскажите о своём вайбе..." : "About your vibe..."}
+                    className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                  />
+                </div>
+                {syncError && <div className="text-xs text-rose-300">{syncError}</div>}
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-300">
+                    {isRu ? "Трек профиля (гимн)" : "Profile Anthem Track"}{" "}
+                    <span className="text-slate-500 tabular-nums">({trackCandidates.length})</span>
+                  </span>
+                  {custom.featuredTrack && (
+                    <button
+                      type="button"
+                      onClick={() => updateCustom({ featuredTrack: null })}
+                      className="px-2.5 py-1 rounded-[8px] text-[11px] font-medium text-white opacity-60 hover:opacity-100 hover:text-[#ff4d4f] hover:bg-[#ff4d4f]/10 transition-all cursor-pointer"
+                    >
+                      {isRu ? "Убрать трек" : "Clear track"}
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  value={trackPickQuery}
+                  maxLength={40}
+                  onChange={(e) => setTrackPickQuery(e.target.value)}
+                  placeholder={isRu ? "Поиск по названию, артисту или альбому..." : "Search by title, artist, or album..."}
+                  className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                />
+
+                <div className="max-h-48 overflow-y-auto awase-scroll space-y-1 pr-1">
+                  {trackCandidates.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-slate-500">
+                      {isRu ? "Треки не найдены" : "No matching tracks"}
+                    </div>
+                  ) : (
+                    trackCandidates.map((tr) => {
+                      const selected = custom.featuredTrack?.id === tr.id;
+                      return (
+                        <button
+                          key={tr.id}
+                          type="button"
+                          onClick={() => updateCustom({ featuredTrack: tr })}
+                          className={`w-full flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-xl text-left text-xs transition-colors cursor-pointer ${
+                            selected
+                              ? "bg-white/[0.12] text-white"
+                              : "bg-white/[0.02] hover:bg-white/[0.06] text-slate-300"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <SourceIcon source={tr.source} size={12} className="shrink-0" />
+                            <span className="truncate font-medium">{tr.title}</span>
+                            <span className="text-slate-500 truncate">· {tr.artist}</span>
+                          </div>
+                          {selected && <IconCheck size={12} className="shrink-0 text-cyanpulse" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => updateCustom({ autoPlayFeatured: !custom.autoPlayFeatured })}
+                  className="w-full flex items-center justify-between p-3 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-left cursor-pointer transition-colors"
+                >
+                  <span className="text-xs text-slate-200">
+                    {isRu
+                      ? "Автовоспроизведение трека при входе в профиль"
+                      : "Auto-play anthem when someone visits profile"}
+                  </span>
+                  <span
+                    style={custom.autoPlayFeatured ? { background: accentGradientCss } : undefined}
+                    className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${
+                      custom.autoPlayFeatured ? "" : "bg-white/15"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                        custom.autoPlayFeatured ? "translate-x-4" : "translate-x-0"
+                      }`}
+                    />
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {settingsTab === "privacy" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {(
+                [
+                  { key: "showLikedTracks", ru: "Показывать лайкнутые треки", en: "Show liked tracks" },
+                  { key: "showConnectedSources", ru: "Показывать подключённые сервисы", en: "Show connected services" },
+                  { key: "showStats", ru: "Показывать статистику", en: "Show stats" },
+                  { key: "showBio", ru: "Показывать Bio", en: "Show bio" },
+                ] as const
+              ).map((item) => {
+                const enabled = privacy[item.key];
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => updatePrivacy({ [item.key]: !enabled })}
+                    className="flex items-center justify-between p-3.5 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-left cursor-pointer transition-colors"
+                  >
+                    <span className="text-xs font-medium text-slate-200 pr-3">
+                      {isRu ? item.ru : item.en}
+                    </span>
+                    <span
+                      style={enabled ? { background: accentGradientCss } : undefined}
+                      className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${
+                        enabled ? "" : "bg-white/15"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                          enabled ? "translate-x-4" : "translate-x-0"
+                        }`}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className="space-y-4">
+        <div className="inline-flex items-center p-1 rounded-2xl bg-black/45 border border-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => setActiveTab("likes")}
+            className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
+              activeTab === "likes" ? "bg-white/[0.12] text-white" : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <IconHeart size={13} />
+            <span>{isRu ? "Лайки" : "Likes"}</span>
+            <span className="text-[11px] text-white/45 tabular-nums">{activeLikes.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("services")}
+            className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
+              activeTab === "services" ? "bg-white/[0.12] text-white" : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <IconLibrary size={13} />
+            <span>{isRu ? "Сервисы" : "Services"}</span>
+            <span className="text-[11px] text-white/45 tabular-nums">{heroSources.length}</span>
+          </button>
+
+          {!viewingRemote && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("playlists")}
+              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
+                activeTab === "playlists" ? "bg-white/[0.12] text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <IconPlaylistAdd size={13} />
+              <span>{isRu ? "Плейлисты" : "Playlists"}</span>
+              <span className="text-[11px] text-white/45 tabular-nums">{playlists.length}</span>
+            </button>
+          )}
+        </div>
+
+        {activeTab === "likes" && (
+          <TrackList
+            language={language}
+            tracks={activeLikes}
+            currentTrackId={currentTrackId}
+            isPlaying={isPlaying}
+            coverPalette={coverPalette}
+            onPlayTrack={onPlayTrack}
+            onToggleLike={(id) => {
+              const tr = activeLikes.find((x) => x.id === id);
+              onToggleLike(id, tr);
+            }}
+            onQueueTrack={onQueueTrack}
+            playlists={playlists}
+            onAddToPlaylist={onAddToPlaylist}
+            onOpenArtist={onOpenArtist}
+            emptyTitle={isRu ? "Лайков пока нет" : "No liked tracks yet"}
+            emptySubtitle={
+              isRu
+                ? "Лайкайте треки на любой платформе — они появятся здесь."
+                : "Like tracks on any platform and they will appear here."
+            }
+          />
+        )}
+
+        {activeTab === "services" && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {heroSources.length === 0 ? (
+              <div className="sm:col-span-2 lg:col-span-3 rounded-3xl border border-white/[0.07] bg-black/35 p-10 text-center space-y-3">
+                <div className="text-sm text-slate-400">
+                  {viewingRemote
+                    ? isRu
+                      ? "Пользователь скрыл подключённые сервисы."
+                      : "This user hid their connected services."
+                    : isRu
+                      ? "Нет подключённых сервисов."
+                      : "No connected services yet."}
+                </div>
+                {!viewingRemote && (
+                  <button
+                    type="button"
+                    onClick={onOpenSources}
+                    className="px-4 py-2 rounded-full bg-white text-black text-xs font-semibold cursor-pointer"
+                  >
+                    {isRu ? "Подключить в настройках" : "Connect in Settings"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              heroSources.map((src) => {
+                const meta = SOURCE_META[src];
+                return (
+                  <div
+                    key={src}
+                    className="rounded-2xl border border-white/[0.08] bg-black/45 p-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center shrink-0">
+                        <SourceIcon source={src} size={20} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white truncate">
+                          {meta?.name ?? src}
+                        </div>
+                        <div className="text-xs text-slate-400 truncate">
+                          {isRu ? "Подключён" : "Connected"}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {activeTab === "playlists" && !viewingRemote && (
+          playlists.length === 0 ? (
+            <div className="rounded-3xl border border-white/[0.07] bg-black/35 p-10 text-center text-sm text-slate-400">
+              {isRu ? "Плейлистов пока нет." : "No playlists yet."}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              {playlists.map((pl) => (
+                <div
+                  key={pl.id}
+                  className="group rounded-2xl border border-white/[0.07] bg-black/40 hover:bg-white/[0.05] p-3.5 transition-all"
+                >
+                  <div className="aspect-square rounded-xl overflow-hidden bg-white/[0.04] mb-3 flex items-center justify-center">
+                    {pl.coverUrl ? (
+                      <img
+                        src={pl.coverUrl}
+                        alt={pl.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <SourceIcon source={pl.source} size={34} />
+                    )}
+                  </div>
+                  <div className="text-sm font-semibold text-white truncate">{pl.name}</div>
+                  <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
+                    {pl.trackCount} {isRu ? "треков" : "tracks"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        )}
+      </section>
+    </div>
+  );
+};

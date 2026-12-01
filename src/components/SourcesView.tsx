@@ -53,7 +53,7 @@ interface SourcesViewProps {
   onSyncYandex: () => void;
   onImportSpotifyUrl: (url: string) => void;
   onImportSpotifyFile: () => void;
-  onConnectSoundcloud: (token: string, handle?: string) => void;
+  onConnectSoundcloud?: (token: string, handle?: string) => void;
   onSyncSoundcloud: () => void;
   onConnectYoutube?: () => void;
   onConnectVkWebview?: () => void;
@@ -88,7 +88,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   onSyncYandex,
   onImportSpotifyUrl,
   onImportSpotifyFile,
-  onConnectSoundcloud,
   onSyncSoundcloud,
   onConnectYoutube,
   onConnectVkWebview,
@@ -106,10 +105,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [yandexToken, setYandexToken] = useState("");
   const [yandexOpened, setYandexOpened] = useState(false);
   const [spotifyPlaylistInput, setSpotifyPlaylistInput] = useState("");
-  const [scToken, setScToken] = useState("");
-  const [scHandle, setScHandle] = useState("");
   const [vkToken, setVkToken] = useState("");
   const [ruBypass, setRuBypass] = useState<[number, boolean]>([1, false]);
+  const [cfBypass, setCfBypass] = useState<boolean>(true);
   const [netBypass, setNetBypass] = useState<[number, string, number]>([1, "", 0]);
   const [proxyInput, setProxyInput] = useState("");
   const [yandexQuality, setYandexQuality] = useState<number>(1);
@@ -118,6 +116,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
 
   useEffect(() => {
     api.getRuBypassStatus().then(setRuBypass).catch(() => {});
+    api.getCfBypassEnabled().then(setCfBypass).catch(() => {});
     api.getNetworkBypassSettings().then((res) => {
       setNetBypass(res);
       setProxyInput(res[1] || "");
@@ -444,50 +443,19 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
 
                     {src === "soundcloud" && (
                       <div className="space-y-3">
-                        <p className="text-[11px] text-slate-200 bg-white/[0.05] border border-white/[0.09] rounded-xl px-3.5 py-2.5 leading-relaxed">
-                          {t.scHint}
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input
-                            type="text"
-                            value={scHandle}
-                            onChange={(e) => setScHandle(e.target.value)}
-                            placeholder={t.scHandle}
-                            className="px-3.5 py-2 rounded-xl bg-[#0B0C10] border border-white/[0.14] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-ember/60"
-                          />
-                          <div className="flex gap-1.5">
-                            <input
-                              type="password"
-                              value={scToken}
-                              onChange={(e) => setScToken(e.target.value)}
-                              placeholder={t.scToken}
-                              className="flex-1 px-3.5 py-2 rounded-xl bg-[#0B0C10] border border-white/[0.14] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-ember/60"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard
-                                  ?.readText()
-                                  .then((txt) => {
-                                    if (txt.trim()) setScToken(txt.trim());
-                                  })
-                                  .catch(() => {});
-                              }}
-                              className="px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.1] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
-                            >
-                              {t.pasteBtn}
-                            </button>
-                          </div>
-                        </div>
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            onClick={() =>
-                              onConnectSoundcloud(scToken.trim(), scHandle.trim() || undefined)
-                            }
-                            className="px-4 py-2 rounded-full bg-ember text-[#050507] text-xs font-semibold hover:brightness-105 transition-all active:scale-95 cursor-pointer"
+                            onClick={async () => {
+                              try {
+                                await api.openSoundcloudAuth();
+                                window.dispatchEvent(new CustomEvent("awase:sc-authed"));
+                              } catch {}
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-[#050507] transition-all active:scale-95 cursor-pointer"
                           >
-                            {t.linkProfile}
+                            <IconLink size={13} />
+                            <span>{t.openSoundCloud}</span>
                           </button>
                           <button
                             type="button"
@@ -499,19 +467,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                               className={busySource === "soundcloud" ? "animate-spin" : ""}
                             />
                             <span>{t.importLikes}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                await api.openSoundcloudAuth();
-                                window.dispatchEvent(new CustomEvent("awase:sc-authed"));
-                              } catch {}
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-[#050507] transition-all active:scale-95 cursor-pointer"
-                          >
-                            <IconLink size={13} />
-                            <span>{t.openSoundCloud}</span>
                           </button>
                         </div>
                       </div>
@@ -1084,6 +1039,47 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </div>
               </div>
 
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-white">
+                      {preferences.language === "ru"
+                        ? "Обход Cloudflare (профили Awase)"
+                        : "Cloudflare Bypass (Awase Profiles)"}
+                    </span>
+                    {cfBypass && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
+                        {preferences.language === "ru" ? "Активен" : "Active"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-400 leading-snug">
+                    {preferences.language === "ru"
+                      ? "Anycast IP и загрузка профилей чанками по 10 КБ для обхода блокировок без VPN."
+                      : "Uses Anycast IPs and 10 KB chunked loading to bypass ISP throttling without VPN."}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={cfBypass}
+                  onClick={() => {
+                    const next = !cfBypass;
+                    setCfBypass(next);
+                    api.setCfBypassEnabled(next).then(setCfBypass).catch(() => {});
+                  }}
+                  className={`relative shrink-0 w-10 h-5 rounded-full transition-colors cursor-pointer ${
+                    cfBypass ? "bg-cyanpulse" : "bg-white/15"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                      cfBypass ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
               <div className="pt-2 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-white">
@@ -1648,7 +1644,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.3.0"}
+                v{updateInfo?.currentVersion ?? "0.4.0"}
               </span>
               {updateInfo && (
                 <span

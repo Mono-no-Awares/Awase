@@ -4,6 +4,7 @@ import type {
   AudioTelemetry,
   Playlist,
   RepeatMode,
+  SourceKind,
   SourceStatus,
   Track,
   VisualizerStyle,
@@ -12,7 +13,7 @@ import type {
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { api } from "../lib/ipc";
-import { formatDuration, SOURCE_META } from "../lib/sources";
+import { formatDuration, SOURCE_META, splitArtistParts } from "../lib/sources";
 import {
   IconCheck,
   IconChevronDown,
@@ -73,6 +74,7 @@ interface ResonanceViewProps {
   onCreatePlaylist?: (name: string) => void;
   statuses?: SourceStatus[];
   onOpenSources?: () => void;
+  onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
 }
 
 export const ResonanceView: React.FC<ResonanceViewProps> = ({
@@ -111,6 +113,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   onCreatePlaylist,
   statuses = [],
   onOpenSources,
+  onOpenArtist,
 }) => {
   const t = TRANSLATIONS[language];
   const meta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
@@ -240,7 +243,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   const yandexConnected = statuses.some((s) => s.source === "yandex" && s.connected);
   const scConnected = statuses.some((s) => s.source === "soundcloud" && s.connected);
   const isWaveSourceAvailable = (id: WaveSource) =>
-    id === "yandex" ? yandexConnected : id === "soundcloud" ? scConnected : yandexConnected || scConnected;
+    id === "yandex" ? yandexConnected : id === "soundcloud" ? scConnected : false;
 
   useEffect(() => {
     setAddedPlSet(new Set());
@@ -249,7 +252,6 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   const waveSources: Array<{ id: WaveSource; label: string }> = [
     { id: "yandex", label: language === "ru" ? "Яндекс Музыка" : "Yandex Music" },
     { id: "soundcloud", label: "SoundCloud" },
-    { id: "mix", label: language === "ru" ? "Смарт Микс" : "Smart Mix" },
   ];
 
   const activeStyleLabel = styles.find((s) => s.id === visualizerStyle)?.label ?? t.vizAura;
@@ -595,9 +597,39 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             {currentTrack ? currentTrack.title : t.notPlaying}
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1 truncate">
-            {currentTrack
-              ? `${currentTrack.artist}${currentTrack.album ? ` · ${currentTrack.album}` : ""}`
-              : t.waveStandby}
+            {currentTrack ? (
+              <>
+                {onOpenArtist && currentTrack.artist ? (
+                  splitArtistParts(currentTrack.artist).map((part, idx) =>
+                    part.isArtist ? (
+                      <button
+                        key={`${part.text}-${idx}`}
+                        type="button"
+                        onClick={() =>
+                          onOpenArtist(
+                            currentTrack.source,
+                            part.text,
+                            currentTrack.externalId
+                          )
+                        }
+                        className="hover:text-white hover:underline underline-offset-2 transition-colors cursor-pointer"
+                      >
+                        {part.text}
+                      </button>
+                    ) : (
+                      <span key={`sep-${idx}`} className="text-slate-400 whitespace-pre">
+                        {part.text}
+                      </span>
+                    )
+                  )
+                ) : (
+                  currentTrack.artist
+                )}
+                {currentTrack.album ? ` · ${currentTrack.album}` : ""}
+              </>
+            ) : (
+              t.waveStandby
+            )}
           </p>
         </div>
       </div>

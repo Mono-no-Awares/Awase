@@ -6,7 +6,7 @@ export type SourceKind =
   | "youtube"
   | "vk";
 
-export type ActiveView = "stage" | "resonance" | "mixes" | "library" | "sources" | "wrapped";
+export type ActiveView = "stage" | "resonance" | "mixes" | "library" | "sources" | "wrapped" | "sc_profile";
 
 export type WaveSource = "yandex" | "soundcloud" | "mix";
 
@@ -191,4 +191,24 @@ export interface AudioDevice {
 export interface EqualizerState {
   enabled: boolean;
   bands: [number, number, number, number, number];
+}
+
+export interface SoundCloudProfile {
+  id: number;
+  username: string;
+  permalink: string;
+  permalinkUrl: string;
+  avatarUrl?: string | null;
+  city?: string | null;
+  country?: string | null;
+  description?: string | null;
+  followersCount: number;
+  followingsCount: number;
+  trackCount: number;
+  likesCount: number;
+  playlistCount: number;
+  verified: boolean;
+  tracks: Track[];
+  likes: Track[];
+  playlists: Playlist[];
 }

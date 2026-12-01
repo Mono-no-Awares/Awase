@@ -24,6 +24,7 @@ interface SearchViewProps {
   onToggleLike: (trackId: string) => void;
   onQueueTrack: (track: Track) => void;
   onAddToPlaylist: (playlistId: string, track: Track) => void;
+  onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
 }
 
 export const SearchView: React.FC<SearchViewProps> = ({
@@ -42,6 +43,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   onToggleLike,
   onQueueTrack,
   onAddToPlaylist,
+  onOpenArtist,
 }) => {
   const [searchTab, setSearchTab] = useState<SourceKind | "all">("all");
   const [searchKind, setSearchKind] = useState<"tracks" | "playlists">("tracks");
@@ -205,6 +207,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onQueueTrack={onQueueTrack}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
+          onOpenArtist={onOpenArtist}
         />
       </div>
     );
@@ -326,6 +329,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onQueueTrack={onQueueTrack}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
+          onOpenArtist={onOpenArtist}
           sortField={sortField}
           sortDir={sortDir}
           onChangeSort={handleSortChange}

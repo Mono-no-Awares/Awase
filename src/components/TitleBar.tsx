@@ -21,6 +21,8 @@ interface TitleBarProps {
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   onOpenMiniPlayer?: () => void;
+  scProfileActive?: boolean;
+  onOpenScProfile?: () => void;
   settingsActive?: boolean;
   onOpenSettings?: () => void;
 }
@@ -34,6 +36,8 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   isFullscreen,
   onToggleFullscreen,
   onOpenMiniPlayer,
+  scProfileActive = false,
+  onOpenScProfile,
   settingsActive = false,
   onOpenSettings,
 }) => {
@@ -155,6 +159,33 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       </form>
 
       <div className="flex items-center gap-1 justify-end">
+        {onOpenScProfile && (
+          <button
+            type="button"
+            onClick={onOpenScProfile}
+            aria-label="Awase Profile"
+            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-all duration-200 cursor-pointer ${
+              scProfileActive
+                ? "text-white bg-white/[0.14]"
+                : "text-slate-300 hover:text-white hover:bg-white/[0.09]"
+            }`}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="transition-transform duration-200 group-hover:scale-110"
+            >
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 20c1.8-3.8 5-5.5 8-5.5s6.2 1.7 8 5.5" />
+            </svg>
+          </button>
+        )}
         {onOpenSettings && (
           <button
             type="button"

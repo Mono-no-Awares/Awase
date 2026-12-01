@@ -187,7 +187,7 @@ fn parse_vk_track(item: &Value) -> Option<Track> {
     })
 }
 
-async fn exchange_cookie_for_web_token(client: &Client, cookie: &str) -> Option<(String, i64)> {
+pub async fn exchange_cookie_for_web_token(client: &Client, cookie: &str) -> Option<(String, i64)> {
     for endpoint in ["https://login.vk.com/?act=web_token", "https://login.vk.ru/?act=web_token"] {
         for app_id in ["6287487", "7913379"] {
             let Ok(resp) = client

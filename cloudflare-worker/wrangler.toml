@@ -1,0 +1,8 @@
+name = "awase-profiles"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "awase-profiles"
+database_id = "7e10117d-cb95-40b6-b17b-f92679972b7a"

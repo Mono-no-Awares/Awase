@@ -82,3 +82,24 @@ export function formatDuration(ms: number): string {
   const secs = totalSec % 60;
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
+
+export function splitArtistParts(artist: string): Array<{ text: string; isArtist: boolean }> {
+  if (!artist || !artist.trim()) return [];
+  const regex = /(\s*(?:,|&|\/|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bx\b|×)\s*)/gi;
+  const rawParts = artist.split(regex);
+  const out: Array<{ text: string; isArtist: boolean }> = [];
+  for (let i = 0; i < rawParts.length; i++) {
+    const part = rawParts[i];
+    if (!part) continue;
+    const isSep = i % 2 === 1;
+    if (isSep) {
+      out.push({ text: part, isArtist: false });
+    } else {
+      const trimmed = part.trim();
+      if (trimmed) {
+        out.push({ text: trimmed, isArtist: true });
+      }
+    }
+  }
+  return out.length > 0 ? out : [{ text: artist.trim(), isArtist: true }];
+}

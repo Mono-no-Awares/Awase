@@ -43,7 +43,9 @@ pub struct Track {
     pub external_id: String,
     pub title: String,
     pub artist: String,
+    #[serde(default)]
     pub album: String,
+    #[serde(default)]
     pub duration_ms: u64,
     pub cover_url: Option<String>,
     pub stream_url: Option<String>,
@@ -51,7 +53,9 @@ pub struct Track {
     pub codec: Option<String>,
     pub bitrate_kbps: Option<u32>,
     pub sample_rate_hz: Option<u32>,
+    #[serde(default)]
     pub liked: bool,
+    #[serde(default)]
     pub added_at: i64,
 }
 

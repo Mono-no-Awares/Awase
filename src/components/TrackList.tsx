@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AppLanguage, Playlist, Track } from "../types";
+import type { AppLanguage, Playlist, SourceKind, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { exportTrackWithDialog } from "../lib/exportTrack";
-import { formatDuration } from "../lib/sources";
+import { formatDuration, splitArtistParts } from "../lib/sources";
 import {
   IconCheck,
   IconClock,
@@ -39,6 +39,7 @@ interface TrackListProps {
   selectMode?: boolean;
   selectedIds?: Set<string>;
   onToggleSelect?: (trackId: string) => void;
+  onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
   emptyTitle?: string;
   emptySubtitle?: string;
 }
@@ -61,6 +62,7 @@ export const TrackList: React.FC<TrackListProps> = ({
   selectMode = false,
   selectedIds,
   onToggleSelect,
+  onOpenArtist,
   emptyTitle,
   emptySubtitle,
 }) => {
@@ -296,9 +298,33 @@ export const TrackList: React.FC<TrackListProps> = ({
                   >
                     {track.title}
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-300 truncate mt-0.5">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-300 min-w-0 overflow-hidden mt-0.5">
                     <SourceIcon source={track.source} size={14} className="shrink-0" />
-                    <span className="truncate">{track.artist || "Unknown Artist"}</span>
+                    {onOpenArtist && track.artist ? (
+                      <div className="flex items-center min-w-0 truncate relative z-10">
+                        {splitArtistParts(track.artist).map((part, idx) =>
+                          part.isArtist ? (
+                            <button
+                              key={`${part.text}-${idx}`}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenArtist(track.source, part.text, track.externalId);
+                              }}
+                              className="truncate text-left hover:text-white hover:underline underline-offset-2 transition-colors cursor-pointer"
+                            >
+                              {part.text}
+                            </button>
+                          ) : (
+                            <span key={`sep-${idx}`} className="text-slate-400 whitespace-pre shrink-0">
+                              {part.text}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    ) : (
+                      <span className="truncate">{track.artist || "Unknown Artist"}</span>
+                    )}
                   </div>
                 </div>
               </div>

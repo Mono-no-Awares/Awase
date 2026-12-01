@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Duration;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -254,140 +255,184 @@ fn tokens_match(query_tokens: &[String], cand_tokens: &[String]) -> f64 {
     hits as f64 / query_tokens.len().max(cand_tokens.len()) as f64
 }
 
+async fn fetch_lrclib_get(
+    client: &Client,
+    artist: &str,
+    title: &str,
+    duration_ms: u64,
+    target_sec: f64,
+) -> Option<LyricsPayload> {
+    let dur_sec = (duration_ms / 1000).to_string();
+    let mut req = client
+        .get("https://lrclib.net/api/get")
+        .query(&[("artist_name", artist), ("track_name", title)])
+        .header("User-Agent", "Awase/0.3.0")
+        .timeout(Duration::from_secs(5));
+    if duration_ms > 0 {
+        req = req.query(&[("duration", dur_sec.as_str())]);
+    }
+    let resp = req.send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let val = resp.json::<Value>().await.ok()?;
+    let item_dur = val.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.0);
+    if target_sec > 0.0 && item_dur > 0.0 && (target_sec - item_dur).abs() > 20.0 {
+        return None;
+    }
+    payload_from_lrclib(&val)
+}
+
+async fn fetch_lrclib_search(
+    client: &Client,
+    exp_artist: &str,
+    exp_title: &str,
+    target_sec: f64,
+) -> Option<LyricsPayload> {
+    let q = if exp_artist.is_empty() {
+        exp_title.to_string()
+    } else {
+        format!("{} {}", exp_artist, exp_title)
+    };
+    let q_artist_toks = normalize_tokens(exp_artist);
+    let q_title_toks = normalize_tokens(exp_title);
+    if q_title_toks.is_empty() {
+        return None;
+    }
+
+    let resp = client
+        .get("https://lrclib.net/api/search")
+        .query(&[("q", q.as_str())])
+        .header("User-Agent", "Awase/0.3.0")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let Value::Array(items) = resp.json::<Value>().await.ok()? else {
+        return None;
+    };
+
+    let mut best: Option<(f64, LyricsPayload)> = None;
+    for item in items.iter().take(12) {
+        let Some(p) = payload_from_lrclib(item) else {
+            continue;
+        };
+        let item_track = item
+            .get("trackName")
+            .and_then(|s| s.as_str())
+            .unwrap_or("");
+        let item_artist = item
+            .get("artistName")
+            .and_then(|s| s.as_str())
+            .unwrap_or("");
+        let item_dur = item.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.0);
+
+        if target_sec > 0.0 && item_dur > 0.0 && (target_sec - item_dur).abs() > 15.0 {
+            continue;
+        }
+
+        let t_score = tokens_match(&q_title_toks, &normalize_tokens(item_track));
+        if t_score < 0.5 {
+            continue;
+        }
+
+        let a_score = if q_artist_toks.is_empty() {
+            0.5
+        } else {
+            tokens_match(&q_artist_toks, &normalize_tokens(item_artist))
+        };
+        if !q_artist_toks.is_empty() && a_score < 0.4 {
+            continue;
+        }
+
+        let dur_diff = if target_sec > 0.0 && item_dur > 0.0 {
+            (target_sec - item_dur).abs()
+        } else {
+            0.0
+        };
+        let sync_bonus = if p.synced { -100.0 } else { 0.0 };
+        let match_bonus = -(t_score * 10.0 + a_score * 10.0);
+        let score = dur_diff + sync_bonus + match_bonus;
+        if best.as_ref().map(|(b, _)| score < *b).unwrap_or(true) {
+            best = Some((score, p));
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
 async fn fetch_from_lrclib(
     client: &Client,
     artist: &str,
     title: &str,
     duration_ms: u64,
 ) -> Option<LyricsPayload> {
-    let dur_sec = (duration_ms / 1000).to_string();
     let target_sec = (duration_ms / 1000) as f64;
     let clean_title = clean_query_part(title);
     let clean_artist = clean_query_part(artist);
     let dash_pair = split_dash_title(title);
 
-    let mut get_candidates = Vec::new();
-    if !clean_artist.is_empty() && !clean_title.is_empty() {
-        get_candidates.push((clean_artist.clone(), clean_title.clone()));
-    }
-    if let Some((da, dt)) = &dash_pair {
-        get_candidates.push((da.clone(), dt.clone()));
+    let (primary_a, primary_t) = if !clean_artist.is_empty() && !clean_title.is_empty() {
+        (clean_artist.clone(), clean_title.clone())
+    } else if let Some((da, dt)) = &dash_pair {
+        (da.clone(), dt.clone())
+    } else {
+        (String::new(), clean_title.clone())
+    };
+
+    if primary_t.is_empty() {
+        return None;
     }
 
-    for (a, t) in &get_candidates {
-        let mut req = client
-            .get("https://lrclib.net/api/get")
-            .query(&[("artist_name", a.as_str()), ("track_name", t.as_str())])
-            .header("User-Agent", "Awase/0.1.0");
-        if duration_ms > 0 {
-            req = req.query(&[("duration", dur_sec.as_str())]);
-        }
-        if let Ok(resp) = req.send().await {
-            if resp.status().is_success() {
-                if let Ok(val) = resp.json::<Value>().await {
-                    let item_dur = val.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.0);
-                    if target_sec > 0.0 && item_dur > 0.0 && (target_sec - item_dur).abs() > 20.0 {
-                        continue;
-                    }
-                    if let Some(p) = payload_from_lrclib(&val) {
-                        return Some(p);
-                    }
-                }
+    let (get_res, search_res) = tokio::join!(
+        async {
+            if primary_a.is_empty() {
+                None
+            } else {
+                fetch_lrclib_get(client, &primary_a, &primary_t, duration_ms, target_sec).await
+            }
+        },
+        fetch_lrclib_search(client, &primary_a, &primary_t, target_sec)
+    );
+
+    if let Some(p) = get_res.as_ref().filter(|p| p.synced) {
+        return Some(p.clone());
+    }
+    if let Some(p) = search_res.as_ref().filter(|p| p.synced) {
+        return Some(p.clone());
+    }
+
+    if let Some((da, dt)) = dash_pair {
+        if da != primary_a || dt != primary_t {
+            let (d_get, d_search) = tokio::join!(
+                fetch_lrclib_get(client, &da, &dt, duration_ms, target_sec),
+                fetch_lrclib_search(client, &da, &dt, target_sec)
+            );
+            if let Some(p) = d_get.as_ref().filter(|p| p.synced) {
+                return Some(p.clone());
+            }
+            if let Some(p) = d_search.as_ref().filter(|p| p.synced) {
+                return Some(p.clone());
+            }
+            if d_get.is_some() {
+                return d_get;
+            }
+            if d_search.is_some() {
+                return d_search;
             }
         }
     }
 
-    let mut search_pairs = Vec::new();
-    if !clean_artist.is_empty() && !clean_title.is_empty() {
-        search_pairs.push((clean_artist.clone(), clean_title.clone()));
-    }
-    if let Some((da, dt)) = &dash_pair {
-        search_pairs.push((da.clone(), dt.clone()));
-    }
-    if search_pairs.is_empty() && !clean_title.is_empty() {
-        search_pairs.push((String::new(), clean_title.clone()));
-    }
-
-    let mut best: Option<(f64, LyricsPayload)> = None;
-    for (exp_artist, exp_title) in &search_pairs {
-        let q = if exp_artist.is_empty() {
-            exp_title.clone()
-        } else {
-            format!("{} {}", exp_artist, exp_title)
-        };
-        let q_artist_toks = normalize_tokens(exp_artist);
-        let q_title_toks = normalize_tokens(exp_title);
-        if q_title_toks.is_empty() {
-            continue;
-        }
-
-        if let Ok(resp) = client
-            .get("https://lrclib.net/api/search")
-            .query(&[("q", q.as_str())])
-            .header("User-Agent", "Awase/0.1.0")
-            .send()
-            .await
-        {
-            if resp.status().is_success() {
-                if let Ok(Value::Array(items)) = resp.json::<Value>().await {
-                    for item in items.iter().take(10) {
-                        let Some(p) = payload_from_lrclib(item) else {
-                            continue;
-                        };
-                        let item_track = item
-                            .get("trackName")
-                            .and_then(|s| s.as_str())
-                            .unwrap_or("");
-                        let item_artist = item
-                            .get("artistName")
-                            .and_then(|s| s.as_str())
-                            .unwrap_or("");
-                        let item_dur = item.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.0);
-
-                        if target_sec > 0.0 && item_dur > 0.0 && (target_sec - item_dur).abs() > 15.0 {
-                            continue;
-                        }
-
-                        let t_score = tokens_match(&q_title_toks, &normalize_tokens(item_track));
-                        if t_score < 0.5 {
-                            continue;
-                        }
-
-                        let a_score = if q_artist_toks.is_empty() {
-                            0.5
-                        } else {
-                            tokens_match(&q_artist_toks, &normalize_tokens(item_artist))
-                        };
-                        if !q_artist_toks.is_empty() && a_score < 0.4 {
-                            continue;
-                        }
-
-                        let dur_diff = if target_sec > 0.0 && item_dur > 0.0 {
-                            (target_sec - item_dur).abs()
-                        } else {
-                            0.0
-                        };
-                        let sync_bonus = if p.synced { -8.0 } else { 0.0 };
-                        let match_bonus = -(t_score * 10.0 + a_score * 10.0);
-                        let score = dur_diff + sync_bonus + match_bonus;
-                        if best.as_ref().map(|(b, _)| score < *b).unwrap_or(true) {
-                            best = Some((score, p));
-                        }
-                    }
-                }
-            }
-        }
-        if best.is_some() {
-            break;
-        }
-    }
-    best.map(|(_, p)| p)
+    get_res.or(search_res)
 }
 
 async fn fetch_from_yandex(client: &Client, token: &str, track_id: &str) -> Option<LyricsPayload> {
     let resp = client
         .get(format!("https://api.music.yandex.net/tracks/{}/supplement", track_id))
         .header("Authorization", format!("OAuth {}", token))
+        .timeout(Duration::from_secs(5))
         .send()
         .await
         .ok()?;
@@ -430,20 +475,35 @@ pub async fn get_lyrics(
         .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
     let cache_path = lyr_dir.join(format!("{}.json", safe_id));
+    let mut cached_fallback: Option<LyricsPayload> = None;
     if cache_path.exists() {
         if let Ok(raw) = std::fs::read_to_string(&cache_path) {
             if let Ok(cached) = serde_json::from_str::<LyricsPayload>(&raw) {
-                return Ok(cached);
+                if cached.synced || cached.instrumental || cached.source == "LRCLIB" {
+                    return Ok(cached);
+                }
+                cached_fallback = Some(cached);
             }
         }
     }
 
-    let mut found = fetch_from_lrclib(client, artist, title, duration_ms).await;
-    if found.is_none() && source == "yandex" {
-        if let Some(tok) = yandex_token {
-            found = fetch_from_yandex(client, tok, external_id).await;
+    let (lrc_res, ym_res) = tokio::join!(
+        fetch_from_lrclib(client, artist, title, duration_ms),
+        async {
+            if source == "yandex" {
+                if let Some(tok) = yandex_token {
+                    return fetch_from_yandex(client, tok, external_id).await;
+                }
+            }
+            None
         }
-    }
+    );
+
+    let found = if let Some(p) = lrc_res {
+        Some(p)
+    } else {
+        ym_res.or(cached_fallback)
+    };
 
     if let Some(payload) = found {
         if let Ok(json) = serde_json::to_string(&payload) {

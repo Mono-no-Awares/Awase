@@ -81,6 +81,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const idleTimerRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const lyricsMemCacheRef = useRef<Map<string, LyricsPayload>>(new Map());
   const syncRef = useRef({ pos: telemetry.positionMs, ts: performance.now() });
   const seekHoldUntilRef = useRef(0);
 
@@ -153,15 +154,26 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   useEffect(() => {
     if (!open || !currentTrack) return;
     let cancelled = false;
-    setLoading(true);
     setErrorMsg(null);
-    setLyrics(null);
     setOffsetMs(0);
+
+    const memCached = lyricsMemCacheRef.current.get(currentTrack.id);
+    if (memCached) {
+      setLyrics(memCached);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setLyrics(null);
 
     api
       .getTrackLyrics(currentTrack)
       .then((res) => {
-        if (!cancelled) setLyrics(res);
+        if (!cancelled) {
+          lyricsMemCacheRef.current.set(currentTrack.id, res);
+          setLyrics(res);
+        }
       })
       .catch((err) => {
         if (!cancelled) setErrorMsg(String(err));

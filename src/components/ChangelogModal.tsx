@@ -11,39 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Публичные веб-профили на awase.duckdns.org и кнопка «Ссылка»",
-    desc: "Делитесь красивой ссылкой на любой профиль (awase.duckdns.org/u/ceo) — страница открывается в браузере с частицами, 3D-эффектом и кнопкой «Open in Awase» для мгновенного открытия профиля в приложении.",
+    title: "Слоты юзернеймов (Username Vault · до 5 ников)",
+    desc: "Занимайте до 5 уникальных @юзернеймов на один аккаунт, переключайте основной ник в один клик и хвастайтесь коллекцией через новую акцентную капсулу в профиле и на awase.duckdns.org.",
   },
   {
-    title: "Полировка профиля и Resonance",
-    desc: "Идеально гладкие углы баннера без мерцаний, выравнивание ника по центру аватара, обновлённые бейджи, плавные переходы в настройках профиля и компактные меню «Моя волна» и визуализатора.",
+    title: "Исправлена прокрутка треков в профиле",
+    desc: "Устранён баг виртуализации списка треков при открытых настройках профиля — все лайки корректно отображаются при скролле.",
   },
   {
-    title: "Автообновление и игровой мини-плеер",
-    desc: "Новый модал автообновления с живым прогрессом загрузки, скроллинг треков стрелками ← / → поверх полноэкранных игр и проценты громкости у всех ползунков.",
-  },
-  {
-    title: "Поиск по @ник / #UID и единое меню сети",
-    desc: "Мгновенный поиск профилей из верхней строки, единая секция сетевых байпассов и мгновенное скрытие снятых лайков во вкладках платформ.",
+    title: "Миксы, окно обновлений и адаптивность плеера",
+    desc: "Кнопка Play/Pause на карточках миксов теперь переключается корректно, заметки обновлений красиво рендерят Markdown, а нижний плеер больше не перекрывается на узких окнах.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Public Web Profiles on awase.duckdns.org & Share Link",
-    desc: "Share a clean profile link (awase.duckdns.org/u/ceo) with interactive browser effects, OpenGraph previews, and an Open in Awase deep-link button.",
+    title: "Username Slots (Username Vault · up to 5 handles)",
+    desc: "Claim up to 5 unique @handles per account, switch your primary handle anytime, and showcase your collection via the new accented vault badge in-app and on awase.duckdns.org.",
   },
   {
-    title: "Profile & Resonance Polish",
-    desc: "Pixel-clean banner corners, vertically centered profile identity, hover-labeled badges, smooth profile settings transitions, and compact My Wave & Visualizer menus.",
+    title: "Fixed Profile Track List Scrolling",
+    desc: "Fixed TrackList virtualization offset calculations when Profile Settings are open so tracks never disappear while scrolling.",
   },
   {
-    title: "In-App Auto-Updater & Game-Safe Mini Player",
-    desc: "Redesigned update modal with live download progress, ← / → keyboard track navigation over fullscreen games, and optional volume slider percentages.",
-  },
-  {
-    title: "@handle / #UID Search & Unified Network Settings",
-    desc: "Instant profile lookup from the top search bar, unified Network & Bypass section, and immediate removal of unliked tracks in platform tabs.",
+    title: "Mixes Play/Pause, Markdown Updater & Responsive Dock",
+    desc: "Mix cards now toggle Play/Pause properly, UpdateModal renders Markdown release notes cleanly, and PlayerDock controls stay aligned on narrow windows.",
   },
 ];
 

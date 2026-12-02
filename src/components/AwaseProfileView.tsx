@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
   AppLanguage,
@@ -530,9 +531,15 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [ownCreatedAt, setOwnCreatedAt] = useState<number | null>(null);
   const [ownHandles, setOwnHandles] = useState<string[]>([]);
   const [handlesOpen, setHandlesOpen] = useState(false);
+  const [handlesPos, setHandlesPos] = useState<{ top: number; left: number; openUp: boolean }>({
+    top: 0,
+    left: 0,
+    openUp: false,
+  });
   const [copiedSlotHandle, setCopiedSlotHandle] = useState<string | null>(null);
   const [slotBusy, setSlotBusy] = useState(false);
   const [slotError, setSlotError] = useState<string | null>(null);
+  const handlesBtnRef = useRef<HTMLButtonElement | null>(null);
   const handlesPopRef = useRef<HTMLDivElement | null>(null);
   const [likeBusy, setLikeBusy] = useState(false);
   const [showJoinDate, setShowJoinDate] = useState(false);
@@ -966,12 +973,25 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   useEffect(() => {
     if (!handlesOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (handlesPopRef.current && !handlesPopRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        handlesPopRef.current &&
+        !handlesPopRef.current.contains(target) &&
+        handlesBtnRef.current &&
+        !handlesBtnRef.current.contains(target)
+      ) {
         setHandlesOpen(false);
       }
     };
+    const onScrollOrResize = () => setHandlesOpen(false);
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
+    };
   }, [handlesOpen]);
 
   const handleSlotAction = async (
@@ -1539,63 +1559,132 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 </div>
 
                 {(heroHandle || heroHandles.length > 0) && (
-                  <div ref={handlesPopRef} className="relative mt-1 flex items-center gap-2">
+                  <div className="relative mt-1.5 flex items-center gap-2">
                     {heroHandles.length > 0 && (
                       <button
+                        ref={handlesBtnRef}
                         type="button"
-                        onClick={() => setHandlesOpen((v) => !v)}
-                        className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.14] text-[11px] font-semibold font-mono text-white transition-all duration-150 active:scale-95 cursor-pointer"
+                        onClick={() => {
+                          if (!handlesOpen && handlesBtnRef.current) {
+                            const r = handlesBtnRef.current.getBoundingClientRect();
+                            const estH = 52 + heroHandles.length * 36;
+                            const spaceBelow = window.innerHeight - r.bottom - 16;
+                            const openUp = spaceBelow < estH && r.top > estH + 16;
+                            setHandlesPos({
+                              top: openUp ? r.top - 8 : r.bottom + 8,
+                              left: Math.min(Math.max(12, r.left), window.innerWidth - 260),
+                              openUp,
+                            });
+                          }
+                          setHandlesOpen((v) => !v);
+                        }}
+                        style={{
+                          background: `linear-gradient(135deg, rgba(${accentRgb}, 0.24), rgba(${accentRgb2 || accentRgb}, 0.14))`,
+                          border: `1px solid rgba(${accentRgb}, 0.45)`,
+                          boxShadow: `0 0 16px -3px rgba(${accentRgb}, 0.35)`,
+                        }}
+                        className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full text-[11px] font-semibold font-mono text-white transition-all duration-200 hover:brightness-125 active:scale-95 cursor-pointer select-none"
                       >
-                        {heroHandles.length}
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke={accentHex}
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="12" cy="12" r="4" />
+                          <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+                        </svg>
+                        <span className="tabular-nums">{heroHandles.length}</span>
                       </button>
                     )}
-                    <div className="text-[13.5px] font-medium font-mono text-white/60">
+                    <div className="text-[13.5px] font-medium font-mono text-white/65">
                       @{heroHandle || heroHandles[0]}
                     </div>
-                    {handlesOpen && heroHandles.length > 0 && (
-                      <div className="awase-menu-pop absolute bottom-[calc(100%+8px)] left-0 min-w-[205px] p-1.5 rounded-2xl bg-[#0C0D12]/95 backdrop-blur-xl border border-white/[0.12] shadow-[0_18px_44px_rgba(0,0,0,0.8)] z-30 space-y-0.5">
-                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45 flex items-center justify-between">
-                          <span>{isRu ? "Юзернеймы" : "Usernames"}</span>
-                          <span className="tabular-nums">{heroHandles.length}/5</span>
-                        </div>
-                        {heroHandles.map((h, idx) => {
-                          const isMain = heroHandle ? h.toLowerCase() === heroHandle.toLowerCase() : idx === 0;
-                          const isCopied = copiedSlotHandle === h;
-                          return (
-                            <button
-                              key={h}
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(`@${h}`).catch(() => {});
-                                setCopiedSlotHandle(h);
-                                window.setTimeout(() => setCopiedSlotHandle(null), 1400);
-                              }}
-                              className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors cursor-pointer"
+                    {handlesOpen &&
+                      heroHandles.length > 0 &&
+                      createPortal(
+                        <div
+                          ref={handlesPopRef}
+                          style={{
+                            position: "fixed",
+                            left: handlesPos.left,
+                            top: handlesPos.top,
+                            transform: handlesPos.openUp ? "translateY(-100%)" : undefined,
+                            boxShadow: `0 24px 60px rgba(0,0,0,0.88), 0 0 36px -12px rgba(${accentRgb}, 0.22)`,
+                          }}
+                          className="awase-menu-pop w-[240px] p-2 rounded-2xl bg-[#0A0B10]/95 backdrop-blur-2xl border border-white/[0.12] z-[95] space-y-1"
+                        >
+                          <div className="px-2.5 pt-1 pb-1.5 flex items-center justify-between border-b border-white/[0.06]">
+                            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/50">
+                              {isRu ? "Коллекция юзов" : "Username Vault"}
+                            </span>
+                            <span
+                              style={{ color: accentHex }}
+                              className="text-[10.5px] font-mono font-semibold tabular-nums"
                             >
-                              <span className="text-xs font-mono text-slate-200 truncate">
-                                @{h}
-                              </span>
-                              {isCopied ? (
-                                <span className="text-[10px] font-medium text-emerald-300 shrink-0">
-                                  {isRu ? "Скопир." : "Copied"}
-                                </span>
-                              ) : isMain ? (
-                                <span
-                                  style={{
-                                    backgroundColor: `rgba(${accentRgb}, 0.18)`,
-                                    color: accentHex,
-                                    borderColor: `rgba(${accentRgb}, 0.35)`,
+                              {heroHandles.length}/5
+                            </span>
+                          </div>
+                          <div className="space-y-0.5 pt-0.5">
+                            {heroHandles.map((h, idx) => {
+                              const isMain = heroHandle
+                                ? h.toLowerCase() === heroHandle.toLowerCase()
+                                : idx === 0;
+                              const isCopied = copiedSlotHandle === h;
+                              return (
+                                <button
+                                  key={h}
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(`@${h}`).catch(() => {});
+                                    setCopiedSlotHandle(h);
+                                    window.setTimeout(() => setCopiedSlotHandle(null), 1400);
                                   }}
-                                  className="px-1.5 py-0.5 rounded-full border text-[9.5px] font-semibold shrink-0"
+                                  style={
+                                    isMain
+                                      ? {
+                                          background: `linear-gradient(90deg, rgba(${accentRgb}, 0.14), transparent)`,
+                                        }
+                                      : undefined
+                                  }
+                                  className="w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-all duration-150 active:scale-[0.98] cursor-pointer"
                                 >
-                                  {isRu ? "Осн." : "Main"}
-                                </span>
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-[10px] font-mono text-white/30 tabular-nums w-4 shrink-0">
+                                      0{idx + 1}
+                                    </span>
+                                    <span className="text-xs font-mono font-medium text-white truncate">
+                                      @{h}
+                                    </span>
+                                  </div>
+                                  {isCopied ? (
+                                    <span className="text-[10px] font-medium text-emerald-300 shrink-0">
+                                      {isRu ? "Скопир." : "Copied"}
+                                    </span>
+                                  ) : isMain ? (
+                                    <span
+                                      style={{
+                                        backgroundColor: `rgba(${accentRgb}, 0.2)`,
+                                        color: accentHex,
+                                        borderColor: `rgba(${accentRgb}, 0.4)`,
+                                      }}
+                                      className="px-1.5 py-0.5 rounded-full border text-[9.5px] font-semibold shrink-0"
+                                    >
+                                      {isRu ? "Осн." : "Main"}
+                                    </span>
+                                  ) : null}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>,
+                        document.body
+                      )}
                   </div>
                 )}
 

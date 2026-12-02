@@ -95,8 +95,9 @@ export const TrackList: React.FC<TrackListProps> = ({
     let raf = 0;
     const recalc = () => {
       raf = 0;
-      const listTop = listEl.offsetTop;
-      const relTop = Math.max(0, scrollEl.scrollTop - listTop);
+      const listRect = listEl.getBoundingClientRect();
+      const scrollRect = scrollEl.getBoundingClientRect();
+      const relTop = Math.max(0, scrollRect.top - listRect.top);
       const viewH = scrollEl.clientHeight || 700;
       const start = Math.max(0, Math.floor(relTop / ROW_H) - 10);
       const end = Math.min(tracks.length, Math.ceil((relTop + viewH) / ROW_H) + 12);
@@ -110,8 +111,11 @@ export const TrackList: React.FC<TrackListProps> = ({
     recalc();
     scrollEl.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
+    const ro = new ResizeObserver(onScroll);
+    if (listEl.parentElement) ro.observe(listEl.parentElement);
     return () => {
       if (raf) cancelAnimationFrame(raf);
+      ro.disconnect();
       scrollEl.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };

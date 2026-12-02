@@ -1133,7 +1133,15 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
 
       <div className="relative">
         <div
-          className="pointer-events-none absolute -inset-x-28 -top-16 -bottom-24 z-0"
+          className="pointer-events-none absolute -inset-6 rounded-[36px] z-0 transform-gpu"
+          style={{
+            background: `radial-gradient(ellipse at 50% 50%, ${cssAlpha(accentRgb, 0.24)} 0%, ${cssAlpha(accentRgb2 || accentRgb, 0.14)} 45%, transparent 75%)`,
+            filter: "blur(36px)",
+          }}
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -inset-x-28 -top-16 -bottom-24 z-0 transform-gpu"
           style={{
             maskImage: "radial-gradient(ellipse 72% 62% at 50% 42%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 48%, rgba(0,0,0,0) 76%)",
             WebkitMaskImage: "radial-gradient(ellipse 72% 62% at 50% 42%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 48%, rgba(0,0,0,0) 76%)",
@@ -1168,7 +1176,10 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           onMouseLeave={() => {
             if (activeCustom.parallaxEnabled) setParallaxOffset({ x: 0, y: 0 });
           }}
-          className="relative z-10 rounded-3xl overflow-hidden border border-white/[0.08] bg-[#07070A] shadow-2xl"
+          style={{
+            boxShadow: `0 0 72px -12px ${cssAlpha(accentRgb, 0.26)}, 0 0 110px -24px ${cssAlpha(accentRgb2 || accentRgb, 0.18)}, 0 24px 60px rgba(0,0,0,0.65)`,
+          }}
+          className="relative z-10 rounded-3xl overflow-hidden border border-white/[0.06] bg-[#07070A] transform-gpu"
         >
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           {activeCustom.bannerType === "custom" && activeCustom.bannerImage ? (
@@ -1316,7 +1327,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           </div>
 
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="flex items-end gap-5 min-w-0">
+            <div className="flex items-center gap-5 min-w-0">
               <div
                 className="relative shrink-0"
                 style={{ perspective: "900px" }}
@@ -1382,7 +1393,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400/20 via-orange-400/15 to-rose-400/20 border border-amber-300/45 text-[11px] font-semibold tracking-wide text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.22)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400/20 via-orange-400/15 to-rose-400/20 border border-amber-300/45 text-[11px] font-semibold tracking-wide text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.22)] cursor-default select-none"
                         >
                           <svg
                             width="12"
@@ -1400,6 +1411,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <polyline points="8 6 2 12 8 18" />
                           </svg>
                           <span>Developer</span>
+                          <span className="pointer-events-none opacity-0 group-hover/badge:opacity-100 transition-opacity duration-200 absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/90 border border-amber-300/30 text-[10px] font-medium text-amber-100 whitespace-nowrap z-20">
+                            {isRu ? "Бейдж · Разработчик Awase" : "Badge · Awase Developer"}
+                          </span>
                         </span>
                       );
                     }
@@ -1407,7 +1421,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-400/20 via-sky-400/15 to-indigo-400/20 border border-sky-300/45 text-[11px] font-semibold tracking-wide text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-400/20 via-sky-400/15 to-indigo-400/20 border border-sky-300/45 text-[11px] font-semibold tracking-wide text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)] cursor-default select-none"
                         >
                           <svg
                             width="12"
@@ -1425,6 +1439,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <path d="m9 12 2 2 4-4" />
                           </svg>
                           <span>Staff</span>
+                          <span className="pointer-events-none opacity-0 group-hover/badge:opacity-100 transition-opacity duration-200 absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/90 border border-sky-300/30 text-[10px] font-medium text-sky-100 whitespace-nowrap z-20">
+                            {isRu ? "Бейдж · Команда Awase" : "Badge · Awase Staff"}
+                          </span>
                         </span>
                       );
                     }
@@ -1452,14 +1469,14 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   background: "rgba(10, 14, 22, 0.56)",
                   backdropFilter: "blur(22px) saturate(160%)",
                   WebkitBackdropFilter: "blur(22px) saturate(160%)",
-                  border: "1px solid rgba(255,255,255,0.14)",
-                  boxShadow: "0 10px 28px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.1)",
+                  border: "1px solid rgba(255,255,255,0.06)",
+                  boxShadow: "0 12px 32px rgba(0,0,0,0.36)",
                   borderRadius: "16px",
                   padding: "10px 12px",
                 }}
-                className="flex items-center gap-3 max-w-[300px] shrink-0 transition-all duration-200 ease-out hover:border-white/25"
+                className="flex items-center gap-3 max-w-[300px] shrink-0 transition-all duration-200 ease-out hover:border-white/[0.12] transform-gpu"
               >
-                <div className="w-[42px] h-[42px] rounded-[10px] overflow-hidden bg-white/[0.06] border border-white/[0.08] shrink-0 flex items-center justify-center">
+                <div className="w-[42px] h-[42px] rounded-[10px] overflow-hidden bg-white/[0.06] ring-1 ring-white/[0.05] shrink-0 flex items-center justify-center transform-gpu">
                   {featured.coverUrl ? (
                     <img src={featured.coverUrl} alt={featured.title} className="w-full h-full object-cover" />
                   ) : (
@@ -1563,7 +1580,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           </div>
 
           {settingsTab === "visual" && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div key="settings-visual" className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-[awaseViewEnter_220ms_cubic-bezier(0.22,1,0.36,1)_both]">
               <div className="space-y-5">
                 <div>
                   <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
@@ -1695,7 +1712,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           }`}
                         >
                           <span
-                            className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/15"
+                            className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-inset ring-white/15 transform-gpu"
                             style={{ background: p.swatch }}
                           />
                           <span className="truncate">{isRu ? p.labelRu : p.labelEn}</span>
@@ -1802,9 +1819,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             background: swatchBg,
                             boxShadow: active
                               ? `0 0 0 2px #0B0C10, 0 0 0 4px ${key === "auto" ? "rgba(255,255,255,0.85)" : accentHex}`
-                              : undefined,
+                              : "inset 0 0 0 1px rgba(255,255,255,0.12)",
                           }}
-                          className={`group relative w-7 h-7 rounded-full transition-transform cursor-pointer shrink-0 border border-white/15 ${
+                          className={`group relative w-7 h-7 rounded-full transition-transform cursor-pointer shrink-0 transform-gpu ${
                             active ? "scale-105" : "hover:scale-110"
                           }`}
                         >
@@ -1951,7 +1968,8 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
 
           {settingsTab === "identity" && (
             <div
-              className="grid grid-cols-1 lg:grid-cols-2 gap-8"
+              key="settings-identity"
+              className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-[awaseViewEnter_220ms_cubic-bezier(0.22,1,0.36,1)_both]"
               style={{ "--accent": accentHex } as React.CSSProperties}
             >
               <div className="space-y-4">
@@ -2237,7 +2255,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           )}
 
           {settingsTab === "privacy" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div key="settings-privacy" className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-[awaseViewEnter_220ms_cubic-bezier(0.22,1,0.36,1)_both]">
               {(
                 [
                   { key: "showLikedTracks", ru: "Показывать лайкнутые треки", en: "Show liked tracks" },

@@ -100,7 +100,6 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   onToggleLike,
   onToggleQueue,
   onToggleEq,
-  waveSource,
   activeWave,
   waveLoading,
   onChangeWaveSource,
@@ -389,43 +388,14 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               </button>
 
             {openMenu === "wave" && (
-              <div className="awase-menu-pop absolute right-0 mt-2.5 w-60 max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-[14px] awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-1">
-                <div className="px-2.5 pt-1 pb-1 flex items-center justify-between">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
-                    {language === "ru" ? "Моя волна" : "My Wave"}
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={Boolean(activeWave)}
-                    onClick={() => {
-                      if (activeWave) {
-                        onStopWave();
-                      } else {
-                        if (!isWaveSourceAvailable(waveSource)) {
-                          setOpenMenu(null);
-                          onOpenSources?.();
-                          return;
-                        }
-                        onStartWave(waveSource);
-                      }
-                    }}
-                    style={activeWave ? { backgroundColor: coverPalette.primary } : undefined}
-                    className={`w-8 h-4.5 rounded-full p-0.5 transition-colors duration-200 flex items-center cursor-pointer ${
-                      activeWave ? "" : "bg-white/[0.15]"
-                    }`}
-                  >
-                    <span
-                      className={`w-3.5 h-3.5 rounded-full bg-white shadow transition-transform duration-200 ${
-                        activeWave ? "translate-x-3.5" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
+              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[184px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-[14px] awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-1">
+                <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
+                  {language === "ru" ? "Моя волна" : "My Wave"}
                 </div>
                 <div className="space-y-0.5">
                   {waveSources.map((src) => {
                     const available = isWaveSourceAvailable(src.id);
-                    const selected = waveSource === src.id && available;
+                    const selected = activeWave === src.id && available;
                     return (
                       <button
                         key={src.id}
@@ -434,12 +404,16 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                           if (!available) {
                             setOpenMenu(null);
                             onOpenSources?.();
+                          } else if (selected) {
+                            onStopWave();
+                            setOpenMenu(null);
                           } else {
                             onChangeWaveSource(src.id);
                             onStartWave(src.id);
+                            setOpenMenu(null);
                           }
                         }}
-                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-[8px] text-xs transition-all cursor-pointer ${
+                        className={`w-full flex items-center justify-between gap-4 px-2.5 py-2 rounded-[8px] text-xs transition-all cursor-pointer whitespace-nowrap ${
                           !available
                             ? "text-slate-400 opacity-45 hover:opacity-80 hover:bg-white/[0.04]"
                             : selected
@@ -484,8 +458,8 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             </button>
 
             {openMenu === "style" && (
-              <div className="awase-menu-pop absolute right-0 mt-2.5 w-60 max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-2xl awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-2 z-50 space-y-1">
-                <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
+              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[200px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-2xl awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-0.5">
+                <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
                   {language === "ru" ? "Стиль визуализации" : "Visualizer Style"}
                 </div>
                 {styles.map((s) => {
@@ -498,7 +472,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                         onSelectVisualizerStyle(s.id);
                         setOpenMenu(null);
                       }}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-all cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-4 px-2.5 py-2 rounded-xl text-left transition-all cursor-pointer whitespace-nowrap ${
                         selected
                           ? "bg-white/[0.1] text-white"
                           : "text-slate-300 hover:bg-white/[0.05] hover:text-white"

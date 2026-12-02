@@ -459,7 +459,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.4.2") {
+        if (seenVer !== "0.4.3") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -2333,11 +2333,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.4.2"
+        version="0.4.3"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.2" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.3" }));
         }}
       />
       <UpdateModal

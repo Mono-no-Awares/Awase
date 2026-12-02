@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Обновлённый профиль, Ambient Glow и поиск через @/#UID",
-    desc: "Мягкое фоновое свечение баннера, все лайки без ограничения в 80 треков, фильтр лайков + Play All / Shuffle, автовоспроизведение трека профиля по умолчанию и быстрый поиск пользователей прямо из верхней строки через @ник или #UID.",
+    title: "Публичные веб-профили и кнопка «Ссылка»",
+    desc: "Делитесь ссылкой на любой профиль Awase (например, /u/ceo) — страница открывается прямо в браузере с OpenGraph-карточкой, треком профиля и лайками.",
   },
   {
-    title: "Автообновление прямо из приложения",
-    desc: "Новый модал обновления в стиле Awase с живым прогрессом загрузки и автоматическим запуском установщика.",
+    title: "Полировка профиля и Resonance",
+    desc: "Идеально гладкие углы баннера без мерцаний, выравнивание ника по центру аватара, обновлённые бейджи, плавные переходы в настройках профиля и компактные меню «Моя волна» и визуализатора.",
   },
   {
-    title: "Мини-плеер для полноэкранных игр",
-    desc: "Закреплённый мини-плеер не перехватывает клики поверх полноэкранных игр, остаётся читаемым и позволяет листать треки стрелками ← / → на клавиатуре.",
+    title: "Автообновление и игровой мини-плеер",
+    desc: "Новый модал автообновления с живым прогрессом загрузки, скроллинг треков стрелками ← / → поверх полноэкранных игр и проценты громкости у всех ползунков.",
   },
   {
-    title: "Проценты громкости, единое меню байпассов и исправления",
-    desc: "Опция отображения процентов у всех ползунков громкости, сгруппированное меню сетевых байпассов, обновлённый бэкап и мгновенное скрытие снятых лайков во вкладках платформ.",
+    title: "Поиск по @ник / #UID и единое меню сети",
+    desc: "Мгновенный поиск профилей из верхней строки, единая секция сетевых байпассов и мгновенное скрытие снятых лайков во вкладках платформ.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Refined Profile, Ambient Glow & @/#UID Search",
-    desc: "Soft radial ambient banner glow, unlimited profile likes (no 80-track cap), quick likes filter + Play All / Shuffle, default profile anthem autoplay, and instant @handle / #UID user search in the top search bar.",
+    title: "Public Web Profiles & Share Link",
+    desc: "Share any Awase profile link (/u/handle or /u/uid) that opens directly in a browser with OpenGraph previews, profile track, and public likes.",
   },
   {
-    title: "In-App Auto-Updater",
-    desc: "Redesigned Awase-themed update modal with live download progress and automatic installer launch.",
+    title: "Profile & Resonance Polish",
+    desc: "Pixel-clean banner corners, vertically centered profile identity, hover-labeled badges, smooth profile settings transitions, and compact My Wave & Visualizer menus.",
   },
   {
-    title: "Fullscreen Game-Safe Mini Player",
-    desc: "Docked mini player becomes click-through during fullscreen games while staying visible with ← / → keyboard track navigation.",
+    title: "In-App Auto-Updater & Game-Safe Mini Player",
+    desc: "Redesigned update modal with live download progress, ← / → keyboard track navigation over fullscreen games, and optional volume slider percentages.",
   },
   {
-    title: "Volume Percentages, Unified Bypass Menu & Fixes",
-    desc: "Optional percentage readouts next to all volume sliders, unified Network & Bypass settings card, refreshed backup UI, and instant removal of unliked tracks in platform tabs.",
+    title: "@handle / #UID Search & Unified Network Settings",
+    desc: "Instant profile lookup from the top search bar, unified Network & Bypass section, and immediate removal of unliked tracks in platform tabs.",
   },
 ];
 

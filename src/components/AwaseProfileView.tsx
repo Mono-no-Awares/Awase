@@ -529,6 +529,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [ownCreatedAt, setOwnCreatedAt] = useState<number | null>(null);
   const [likeBusy, setLikeBusy] = useState(false);
   const [showJoinDate, setShowJoinDate] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const retryCountRef = useRef(0);
 
   const [activeTab, setActiveTab] = useState<"likes" | "services">("likes");
@@ -1131,56 +1132,29 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         </div>
       )}
 
-      <div className="relative">
+      <section
+        onMouseMove={(e) => {
+          if (!activeCustom.parallaxEnabled) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const nx = (e.clientX - rect.left) / rect.width - 0.5;
+            const ny = (e.clientY - rect.top) / rect.height - 0.5;
+            setParallaxOffset({ x: -nx * 18, y: -ny * 12 });
+          }
+        }}
+        onMouseLeave={() => {
+          if (activeCustom.parallaxEnabled) setParallaxOffset({ x: 0, y: 0 });
+        }}
+        style={{
+          clipPath: "inset(0 round 24px)",
+          WebkitClipPath: "inset(0 round 24px)",
+        }}
+        className="relative z-10 rounded-3xl overflow-hidden bg-[#07070A] shadow-2xl transform-gpu"
+      >
         <div
-          className="pointer-events-none absolute -inset-6 rounded-[36px] z-0 transform-gpu"
-          style={{
-            background: `radial-gradient(ellipse at 50% 50%, ${cssAlpha(accentRgb, 0.24)} 0%, ${cssAlpha(accentRgb2 || accentRgb, 0.14)} 45%, transparent 75%)`,
-            filter: "blur(36px)",
-          }}
+          className="pointer-events-none absolute inset-0 rounded-3xl ring-1 ring-inset ring-white/[0.08] z-[3]"
           aria-hidden="true"
         />
-        <div
-          className="pointer-events-none absolute -inset-x-28 -top-16 -bottom-24 z-0 transform-gpu"
-          style={{
-            maskImage: "radial-gradient(ellipse 72% 62% at 50% 42%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 48%, rgba(0,0,0,0) 76%)",
-            WebkitMaskImage: "radial-gradient(ellipse 72% 62% at 50% 42%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.45) 48%, rgba(0,0,0,0) 76%)",
-          }}
-          aria-hidden="true"
-        >
-          {activeCustom.bannerType === "custom" && activeCustom.bannerImage ? (
-            <img
-              src={activeCustom.bannerImage}
-              alt=""
-              className="w-full h-full object-cover"
-              style={{ filter: "blur(95px)", opacity: 0.2 }}
-            />
-          ) : (
-            <div
-              className="w-full h-full"
-              style={{ background: preset.style, filter: "blur(95px)", opacity: 0.2 }}
-            />
-          )}
-        </div>
-
-        <section
-          onMouseMove={(e) => {
-            if (!activeCustom.parallaxEnabled) return;
-            const rect = e.currentTarget.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) {
-              const nx = (e.clientX - rect.left) / rect.width - 0.5;
-              const ny = (e.clientY - rect.top) / rect.height - 0.5;
-              setParallaxOffset({ x: -nx * 18, y: -ny * 12 });
-            }
-          }}
-          onMouseLeave={() => {
-            if (activeCustom.parallaxEnabled) setParallaxOffset({ x: 0, y: 0 });
-          }}
-          style={{
-            boxShadow: `0 0 72px -12px ${cssAlpha(accentRgb, 0.26)}, 0 0 110px -24px ${cssAlpha(accentRgb2 || accentRgb, 0.18)}, 0 24px 60px rgba(0,0,0,0.65)`,
-          }}
-          className="relative z-10 rounded-3xl overflow-hidden border border-white/[0.06] bg-[#07070A] transform-gpu"
-        >
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           {activeCustom.bannerType === "custom" && activeCustom.bannerImage ? (
             <img
@@ -1309,6 +1283,48 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
+              {(heroHandle || heroUid !== null) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const slug = heroHandle || String(heroUid);
+                    const url = `https://45.144.177.72.sslip.io/u/${encodeURIComponent(slug)}`;
+                    navigator.clipboard
+                      ?.writeText(url)
+                      .then(() => {
+                        setShareCopied(true);
+                        window.setTimeout(() => setShareCopied(false), 1800);
+                      })
+                      .catch(() => {});
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/[0.1] text-[12.5px] font-medium text-white/90 transition-all duration-200 active:scale-95 cursor-pointer"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                  <span>
+                    {shareCopied
+                      ? isRu
+                        ? "Скопировано"
+                        : "Copied"
+                      : isRu
+                        ? "Ссылка"
+                        : "Share"}
+                  </span>
+                </button>
+              )}
               {!viewingRemote && (
                 <button
                   type="button"
@@ -1534,7 +1550,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           </div>
         </div>
       </section>
-      </div>
 
       {settingsOpen && !viewingRemote && (
         <section className="relative z-10 rounded-3xl border border-white/[0.08] bg-[#0B0C10]/95 backdrop-blur-xl p-6 space-y-5 shadow-xl animate-[awaseViewEnter_240ms_cubic-bezier(0.22,1,0.36,1)_both]">

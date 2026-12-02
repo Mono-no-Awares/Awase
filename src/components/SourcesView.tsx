@@ -954,8 +954,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl bg-black/35 border border-white/[0.07] divide-y divide-white/[0.06]">
-            <div className="p-3.5 space-y-2.5">
+          <div className="divide-y divide-white/[0.08]">
+            <div className="pb-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -1040,7 +1040,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
               )}
             </div>
 
-            <div className="p-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="py-3.5 flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-medium text-white">
@@ -1086,7 +1086,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
               </div>
             </div>
 
-            <div className="p-3.5 flex items-center justify-between gap-3">
+            <div className="pt-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-medium text-white">
@@ -1128,8 +1128,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             </div>
           </div>
 
-          <div className="space-y-3.5 pt-1">
-              <div className="rounded-xl bg-black/35 border border-white/[0.07] p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-3.5 pt-2 border-t border-white/[0.08]">
+              <div className="pb-1 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-white">
                     {preferences.language === "ru" ? "Резервная копия Awase" : "Awase Configuration Backup"}
@@ -1693,7 +1693,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.4.2"}
+                v{updateInfo?.currentVersion ?? "0.4.3"}
               </span>
               {updateInfo && (
                 <span

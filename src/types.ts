@@ -51,6 +51,10 @@ export interface UpdateCheckResult {
   hasUpdate: boolean;
   releaseUrl: string;
   releaseName: string;
+  releaseNotes?: string;
+  installerUrl?: string | null;
+  installerName?: string | null;
+  installerSize?: number;
 }
 
 export interface LyricsPayload {
@@ -116,6 +120,7 @@ export interface AppPreferences {
   themeMode?: "adaptive" | "static";
   motionStyle: MotionStyle;
   shareCardEnabled?: boolean;
+  showVolumePercent?: boolean;
   wrappedEnabled?: boolean;
   cacheAutoCleanDays?: number;
   lastSeenVersion?: string;

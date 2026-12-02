@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AppLanguage } from "../types";
 import { TRANSLATIONS } from "../lib/i18n";
+import { api } from "../lib/ipc";
+import { getProfileApiUrl } from "../lib/profileApi";
 import {
   AwaseLogo,
   IconFullscreen,
@@ -12,11 +14,20 @@ import {
   IconWinMin,
 } from "./AwaseIcons";
 
+interface ProfileSearchHit {
+  uid: number;
+  handle: string | null;
+  displayName: string;
+  avatarUrl: string | null;
+  badges?: string[];
+}
+
 interface TitleBarProps {
   language: AppLanguage;
   searchQuery: string;
   onSearchChange: (value: string) => void;
   onSearchSubmit: (value: string) => void;
+  onSelectProfile?: (uid: number) => void;
   isSearching: boolean;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -32,6 +43,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   searchQuery,
   onSearchChange,
   onSearchSubmit,
+  onSelectProfile,
   isSearching,
   isFullscreen,
   onToggleFullscreen,
@@ -43,9 +55,50 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [profileHits, setProfileHits] = useState<ProfileSearchHit[]>([]);
+  const [profileSearchBusy, setProfileSearchBusy] = useState(false);
   const t = TRANSLATIONS[language];
 
   const expanded = searchOpen || searchQuery.length > 0;
+  const trimmedSearch = searchQuery.trim();
+  const isProfileSearch = trimmedSearch.startsWith("@") || trimmedSearch.startsWith("#");
+  const profileTerm = isProfileSearch ? trimmedSearch.slice(1).trim() : "";
+
+  useEffect(() => {
+    if (!isProfileSearch || !profileTerm) {
+      setProfileHits([]);
+      setProfileSearchBusy(false);
+      return;
+    }
+    let cancelled = false;
+    setProfileSearchBusy(true);
+    const timer = window.setTimeout(() => {
+      api
+        .profileApiRequest(
+          `${getProfileApiUrl()}/api/profiles/search?q=${encodeURIComponent(profileTerm)}`,
+          "GET"
+        )
+        .then(([status, text]) => {
+          if (cancelled) return;
+          if (status >= 200 && status < 300) {
+            const parsed = JSON.parse(text) as { profiles?: ProfileSearchHit[] };
+            setProfileHits(Array.isArray(parsed.profiles) ? parsed.profiles : []);
+          } else {
+            setProfileHits([]);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setProfileHits([]);
+        })
+        .finally(() => {
+          if (!cancelled) setProfileSearchBusy(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isProfileSearch, profileTerm]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -95,9 +148,19 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (isProfileSearch) {
+            if (profileHits.length > 0 && onSelectProfile) {
+              onSelectProfile(profileHits[0].uid);
+              onSearchChange("");
+              setSearchOpen(false);
+              setProfileHits([]);
+              inputRef.current?.blur();
+            }
+            return;
+          }
           onSearchSubmit(searchQuery);
         }}
-        className="flex items-center justify-center"
+        className="relative flex items-center justify-center"
       >
         <div
           className={`relative flex items-center overflow-hidden rounded-full border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -156,6 +219,80 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             </button>
           )}
         </div>
+
+        {expanded && isProfileSearch && (
+          <div className="absolute top-[calc(100%+8px)] left-0 right-0 rounded-2xl bg-[#0B0C10]/95 backdrop-blur-2xl border border-white/[0.12] shadow-[0_20px_50px_rgba(0,0,0,0.65)] overflow-hidden z-50 p-1.5">
+            {!profileTerm ? (
+              <div className="px-3 py-2.5 text-xs text-slate-400">
+                {language === "ru"
+                  ? "Введите @ник или #UID, например @ceo или #0"
+                  : "Type @handle or #UID, e.g. @ceo or #0"}
+              </div>
+            ) : profileSearchBusy && profileHits.length === 0 ? (
+              <div className="px-3 py-2.5 text-xs text-slate-400 flex items-center gap-2">
+                <span className="w-3 h-3 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                <span>{language === "ru" ? "Поиск профилей..." : "Searching profiles..."}</span>
+              </div>
+            ) : profileHits.length === 0 ? (
+              <div className="px-3 py-2.5 text-xs text-slate-400">
+                {language === "ru" ? "Профили не найдены" : "No profiles found"}
+              </div>
+            ) : (
+              <div className="space-y-0.5 max-h-[320px] overflow-y-auto">
+                {profileHits.map((p) => (
+                  <button
+                    key={p.uid}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      onSelectProfile?.(p.uid);
+                      onSearchChange("");
+                      setSearchOpen(false);
+                      setProfileHits([]);
+                      inputRef.current?.blur();
+                    }}
+                    className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl hover:bg-white/[0.08] text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg overflow-hidden bg-white/[0.07] border border-white/[0.1] shrink-0 flex items-center justify-center">
+                        {p.avatarUrl ? (
+                          <img src={p.avatarUrl} alt={p.displayName} className="w-full h-full object-cover" />
+                        ) : (
+                          <span className="text-xs font-bold text-white/80">
+                            {p.displayName.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-semibold text-white truncate">
+                            {p.displayName}
+                          </span>
+                          {p.badges?.includes("developer") && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[9.5px] font-semibold text-amber-200 shrink-0">
+                              Dev
+                            </span>
+                          )}
+                          {p.badges?.includes("staff") && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-[9.5px] font-semibold text-sky-200 shrink-0">
+                              Staff
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-400 truncate">
+                          {p.handle ? `@${p.handle}` : `UID #${p.uid}`}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-[10.5px] font-mono text-white/40 shrink-0">
+                      #{p.uid}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </form>
 
       <div className="flex items-center gap-1 justify-end">

@@ -75,6 +75,7 @@ interface ResonanceViewProps {
   statuses?: SourceStatus[];
   onOpenSources?: () => void;
   onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
+  showVolumePercent?: boolean;
 }
 
 export const ResonanceView: React.FC<ResonanceViewProps> = ({
@@ -114,6 +115,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   statuses = [],
   onOpenSources,
   onOpenArtist,
+  showVolumePercent = false,
 }) => {
   const t = TRANSLATIONS[language];
   const meta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
@@ -935,6 +937,11 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                 borderRadius: "9999px",
               }}
             />
+            {showVolumePercent && (
+              <span className="text-[11px] font-medium tabular-nums text-white/65 min-w-[30px] text-right select-none">
+                {Math.round((telemetry.muted ? 0 : telemetry.volume) * 100)}%
+              </span>
+            )}
           </div>
         </div>
       </div>

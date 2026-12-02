@@ -135,7 +135,7 @@ export const TRANSLATIONS: Record<
     playlists: "Плейлисты",
     noPlaylists: "Пока нет плейлистов",
     playlistPlaceholder: "Название плейлиста...",
-    searchPlaceholder: "Поиск треков и артистов...",
+    searchPlaceholder: "Поиск треков, артистов или @ник / #uid...",
     welcomeTitle: "Вся твоя музыка в одном потоке",
     welcomeSubtitle:
       "Локальные файлы, Яндекс Музыка, Spotify и SoundCloud в едином проигрывателе.",
@@ -261,7 +261,7 @@ export const TRANSLATIONS: Record<
     playlists: "Playlists",
     noPlaylists: "No playlists yet",
     playlistPlaceholder: "Playlist name...",
-    searchPlaceholder: "Search songs and artists...",
+    searchPlaceholder: "Search tracks, artists, or @user / #uid...",
     welcomeTitle: "All your music, in one calm flow",
     welcomeSubtitle:
       "Local lossless, Yandex Music, Spotify and SoundCloud harmonized together.",

@@ -39,6 +39,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   const [hovered, setHovered] = useState(false);
   const [docked, setDocked] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [fullscreenMode, setFullscreenMode] = useState(false);
   const collapseTimerRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const vizRef = useRef({
@@ -161,10 +162,56 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
     };
   }, [docked, hovered]);
 
+  useEffect(() => {
+    if (!(docked && collapsed)) {
+      setFullscreenMode(false);
+      api.setMiniPlayerIgnoreCursor(false).catch(() => {});
+      return;
+    }
+    let cancelled = false;
+    const checkFs = () => {
+      api
+        .isForegroundFullscreen()
+        .then((isFs) => {
+          if (cancelled) return;
+          setFullscreenMode(isFs);
+          api.setMiniPlayerIgnoreCursor(isFs).catch(() => {});
+        })
+        .catch(() => {});
+    };
+    checkFs();
+    const id = window.setInterval(checkFs, 450);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      api.setMiniPlayerIgnoreCursor(false).catch(() => {});
+    };
+  }, [docked, collapsed]);
+
+  useEffect(() => {
+    if (!(docked && collapsed && fullscreenMode)) return;
+    let cancelled = false;
+    const id = window.setInterval(() => {
+      api
+        .pollFullscreenArrowKeys()
+        .then((dir) => {
+          if (cancelled) return;
+          if (dir === -1) onPrev();
+          else if (dir === 1) onNext();
+        })
+        .catch(() => {});
+    }, 90);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [docked, collapsed, fullscreenMode, onPrev, onNext]);
+
   if (docked && collapsed) {
     return (
       <div
         onMouseEnter={() => {
+          if (fullscreenMode) return;
           setHovered(true);
           setCollapsed(false);
           api.setMiniPlayerDock(true, true).catch(() => {});
@@ -175,17 +222,33 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
           boxShadow: `inset 0 -1px 0 rgba(255,255,255,0.12), inset 1px 0 0 rgba(255,255,255,0.08), inset -1px 0 0 rgba(255,255,255,0.08)`,
         }}
       >
-        <div className="flex-1 flex items-center justify-center gap-2 px-3 min-h-0">
-          <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${telemetry.isPlaying ? "animate-pulse" : "opacity-50"}`}
-            style={{
-              background: coverPalette.primary,
-              boxShadow: telemetry.isPlaying ? `0 0 8px ${coverPalette.primary}` : "none",
-            }}
-          />
-          <span className="text-[10.5px] font-medium text-white/90 truncate tracking-tight">
-            {currentTrack ? `${currentTrack.title} · ${currentTrack.artist}` : "Awase"}
-          </span>
+        <div
+          className={`flex-1 flex items-center gap-2 min-h-0 ${
+            fullscreenMode ? "justify-between px-2.5" : "justify-center px-3"
+          }`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${telemetry.isPlaying ? "animate-pulse" : "opacity-50"}`}
+              style={{
+                background: coverPalette.primary,
+                boxShadow: telemetry.isPlaying ? `0 0 8px ${coverPalette.primary}` : "none",
+              }}
+            />
+            <span className="text-[10.5px] font-medium text-white/90 truncate tracking-tight">
+              {currentTrack ? `${currentTrack.title} · ${currentTrack.artist}` : "Awase"}
+            </span>
+          </div>
+          {fullscreenMode && (
+            <div className="flex items-center gap-1 shrink-0 text-[9.5px] font-mono text-white/75">
+              <span className="px-1 py-[1px] rounded bg-white/[0.1] border border-white/[0.14] leading-none">
+                ←
+              </span>
+              <span className="px-1 py-[1px] rounded bg-white/[0.1] border border-white/[0.14] leading-none">
+                →
+              </span>
+            </div>
+          )}
         </div>
         <div className="h-[2.5px] w-full bg-white/[0.08] shrink-0">
           <div

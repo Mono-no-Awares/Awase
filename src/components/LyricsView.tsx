@@ -45,6 +45,7 @@ interface LyricsViewProps {
   onCycleRepeat: () => void;
   onToggleLike: (trackId: string) => void;
   onShareCard?: () => void;
+  showVolumePercent?: boolean;
 }
 
 export const LyricsView: React.FC<LyricsViewProps> = ({
@@ -67,6 +68,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   onCycleRepeat,
   onToggleLike,
   onShareCard,
+  showVolumePercent = false,
 }) => {
   const t = TRANSLATIONS[language];
   const [lyrics, setLyrics] = useState<LyricsPayload | null>(null);
@@ -702,6 +704,11 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                 borderRadius: "9999px",
               }}
             />
+            {showVolumePercent && (
+              <span className="text-[11px] font-medium tabular-nums text-white/65 min-w-[30px] text-right select-none">
+                {Math.round((telemetry.muted ? 0 : telemetry.volume) * 100)}%
+              </span>
+            )}
           </div>
         </div>
 

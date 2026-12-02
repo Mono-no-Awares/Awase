@@ -63,6 +63,10 @@ export const api = {
   setMiniPlayerMode: (enabled: boolean) => invoke<void>("set_mini_player_mode", { enabled }),
   setMiniPlayerDock: (docked: boolean, expanded: boolean) =>
     invoke<void>("set_mini_player_dock", { docked, expanded }),
+  setMiniPlayerIgnoreCursor: (ignore: boolean) =>
+    invoke<void>("set_mini_player_ignore_cursor", { ignore }),
+  isForegroundFullscreen: () => invoke<boolean>("is_foreground_fullscreen"),
+  pollFullscreenArrowKeys: () => invoke<number>("poll_fullscreen_arrow_keys"),
   getAudioDevices: () => invoke<AudioDevice[]>("get_audio_devices"),
   setAudioDevice: (deviceName: string) => invoke<void>("set_audio_device", { deviceName }),
   saveUiPrefs: (prefsJson: string) => invoke<void>("save_ui_prefs", { prefsJson }),
@@ -175,6 +179,8 @@ export const api = {
   cleanupNonFavoriteCache: (maxAgeDays: number) =>
     invoke<import("../types").CacheStats>("cleanup_non_favorite_cache", { maxAgeDays }),
   checkForUpdates: () => invoke<import("../types").UpdateCheckResult>("check_for_updates"),
+  downloadAndInstallUpdate: (url: string, fileName?: string | null) =>
+    invoke<void>("download_and_install_update", { url, fileName: fileName ?? null }),
   recordListenEvent: (track: Track, listenedMs: number) =>
     invoke<void>("record_listen_event", { track, listenedMs }),
   getWrappedStats: () => invoke<import("../types").WrappedStatsData>("get_wrapped_stats"),

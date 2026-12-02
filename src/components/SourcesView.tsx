@@ -67,6 +67,7 @@ interface SourcesViewProps {
   onImportBackup: () => void;
   onWipeData: (keepCredentials: boolean) => Promise<void>;
   onOpenExternalUrl: (url: string) => void;
+  onOpenUpdateModal?: (info: UpdateCheckResult) => void;
 }
 
 const EQ_LABELS = ["60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz"];
@@ -101,6 +102,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   onImportBackup,
   onWipeData,
   onOpenExternalUrl,
+  onOpenUpdateModal,
 }) => {
   const [expanded, setExpanded] = useState<SourceKind | null>(null);
   const [yandexToken, setYandexToken] = useState("");
@@ -108,7 +110,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [spotifyPlaylistInput, setSpotifyPlaylistInput] = useState("");
   const [vkToken, setVkToken] = useState("");
   const [ruBypass, setRuBypass] = useState<[number, boolean]>([1, false]);
-  const [cfBypass, setCfBypass] = useState<boolean>(true);
   const [profileCfProxy, setProfileCfProxy] = useState<boolean>(() => isProfileCfProxyEnabled());
   const [netBypass, setNetBypass] = useState<[number, string, number]>([1, "", 0]);
   const [proxyInput, setProxyInput] = useState("");
@@ -118,7 +119,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
 
   useEffect(() => {
     api.getRuBypassStatus().then(setRuBypass).catch(() => {});
-    api.getCfBypassEnabled().then(setCfBypass).catch(() => {});
     api.getNetworkBypassSettings().then((res) => {
       setNetBypass(res);
       setProxyInput(res[1] || "");
@@ -868,6 +868,41 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-white">
                     {preferences.language === "ru"
+                      ? "Проценты на ползунках громкости"
+                      : "Volume Slider Percentages"}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {preferences.language === "ru"
+                      ? "Показывать уровень громкости в процентах рядом со всеми ползунками"
+                      : "Show percentage readout next to all volume sliders"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(preferences.showVolumePercent)}
+                  onClick={() =>
+                    onUpdatePreferences({
+                      ...preferences,
+                      showVolumePercent: !preferences.showVolumePercent,
+                    })
+                  }
+                  className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 flex items-center shrink-0 cursor-pointer ${
+                    preferences.showVolumePercent ? "bg-cyanpulse" : "bg-white/[0.18]"
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${
+                      preferences.showVolumePercent ? "translate-x-4" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-white">
+                    {preferences.language === "ru"
                       ? "Раздел «Статистика» (Stats)"
                       : "Stats & Galaxy Map"}
                   </div>
@@ -906,11 +941,21 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
       {settingsTab === "system" && (
         <div className="space-y-4 awase-view-enter">
         <div className="awase-card rounded-2xl p-5 space-y-4">
-          <h2 className="font-display font-semibold text-base text-white">
-            {preferences.language === "ru" ? "Система, сеть и данные" : "System, Network & Data"}
-          </h2>
-          <div className="space-y-3.5">
-            <div className="space-y-2.5 pb-2.5 border-b border-white/[0.08]">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-semibold text-base text-white">
+                {preferences.language === "ru" ? "Обход блокировок и сеть" : "Network & Bypass"}
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {preferences.language === "ru"
+                  ? "Единое управление DPI-сплитом, встроенным RU-обходом и прокси"
+                  : "Unified controls for DPI split, built-in RU bypass, and proxy routing"}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-black/35 border border-white/[0.07] divide-y divide-white/[0.06]">
+            <div className="p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -932,13 +977,13 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-400 leading-snug">
+                  <div className="text-[11px] text-slate-400 leading-snug mt-0.5">
                     {preferences.language === "ru"
                       ? "DPI-сплит для SoundCloud и YouTube Music, либо SOCKS5/HTTP прокси для SC, YouTube Music и Spotify."
                       : "DPI split for SoundCloud & YouTube Music, or SOCKS5/HTTP proxy for SC, YouTube Music & Spotify."}
                   </div>
                 </div>
-                <div className="inline-flex rounded-xl bg-black/35 border border-white/[0.08] p-0.5 shrink-0">
+                <div className="inline-flex rounded-xl bg-black/45 border border-white/[0.08] p-0.5 shrink-0">
                   {(
                     [
                       { id: 1, label: preferences.language === "ru" ? "DPI-сплит" : "DPI Split" },
@@ -994,159 +1039,119 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </div>
               )}
             </div>
-            <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-white">
-                        {preferences.language === "ru"
-                          ? "Встроенный RU-обход SoundCloud"
-                          : "Built-in SoundCloud RU Bypass"}
-                      </span>
-                      {(ruBypass[0] === 1 || (ruBypass[0] === 0 && ruBypass[1])) && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
-                          {preferences.language === "ru" ? "Активен" : "Active"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-400 leading-snug">
-                      {preferences.language === "ru"
-                        ? "Обходит блокировку 16 КБ без прав администратора, драйвера WinDivert и конфликта с другими программами."
-                        : "Bypasses the 16 KB ISP throttle without admin rights, WinDivert driver, or conflicts."}
-                    </div>
-                  </div>
-                  <div className="inline-flex rounded-xl bg-black/35 border border-white/[0.08] p-0.5 shrink-0">
-                    {(
-                      [
-                        { id: 0, label: preferences.language === "ru" ? "Авто" : "Auto" },
-                        { id: 1, label: preferences.language === "ru" ? "Всегда" : "Always" },
-                        { id: 2, label: preferences.language === "ru" ? "Выкл" : "Off" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          api.setRuBypassMode(opt.id).then(setRuBypass).catch(() => {});
-                        }}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
-                          ruBypass[0] === opt.id
-                            ? "bg-white/[0.14] text-white shadow-sm"
-                            : "text-slate-300 hover:text-white"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-white">
-                      {preferences.language === "ru"
-                        ? "Обход Cloudflare (профили Awase)"
-                        : "Cloudflare Bypass (Awase Profiles)"}
-                    </span>
-                    {cfBypass && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
-                        {preferences.language === "ru" ? "Активен" : "Active"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-400 leading-snug">
+            <div className="p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-white">
                     {preferences.language === "ru"
-                      ? "Anycast IP и загрузка профилей чанками по 10 КБ для обхода блокировок без VPN."
-                      : "Uses Anycast IPs and 10 KB chunked loading to bypass ISP throttling without VPN."}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={cfBypass}
-                  onClick={() => {
-                    const next = !cfBypass;
-                    setCfBypass(next);
-                    api.setCfBypassEnabled(next).then(setCfBypass).catch(() => {});
-                  }}
-                  className={`relative shrink-0 w-10 h-5 rounded-full transition-colors cursor-pointer ${
-                    cfBypass ? "bg-cyanpulse" : "bg-white/15"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                      cfBypass ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-white">
-                      {preferences.language === "ru"
-                        ? "Прокси профилей через Cloudflare (Украина / зарубежье)"
-                        : "Profiles Cloudflare Proxy (Ukraine / Abroad)"}
+                      ? "Встроенный RU-обход SoundCloud"
+                      : "Built-in SoundCloud RU Bypass"}
+                  </span>
+                  {(ruBypass[0] === 1 || (ruBypass[0] === 0 && ruBypass[1])) && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
+                      {preferences.language === "ru" ? "Активен" : "Active"}
                     </span>
-                    {profileCfProxy && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
-                        {preferences.language === "ru" ? "Вкл" : "On"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-400 leading-snug">
-                    {preferences.language === "ru"
-                      ? "Включите, если прямой доступ к RU-серверу профилей недоступен в вашей стране."
-                      : "Enable if direct access to the RU profile server is blocked in your region."}
-                  </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={profileCfProxy}
-                  onClick={() => {
-                    const next = !profileCfProxy;
-                    setProfileCfProxy(next);
-                    setProfileCfProxyEnabled(next);
-                  }}
-                  className={`relative shrink-0 w-10 h-5 rounded-full transition-colors cursor-pointer ${
-                    profileCfProxy ? "bg-cyanpulse" : "bg-white/15"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                      profileCfProxy ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
+                <div className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                  {preferences.language === "ru"
+                    ? "Обходит блокировку 16 КБ без прав администратора и драйвера WinDivert."
+                    : "Bypasses the 16 KB ISP throttle without admin rights or WinDivert."}
+                </div>
               </div>
+              <div className="inline-flex rounded-xl bg-black/45 border border-white/[0.08] p-0.5 shrink-0">
+                {(
+                  [
+                    { id: 0, label: preferences.language === "ru" ? "Авто" : "Auto" },
+                    { id: 1, label: preferences.language === "ru" ? "Всегда" : "Always" },
+                    { id: 2, label: preferences.language === "ru" ? "Выкл" : "Off" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      api.setRuBypassMode(opt.id).then(setRuBypass).catch(() => {});
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
+                      ruBypass[0] === opt.id
+                        ? "bg-white/[0.14] text-white shadow-sm"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-              <div className="pt-2 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-white">
+                    {preferences.language === "ru"
+                      ? "Прокси профилей (Украина / зарубежье)"
+                      : "Profiles Proxy (Ukraine / Abroad)"}
+                  </span>
+                  {profileCfProxy && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
+                      {preferences.language === "ru" ? "Вкл" : "On"}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                  {preferences.language === "ru"
+                    ? "По умолчанию выключено (прямой RU-сервер). Включите, если профили не открываются в вашей стране."
+                    : "Off by default (direct RU server). Enable if profiles are unreachable in your region."}
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={profileCfProxy}
+                onClick={() => {
+                  const next = !profileCfProxy;
+                  setProfileCfProxy(next);
+                  setProfileCfProxyEnabled(next);
+                }}
+                className={`relative shrink-0 w-10 h-5 rounded-full transition-colors cursor-pointer ${
+                  profileCfProxy ? "bg-cyanpulse" : "bg-white/15"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                    profileCfProxy ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-3.5 pt-1">
+              <div className="rounded-xl bg-black/35 border border-white/[0.07] p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-white">
-                    {preferences.language === "ru" ? "Резервная копия" : "Configuration Backup"}
+                    {preferences.language === "ru" ? "Резервная копия Awase" : "Awase Configuration Backup"}
                   </div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-[11px] text-slate-400 mt-0.5">
                     {preferences.language === "ru"
-                      ? "Экспорт и импорт настроек, плейлистов и источников"
-                      : "Export or restore settings, playlists and sources"}
+                      ? "Сохраняет треки, плейлисты, настройки, эквалайзер, байпассы и токены в один JSON-файл"
+                      : "Saves tracks, playlists, preferences, equalizer, bypasses and service tokens to a single JSON"}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={onExportBackup}
-                    className="py-1.5 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.1] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
+                    className="py-1.5 px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-xs font-medium text-white transition-all duration-200 active:scale-95 cursor-pointer"
                   >
                     {t.exportBackup}
                   </button>
                   <button
                     type="button"
                     onClick={onImportBackup}
-                    className="py-1.5 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.1] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
+                    className="py-1.5 px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-xs font-medium text-white transition-all duration-200 active:scale-95 cursor-pointer"
                   >
                     {t.importBackup}
                   </button>
@@ -1688,7 +1693,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.4.1"}
+                v{updateInfo?.currentVersion ?? "0.4.2"}
               </span>
               {updateInfo && (
                 <span
@@ -1717,10 +1722,14 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
           {updateInfo?.hasUpdate && (
             <button
               type="button"
-              onClick={() => onOpenExternalUrl(updateInfo.releaseUrl)}
+              onClick={() =>
+                onOpenUpdateModal
+                  ? onOpenUpdateModal(updateInfo)
+                  : onOpenExternalUrl(updateInfo.releaseUrl)
+              }
               className="px-3.5 py-2 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-xs font-medium text-emerald-200 transition-all active:scale-95 cursor-pointer"
             >
-              {preferences.language === "ru" ? "Скачать" : "Download"}
+              {preferences.language === "ru" ? "Установить обновление" : "Install Update"}
             </button>
           )}
           <button

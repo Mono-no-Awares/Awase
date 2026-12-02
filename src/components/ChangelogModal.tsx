@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Глобальный лидерборд (Топ-100)",
-    desc: "Отдельная вкладка с рейтингом 100 самых активных слушателей Awase за всё время, подиумом для топ-3 и быстрым переходом в профиль любого участника.",
+    title: "Обновлённый профиль, Ambient Glow и поиск через @/#UID",
+    desc: "Мягкое фоновое свечение баннера, все лайки без ограничения в 80 треков, фильтр лайков + Play All / Shuffle, автовоспроизведение трека профиля по умолчанию и быстрый поиск пользователей прямо из верхней строки через @ник или #UID.",
   },
   {
-    title: "Обновлённый профиль, параллакс и дата регистрации",
-    desc: "Редизайн вкладки «Профиль и трек» с обложками, параллаксом аватарки, анимированным индикатором гимна, переключением UID / Join Date по клику и проверкой уникальности @handle.",
+    title: "Автообновление прямо из приложения",
+    desc: "Новый модал обновления в стиле Awase с живым прогрессом загрузки и автоматическим запуском установщика.",
   },
   {
-    title: "Усиленный бас в эквалайзере и новый шрифт Expressway",
-    desc: "Расширенный диапазон эквалайзера до +15 dB с акцентом на 85 Гц, пресет Bass Max, увеличенные фейдеры и новый геометрический шрифт Expressway.",
+    title: "Мини-плеер для полноэкранных игр",
+    desc: "Закреплённый мини-плеер не перехватывает клики поверх полноэкранных игр, остаётся читаемым и позволяет листать треки стрелками ← / → на клавиатуре.",
   },
   {
-    title: "Исправления стабильности и синхронизации",
-    desc: "Отключена автосинхронизация лайков при подключении сервисов, исправлены снятые лайки SoundCloud, автоподгрузка SoundCloud Mixes, показ Update Log и защита статистики при очистке библиотеки.",
+    title: "Проценты громкости, единое меню байпассов и исправления",
+    desc: "Опция отображения процентов у всех ползунков громкости, сгруппированное меню сетевых байпассов, обновлённый бэкап и мгновенное скрытие снятых лайков во вкладках платформ.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Global Top 100 Leaderboard",
-    desc: "Dedicated Leaderboard tab ranking the top 100 all-time Awase listeners with a Top 3 podium and one-click profile navigation.",
+    title: "Refined Profile, Ambient Glow & @/#UID Search",
+    desc: "Soft radial ambient banner glow, unlimited profile likes (no 80-track cap), quick likes filter + Play All / Shuffle, default profile anthem autoplay, and instant @handle / #UID user search in the top search bar.",
   },
   {
-    title: "Refined Profile Studio, Avatar Parallax & Join Date",
-    desc: "Redesigned Identity & Track tab with track thumbnails, avatar 3D parallax, animated anthem equalizer, clickable UID / Join Date toggle, and live @handle uniqueness checks.",
+    title: "In-App Auto-Updater",
+    desc: "Redesigned Awase-themed update modal with live download progress and automatic installer launch.",
   },
   {
-    title: "Hard-Hitting Bass EQ & Expressway Font",
-    desc: "Expanded equalizer range up to +15 dB tuned at 85 Hz, new Bass Max preset, taller faders, and the Expressway typeface option.",
+    title: "Fullscreen Game-Safe Mini Player",
+    desc: "Docked mini player becomes click-through during fullscreen games while staying visible with ← / → keyboard track navigation.",
   },
   {
-    title: "Sync, Mixes & Stability Fixes",
-    desc: "Disabled auto-sync on service connect, reconciled unliked SoundCloud tracks, auto-refreshed SoundCloud Mixes on startup, fixed recurring Update Log modal, and protected Awase Stats during library wipes.",
+    title: "Volume Percentages, Unified Bypass Menu & Fixes",
+    desc: "Optional percentage readouts next to all volume sliders, unified Network & Bypass settings card, refreshed backup UI, and instant removal of unliked tracks in platform tabs.",
   },
 ];
 

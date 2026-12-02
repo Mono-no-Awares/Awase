@@ -1,98 +1,243 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import type { AppLanguage, UpdateCheckResult } from "../types";
-import { AwaseLogo } from "./AwaseIcons";
+import { api } from "../lib/ipc";
+import { AwaseLogo, IconWinClose } from "./AwaseIcons";
 
 interface UpdateModalProps {
   open: boolean;
   updateInfo: UpdateCheckResult | null;
   language: AppLanguage;
-  onDownload: (url: string) => void;
+  onOpenExternal: (url: string) => void;
   onClose: () => void;
+}
+
+function formatBytesMb(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0 MB";
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export const UpdateModal: React.FC<UpdateModalProps> = ({
   open,
   updateInfo,
   language,
-  onDownload,
+  onOpenExternal,
   onClose,
 }) => {
+  const [downloading, setDownloading] = useState(false);
+  const [progress, setProgress] = useState<{ downloaded: number; total: number }>({
+    downloaded: 0,
+    total: 0,
+  });
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setDownloading(false);
+      setProgress({ downloaded: 0, total: 0 });
+      setErrorMsg(null);
+      return;
+    }
+    let unlisten: (() => void) | null = null;
+    listen<{ downloaded: number; total: number }>("update-download-progress", (e) => {
+      if (e.payload) {
+        setProgress({
+          downloaded: Number(e.payload.downloaded || 0),
+          total: Number(e.payload.total || 0),
+        });
+      }
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [open]);
+
   if (!open || !updateInfo || !updateInfo.hasUpdate) return null;
 
   const isRu = language === "ru";
+  const hasInstaller = Boolean(updateInfo.installerUrl);
+  const totalBytes = progress.total || updateInfo.installerSize || 0;
+  const pct =
+    totalBytes > 0 ? Math.min(100, Math.round((progress.downloaded / totalBytes) * 100)) : 0;
+
+  const handleInstall = async () => {
+    if (!updateInfo.installerUrl) {
+      onOpenExternal(updateInfo.releaseUrl);
+      onClose();
+      return;
+    }
+    setDownloading(true);
+    setErrorMsg(null);
+    setProgress({ downloaded: 0, total: updateInfo.installerSize || 0 });
+    try {
+      await api.downloadAndInstallUpdate(updateInfo.installerUrl, updateInfo.installerName);
+    } catch (err) {
+      setDownloading(false);
+      setErrorMsg(String(err));
+    }
+  };
 
   return (
-    <div className="fixed inset-0 z-[78] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xl animate-[awaseViewEnter_360ms_cubic-bezier(0.22,1,0.36,1)_both]">
+    <div className="fixed inset-0 z-[78] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-[awaseViewEnter_300ms_cubic-bezier(0.22,1,0.36,1)_both]">
       <div
-        className="relative w-full max-w-md rounded-3xl border border-white/[0.14] bg-[#09090D] shadow-[0_32px_90px_rgba(0,0,0,0.92)] overflow-hidden p-6 space-y-5 awase-glass"
+        className="relative w-full max-w-[440px] rounded-3xl border border-white/[0.12] bg-[#07070A] shadow-[0_32px_90px_rgba(0,0,0,0.95)] overflow-hidden p-6 space-y-5"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 82% 8%, rgba(52,211,153,0.18), transparent 55%), radial-gradient(circle at 14% 92%, rgba(167,139,250,0.16), transparent 55%)",
+            "radial-gradient(circle at 85% 0%, rgba(var(--awase-accent-rgb), 0.16), transparent 55%), radial-gradient(circle at 12% 100%, rgba(var(--awase-accent2-rgb), 0.12), transparent 55%)",
         }}
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-3.5">
+            <div
+              className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border border-white/[0.12]"
+              style={{
+                background:
+                  "linear-gradient(135deg, rgba(var(--awase-accent-rgb), 0.2), rgba(var(--awase-accent2-rgb), 0.14))",
+              }}
+            >
               <AwaseLogo size={26} />
             </div>
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300">
+              <div
+                className="text-[10.5px] font-semibold uppercase tracking-[0.14em]"
+                style={{ color: "rgb(var(--awase-accent-rgb))" }}
+              >
                 {isRu ? "Доступно обновление" : "Update Available"}
               </div>
               <h2 className="font-display text-lg font-bold text-white leading-tight mt-0.5">
-                Awase {updateInfo.latestVersion}
+                {updateInfo.releaseName || `Awase ${updateInfo.latestVersion}`}
               </h2>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white flex items-center justify-center text-xs cursor-pointer transition-colors"
-          >
-            ✕
-          </button>
+          {!downloading && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition-all duration-200 active:scale-95"
+            >
+              <IconWinClose size={11} />
+            </button>
+          )}
         </div>
 
-        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-3.5 space-y-2 awase-card">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-400">
-              {isRu ? "Текущая версия" : "Current version"}
-            </span>
-            <span className="font-mono text-slate-200">v{updateInfo.currentVersion}</span>
+        <div className="rounded-2xl bg-black/45 border border-white/[0.08] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/[0.08] font-mono text-slate-300">
+                v{updateInfo.currentVersion}
+              </span>
+              <span className="text-slate-500">→</span>
+              <span
+                className="px-2.5 py-1 rounded-lg font-mono font-semibold border"
+                style={{
+                  background: "rgba(var(--awase-accent-rgb), 0.14)",
+                  borderColor: "rgba(var(--awase-accent-rgb), 0.4)",
+                  color: "rgb(var(--awase-accent-rgb))",
+                }}
+              >
+                {updateInfo.latestVersion}
+              </span>
+            </div>
+            {updateInfo.installerSize ? (
+              <span className="text-[11px] font-mono text-slate-400">
+                {formatBytesMb(updateInfo.installerSize)}
+              </span>
+            ) : null}
           </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-400">
-              {isRu ? "Новая версия" : "New version"}
-            </span>
-            <span className="font-mono font-semibold text-emerald-300">
-              {updateInfo.latestVersion}
-            </span>
-          </div>
-          {updateInfo.releaseName && (
-            <div className="pt-2 border-t border-white/[0.07] text-xs text-slate-200 leading-relaxed">
-              {updateInfo.releaseName}
+
+          {updateInfo.releaseNotes && (
+            <div className="pt-2.5 border-t border-white/[0.07] max-h-[140px] overflow-y-auto pr-1 text-xs text-slate-300/90 leading-relaxed whitespace-pre-line">
+              {updateInfo.releaseNotes}
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-1">
+        {downloading && (
+          <div className="rounded-2xl bg-black/45 border border-white/[0.08] p-3.5 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-200 font-medium">
+                {pct >= 100
+                  ? isRu
+                    ? "Запуск установщика..."
+                    : "Launching installer..."
+                  : isRu
+                    ? "Загрузка обновления..."
+                    : "Downloading update..."}
+              </span>
+              <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                {totalBytes > 0
+                  ? `${formatBytesMb(progress.downloaded)} / ${formatBytesMb(totalBytes)} · ${pct}%`
+                  : formatBytesMb(progress.downloaded)}
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+              <div
+                className="h-full rounded-full transition-[width] duration-150 ease-out"
+                style={{
+                  width: `${pct}%`,
+                  background:
+                    "linear-gradient(90deg, rgb(var(--awase-accent-rgb)), rgb(var(--awase-accent2-rgb)))",
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-200">
+            {errorMsg}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2.5 pt-1">
           <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+            disabled={downloading}
+            onClick={() => onOpenExternal(updateInfo.releaseUrl)}
+            className="text-[11px] text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
           >
-            {isRu ? "Позже" : "Later"}
+            GitHub Release ↗
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              onDownload(updateInfo.releaseUrl);
-              onClose();
-            }}
-            className="px-5 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#050507] text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-[0_8px_24px_-6px_rgba(52,211,153,0.55)]"
-          >
-            {isRu ? "Скачать обновление" : "Download Update"}
-          </button>
+
+          <div className="flex items-center gap-2">
+            {!downloading && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-medium text-slate-200 transition-all duration-200 active:scale-95 cursor-pointer"
+              >
+                {isRu ? "Позже" : "Later"}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={() => void handleInstall()}
+              style={{
+                background:
+                  "linear-gradient(135deg, rgb(var(--awase-accent-rgb)), rgb(var(--awase-accent2-rgb)))",
+                color: "#050507",
+              }}
+              className="px-5 py-2 rounded-xl text-xs font-semibold transition-all duration-200 hover:brightness-110 active:scale-95 cursor-pointer disabled:opacity-60"
+            >
+              {downloading
+                ? isRu
+                  ? "Установка..."
+                  : "Installing..."
+                : hasInstaller
+                  ? isRu
+                    ? "Обновить и установить"
+                    : "Update & Install"
+                  : isRu
+                    ? "Скачать"
+                    : "Download"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

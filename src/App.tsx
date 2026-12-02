@@ -459,7 +459,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.4.1") {
+        if (seenVer !== "0.4.2") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -1011,9 +1011,11 @@ export const App: React.FC = () => {
 
   const handleSearchSubmit = async (query: string) => {
     const q = query.trim();
-    if (!q) {
-      setSearchResults(null);
-      setSearchPlaylistResults(null);
+    if (!q || q.startsWith("@") || q.startsWith("#")) {
+      if (!q) {
+        setSearchResults(null);
+        setSearchPlaylistResults(null);
+      }
       return;
     }
     setIsSearching(true);
@@ -1234,7 +1236,8 @@ export const App: React.FC = () => {
     if (selectedPlaylistId) return playlistTracks;
     if (sourceFilter === "all") return tracks;
     if (sourceFilter === "liked") return tracks.filter((item) => item.liked);
-    return tracks.filter((item) => item.source === sourceFilter);
+    if (sourceFilter === "local") return tracks.filter((item) => item.source === "local");
+    return tracks.filter((item) => item.source === sourceFilter && item.liked);
   }, [tracks, playlistTracks, selectedPlaylistId, sourceFilter]);
 
   const likedCount = useMemo(() => tracks.filter((item) => item.liked).length, [tracks]);
@@ -1349,6 +1352,10 @@ export const App: React.FC = () => {
           if (!val.trim()) setSearchResults(null);
         }}
         onSearchSubmit={handleSearchSubmit}
+        onSelectProfile={(targetUid) => {
+          setProfileTarget({ uid: targetUid, nonce: Date.now() });
+          setActiveView("sc_profile");
+        }}
         isSearching={isSearching}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
@@ -1539,6 +1546,7 @@ export const App: React.FC = () => {
                 setTelemetry((prev) => ({ ...prev, volume: v, muted: false }));
                 api.setVolume(v).catch(() => {});
               }}
+              showVolumePercent={Boolean(preferences.showVolumePercent)}
               onToggleMute={() => {
                 const next = !telemetry.muted;
                 setTelemetry((prev) => ({ ...prev, muted: next }));
@@ -2053,6 +2061,10 @@ export const App: React.FC = () => {
               onOpenExternalUrl={(url) =>
                 api.openExternalUrl(url).catch((e) => notify(String(e), "error"))
               }
+              onOpenUpdateModal={(info) => {
+                setUpdateInfo(info);
+                setUpdateModalOpen(true);
+              }}
             />
           )}
         </main>
@@ -2142,6 +2154,7 @@ export const App: React.FC = () => {
           setTelemetry((prev) => ({ ...prev, volume: v, muted: false }));
           api.setVolume(v).catch(() => {});
         }}
+        showVolumePercent={Boolean(preferences.showVolumePercent)}
         onToggleMute={() => {
           const next = !telemetry.muted;
           setTelemetry((prev) => ({ ...prev, muted: next }));
@@ -2259,6 +2272,7 @@ export const App: React.FC = () => {
           setTelemetry((prev) => ({ ...prev, volume: v, muted: false }));
           api.setVolume(v).catch(() => {});
         }}
+        showVolumePercent={Boolean(preferences.showVolumePercent)}
         onToggleMute={() => {
           const next = !telemetry.muted;
           setTelemetry((prev) => ({ ...prev, muted: next }));
@@ -2319,18 +2333,18 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.4.1"
+        version="0.4.2"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.1" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.2" }));
         }}
       />
       <UpdateModal
         open={updateModalOpen && !booting}
         updateInfo={updateInfo}
         language={preferences.language}
-        onDownload={(url) => {
+        onOpenExternal={(url) => {
           api.openExternalUrl(url).catch(() => {});
         }}
         onClose={() => setUpdateModalOpen(false)}

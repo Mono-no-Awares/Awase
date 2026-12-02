@@ -475,7 +475,11 @@ export const IconSourceVk: React.FC<IconProps> = ({ size = 20, className = "" })
   </svg>
 );
 
-export const SourceIcon: React.FC<{ source: SourceKind; size?: number; className?: string }> = ({
+export const SourceIcon: React.FC<{
+  source: SourceKind;
+  size?: number;
+  className?: string;
+}> = ({
   source,
   size = 20,
   className = "",

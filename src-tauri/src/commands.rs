@@ -538,6 +538,7 @@ pub fn set_mini_player_mode(
         }
         let _ = win.set_always_on_top(true);
     } else {
+        let _ = win.set_ignore_cursor_events(false);
         let _ = win.set_always_on_top(false);
         let _ = win.set_min_size(Some(tauri::LogicalSize::new(960.0, 620.0)));
         if let Some((x, y, w, h, was_max)) = state.saved_window_rect.lock().take() {
@@ -590,6 +591,107 @@ pub fn set_mini_player_dock(
         }
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn set_mini_player_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_ignore_cursor_events(ignore);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn is_foreground_fullscreen() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        #[repr(C)]
+        struct Rect {
+            left: i32,
+            top: i32,
+            right: i32,
+            bottom: i32,
+        }
+        #[repr(C)]
+        struct MonitorInfo {
+            cb_size: u32,
+            rc_monitor: Rect,
+            rc_work: Rect,
+            dw_flags: u32,
+        }
+        extern "system" {
+            fn GetForegroundWindow() -> isize;
+            fn GetShellWindow() -> isize;
+            fn GetDesktopWindow() -> isize;
+            fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
+            fn GetWindowRect(hwnd: isize, lp_rect: *mut Rect) -> i32;
+            fn MonitorFromWindow(hwnd: isize, dw_flags: u32) -> isize;
+            fn GetMonitorInfoW(h_monitor: isize, lpmi: *mut MonitorInfo) -> i32;
+        }
+        unsafe {
+            let fg = GetForegroundWindow();
+            if fg == 0 || fg == GetShellWindow() || fg == GetDesktopWindow() {
+                return false;
+            }
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(fg, &mut pid);
+            if pid == std::process::id() {
+                return false;
+            }
+            let mut wrect = Rect { left: 0, top: 0, right: 0, bottom: 0 };
+            if GetWindowRect(fg, &mut wrect) == 0 {
+                return false;
+            }
+            let mon = MonitorFromWindow(fg, 2);
+            if mon == 0 {
+                return false;
+            }
+            let mut mi = MonitorInfo {
+                cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+                rc_monitor: Rect { left: 0, top: 0, right: 0, bottom: 0 },
+                rc_work: Rect { left: 0, top: 0, right: 0, bottom: 0 },
+                dw_flags: 0,
+            };
+            if GetMonitorInfoW(mon, &mut mi) == 0 {
+                return false;
+            }
+            wrect.left <= mi.rc_monitor.left
+                && wrect.top <= mi.rc_monitor.top
+                && wrect.right >= mi.rc_monitor.right
+                && wrect.bottom >= mi.rc_monitor.bottom
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+pub fn poll_fullscreen_arrow_keys() -> i8 {
+    #[cfg(target_os = "windows")]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static PREV_LEFT: AtomicBool = AtomicBool::new(false);
+        static PREV_RIGHT: AtomicBool = AtomicBool::new(false);
+
+        extern "system" {
+            fn GetAsyncKeyState(v_key: i32) -> i16;
+        }
+        unsafe {
+            let left_now = (GetAsyncKeyState(0x25) as u16 & 0x8000) != 0;
+            let right_now = (GetAsyncKeyState(0x27) as u16 & 0x8000) != 0;
+            let left_edge = left_now && !PREV_LEFT.swap(left_now, Ordering::Relaxed);
+            let right_edge = right_now && !PREV_RIGHT.swap(right_now, Ordering::Relaxed);
+            if left_edge {
+                return -1;
+            }
+            if right_edge {
+                return 1;
+            }
+        }
+    }
+    0
 }
 
 #[tauri::command]
@@ -2214,6 +2316,10 @@ pub struct UpdateCheckResult {
     pub has_update: bool,
     pub release_url: String,
     pub release_name: String,
+    pub release_notes: String,
+    pub installer_url: Option<String>,
+    pub installer_name: Option<String>,
+    pub installer_size: u64,
 }
 
 fn parse_ver_tuple(v: &str) -> (u64, u64, u64) {
@@ -2279,6 +2385,31 @@ pub async fn check_for_updates(state: State<'_, AppState>) -> Result<UpdateCheck
         .and_then(|v| v.as_str())
         .unwrap_or(&latest_version)
         .to_string();
+    let release_notes = json
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let mut installer_url: Option<String> = None;
+    let mut installer_name: Option<String> = None;
+    let mut installer_size: u64 = 0;
+    if let Some(assets) = json.get("assets").and_then(|v| v.as_array()) {
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let dl = asset.get("browser_download_url").and_then(|v| v.as_str()).unwrap_or("");
+            if name.to_lowercase().ends_with(".exe") && !dl.is_empty() {
+                let is_setup = name.to_lowercase().contains("setup");
+                if is_setup || installer_url.is_none() {
+                    installer_url = Some(dl.to_string());
+                    installer_name = Some(name.to_string());
+                    installer_size = asset.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+                    if is_setup {
+                        break;
+                    }
+                }
+            }
+        }
+    }
     let has_update = parse_ver_tuple(&latest_version) > parse_ver_tuple(&current_version);
     Ok(UpdateCheckResult {
         current_version,
@@ -2286,7 +2417,81 @@ pub async fn check_for_updates(state: State<'_, AppState>) -> Result<UpdateCheck
         has_update,
         release_url,
         release_name,
+        release_notes,
+        installer_url,
+        installer_name,
+        installer_size,
     })
+}
+
+#[tauri::command]
+pub async fn download_and_install_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+    file_name: Option<String>,
+) -> Result<(), String> {
+    use tauri::Emitter;
+    use tokio::io::AsyncWriteExt;
+
+    if !url.starts_with("https://github.com/")
+        && !url.starts_with("https://objects.githubusercontent.com/")
+        && !url.starts_with("https://release-assets.githubusercontent.com/")
+    {
+        return Err("Invalid update download URL".to_string());
+    }
+
+    let raw_name = file_name.unwrap_or_else(|| "Awase_setup.exe".to_string());
+    let clean_name: String = raw_name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-' { c } else { '_' })
+        .collect();
+    let final_name = if clean_name.to_lowercase().ends_with(".exe") {
+        clean_name
+    } else {
+        format!("{}.exe", clean_name)
+    };
+    let dest_path = std::env::temp_dir().join(final_name);
+
+    let mut resp = state
+        .http
+        .get(&url)
+        .header("User-Agent", "Awase/0.4.2")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Download failed: HTTP {}", resp.status()));
+    }
+
+    let total = resp.content_length().unwrap_or(0);
+    let mut downloaded: u64 = 0;
+    let mut file = tokio::fs::File::create(&dest_path)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut last_emit = std::time::Instant::now();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        file.write_all(&chunk).await.map_err(|e| e.to_string())?;
+        downloaded += chunk.len() as u64;
+        if last_emit.elapsed().as_millis() >= 90 || (total > 0 && downloaded >= total) {
+            last_emit = std::time::Instant::now();
+            let _ = app.emit(
+                "update-download-progress",
+                serde_json::json!({ "downloaded": downloaded, "total": total }),
+            );
+        }
+    }
+    file.flush().await.map_err(|e| e.to_string())?;
+    drop(file);
+
+    std::process::Command::new(&dest_path)
+        .spawn()
+        .map_err(|e| format!("Failed to launch installer: {}", e))?;
+
+    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+    app.exit(0);
+    Ok(())
 }
 
 fn write_wav_from_audio(src_path: &std::path::Path, dest_path: &std::path::Path) -> Result<(), String> {

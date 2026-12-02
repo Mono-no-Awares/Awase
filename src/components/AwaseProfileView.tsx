@@ -22,7 +22,6 @@ import {
   IconRefresh,
   IconSearch,
   IconSources,
-  IconSparkles,
   SourceIcon,
 } from "./AwaseIcons";
 import { TrackList } from "./TrackList";
@@ -709,7 +708,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           displayName: ownDisplayName,
           avatarUrl: ownAvatarUrl,
           bio: ownBio || null,
-          status: custom.customStatus.trim() || null,
+          status: null,
           customization: {
             bannerType: custom.bannerType,
             bannerPreset: custom.bannerPreset,
@@ -1105,7 +1104,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const heroUid = viewingRemote ? viewingRemote.uid : uid;
   const heroBadges = viewingRemote ? (viewingRemote.badges ?? []) : ownBadges;
   const heroAvatar = viewingRemote ? viewingRemote.avatarUrl : ownAvatarUrl;
-  const heroStatus = viewingRemote ? viewingRemote.status : custom.customStatus.trim();
   const heroBio = viewingRemote ? viewingRemote.bio : ownBio;
   const heroSources = viewingRemote
     ? (viewingRemote.connectedSources as SourceKind[])
@@ -1456,17 +1454,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                     }
                     return null;
                   })}
-                  {heroStatus && (
-                    <span
-                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.1] border text-[11px] font-medium text-white/95"
-                      style={{ borderColor: cssAlpha(accentRgb, 0.5) }}
-                    >
-                      <span style={{ color: accentHex }}>
-                        <IconSparkles size={11} />
-                      </span>
-                      <span>{heroStatus}</span>
-                    </span>
-                  )}
                 </div>
 
                 {heroHandle && (

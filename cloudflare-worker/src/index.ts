@@ -513,7 +513,7 @@ function formatPublicProfile(
     handle: row.handle,
     displayName: row.display_name,
     avatarUrl: row.avatar_url,
-    status: row.status,
+    status: null,
     bio: isOwner || privacy.showBio ? row.bio : null,
     customization,
     privacy: isOwner ? privacy : undefined,

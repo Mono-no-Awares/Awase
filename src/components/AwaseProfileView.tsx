@@ -75,6 +75,7 @@ interface ProfileCustomization {
 interface RemoteProfileData {
   uid: number;
   handle: string | null;
+  handles?: string[];
   displayName: string;
   avatarUrl: string | null;
   status: string | null;
@@ -527,6 +528,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [ownProfileLikesCount, setOwnProfileLikesCount] = useState(0);
   const [ownBadges, setOwnBadges] = useState<string[]>([]);
   const [ownCreatedAt, setOwnCreatedAt] = useState<number | null>(null);
+  const [ownHandles, setOwnHandles] = useState<string[]>([]);
+  const [handlesOpen, setHandlesOpen] = useState(false);
+  const [copiedSlotHandle, setCopiedSlotHandle] = useState<string | null>(null);
+  const [slotBusy, setSlotBusy] = useState(false);
+  const [slotError, setSlotError] = useState<string | null>(null);
+  const handlesPopRef = useRef<HTMLDivElement | null>(null);
   const [likeBusy, setLikeBusy] = useState(false);
   const [showJoinDate, setShowJoinDate] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
@@ -946,12 +953,67 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         if (typeof parsed?.profile?.createdAt === "number") {
           setOwnCreatedAt(parsed.profile.createdAt);
         }
+        if (Array.isArray(parsed?.profile?.handles)) {
+          setOwnHandles(parsed.profile.handles);
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [jwt]);
+
+  useEffect(() => {
+    if (!handlesOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (handlesPopRef.current && !handlesPopRef.current.contains(e.target as Node)) {
+        setHandlesOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [handlesOpen]);
+
+  const handleSlotAction = async (
+    action: "claim" | "set_primary" | "release",
+    targetHandle: string
+  ) => {
+    const clean = targetHandle.trim().toLowerCase().replace(/^@/, "");
+    if (!jwt || !clean || slotBusy) return;
+    setSlotBusy(true);
+    setSlotError(null);
+    try {
+      const [status, text] = await api.profileApiRequest(
+        `${getProfileApiUrl()}/api/profile/handles`,
+        "POST",
+        jwt,
+        JSON.stringify({ action, handle: clean })
+      );
+      const parsed = safeParseJson<{
+        handle?: string | null;
+        handles?: string[];
+        error?: string;
+      }>(text);
+      if (status < 200 || status >= 300) {
+        throw new Error(parsed?.error || `HTTP ${status}`);
+      }
+      if (Array.isArray(parsed?.handles)) {
+        setOwnHandles(parsed.handles);
+      }
+      const nextPrimary = parsed?.handle ?? "";
+      if (action === "set_primary" || action === "release" || (action === "claim" && ownHandles.length === 0)) {
+        setHandleDraft(action === "claim" ? "" : nextPrimary);
+        updateCustom({ customHandle: nextPrimary });
+      } else if (action === "claim") {
+        setHandleDraft("");
+      }
+      setHandleCheck("idle");
+    } catch (err) {
+      setSlotError(String(err instanceof Error ? err.message : err));
+    } finally {
+      setSlotBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!settingsOpen || settingsTab !== "identity") return;
@@ -1094,6 +1156,17 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const heroHandle = viewingRemote
     ? viewingRemote.handle
     : custom.customHandle.trim() || scProfile?.permalink || null;
+  const heroHandles = viewingRemote
+    ? viewingRemote.handles && viewingRemote.handles.length > 0
+      ? viewingRemote.handles
+      : heroHandle
+        ? [heroHandle]
+        : []
+    : ownHandles.length > 0
+      ? ownHandles
+      : heroHandle
+        ? [heroHandle]
+        : [];
   const heroUid = viewingRemote ? viewingRemote.uid : uid;
   const heroBadges = viewingRemote ? (viewingRemote.badges ?? []) : ownBadges;
   const heroAvatar = viewingRemote ? viewingRemote.avatarUrl : ownAvatarUrl;
@@ -1465,9 +1538,64 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   })}
                 </div>
 
-                {heroHandle && (
-                  <div className="mt-1 text-[13.5px] font-medium font-mono text-white/60">
-                    @{heroHandle}
+                {(heroHandle || heroHandles.length > 0) && (
+                  <div ref={handlesPopRef} className="relative mt-1 flex items-center gap-2">
+                    {heroHandles.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setHandlesOpen((v) => !v)}
+                        className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.14] text-[11px] font-semibold font-mono text-white transition-all duration-150 active:scale-95 cursor-pointer"
+                      >
+                        {heroHandles.length}
+                      </button>
+                    )}
+                    <div className="text-[13.5px] font-medium font-mono text-white/60">
+                      @{heroHandle || heroHandles[0]}
+                    </div>
+                    {handlesOpen && heroHandles.length > 0 && (
+                      <div className="awase-menu-pop absolute bottom-[calc(100%+8px)] left-0 min-w-[205px] p-1.5 rounded-2xl bg-[#0C0D12]/95 backdrop-blur-xl border border-white/[0.12] shadow-[0_18px_44px_rgba(0,0,0,0.8)] z-30 space-y-0.5">
+                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45 flex items-center justify-between">
+                          <span>{isRu ? "Юзернеймы" : "Usernames"}</span>
+                          <span className="tabular-nums">{heroHandles.length}/5</span>
+                        </div>
+                        {heroHandles.map((h, idx) => {
+                          const isMain = heroHandle ? h.toLowerCase() === heroHandle.toLowerCase() : idx === 0;
+                          const isCopied = copiedSlotHandle === h;
+                          return (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(`@${h}`).catch(() => {});
+                                setCopiedSlotHandle(h);
+                                window.setTimeout(() => setCopiedSlotHandle(null), 1400);
+                              }}
+                              className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors cursor-pointer"
+                            >
+                              <span className="text-xs font-mono text-slate-200 truncate">
+                                @{h}
+                              </span>
+                              {isCopied ? (
+                                <span className="text-[10px] font-medium text-emerald-300 shrink-0">
+                                  {isRu ? "Скопир." : "Copied"}
+                                </span>
+                              ) : isMain ? (
+                                <span
+                                  style={{
+                                    backgroundColor: `rgba(${accentRgb}, 0.18)`,
+                                    color: accentHex,
+                                    borderColor: `rgba(${accentRgb}, 0.35)`,
+                                  }}
+                                  className="px-1.5 py-0.5 rounded-full border text-[9.5px] font-semibold shrink-0"
+                                >
+                                  {isRu ? "Осн." : "Main"}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2015,49 +2143,66 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-[12px] font-medium text-white/65">
-                        {isRu ? "Юзернейм" : "Handle"}
+                        {isRu ? "Слоты юзернеймов" : "Username Slots"}
                       </label>
-                      <span className="text-[11px] tabular-nums text-white/35">
-                        {handleDraft.length}/20
+                      <span className="text-[11px] tabular-nums text-white/45 font-mono">
+                        {ownHandles.length}/5
                       </span>
                     </div>
-                    <div
-                      className={`flex items-center rounded-[10px] bg-white/[0.03] border transition-all focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-[var(--accent)] ${
-                        handleCheck === "taken" || handleCheck === "invalid"
-                          ? "border-rose-400/60"
-                          : "border-white/[0.08]"
-                      }`}
-                    >
-                      <span className="pl-3 pr-1 text-[13px] font-mono text-white/40 select-none">
-                        @
-                      </span>
-                      <input
-                        type="text"
-                        value={handleDraft}
-                        maxLength={20}
-                        onChange={(e) => {
-                          const v = sanitizeHandle(e.target.value);
-                          setHandleDraft(v);
-                          if (!v) {
-                            updateCustom({ customHandle: "" });
-                          }
-                        }}
-                        placeholder="awase_user"
-                        className="w-full py-2 pr-2 bg-transparent text-[13px] text-white placeholder:text-white/25 focus:outline-none"
-                      />
-                      <span className="pr-2.5 shrink-0 flex items-center">
-                        {handleCheck === "checking" && (
-                          <span className="w-3.5 h-3.5 rounded-full border-2 border-white/25 border-t-white/80 animate-spin" />
-                        )}
-                        {handleCheck === "available" && (
-                          <span className="text-emerald-400">
-                            <IconCheck size={13} />
-                          </span>
-                        )}
-                        {(handleCheck === "taken" || handleCheck === "invalid") && (
-                          <span className="text-rose-400 text-xs font-bold leading-none">×</span>
-                        )}
-                      </span>
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`flex-1 flex items-center rounded-[10px] bg-white/[0.03] border transition-all focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-[var(--accent)] ${
+                          handleCheck === "taken" || handleCheck === "invalid"
+                            ? "border-rose-400/60"
+                            : "border-white/[0.08]"
+                        }`}
+                      >
+                        <span className="pl-3 pr-1 text-[13px] font-mono text-white/40 select-none">
+                          @
+                        </span>
+                        <input
+                          type="text"
+                          value={handleDraft}
+                          maxLength={20}
+                          disabled={slotBusy || ownHandles.length >= 5}
+                          onChange={(e) => {
+                            const v = sanitizeHandle(e.target.value);
+                            setHandleDraft(v);
+                            setSlotError(null);
+                          }}
+                          placeholder={ownHandles.length >= 5 ? (isRu ? "Лимит 5/5" : "5/5 claimed") : "awase_user"}
+                          className="w-full py-2 pr-2 bg-transparent text-[13px] text-white placeholder:text-white/25 focus:outline-none disabled:opacity-50"
+                        />
+                        <span className="pr-2.5 shrink-0 flex items-center">
+                          {handleCheck === "checking" && (
+                            <span className="w-3.5 h-3.5 rounded-full border-2 border-white/25 border-t-white/80 animate-spin" />
+                          )}
+                          {handleCheck === "available" && (
+                            <span className="text-emerald-400">
+                              <IconCheck size={13} />
+                            </span>
+                          )}
+                          {(handleCheck === "taken" || handleCheck === "invalid") && (
+                            <span className="text-rose-400 text-xs font-bold leading-none">×</span>
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={
+                          slotBusy ||
+                          !jwt ||
+                          ownHandles.length >= 5 ||
+                          handleCheck === "taken" ||
+                          handleCheck === "invalid" ||
+                          handleDraft.trim().length < 3
+                        }
+                        onClick={() => void handleSlotAction("claim", handleDraft)}
+                        style={{ background: accentGradientCss, color: "#050507" }}
+                        className="px-3 py-2 rounded-[10px] text-xs font-semibold shrink-0 transition-all duration-150 hover:brightness-110 active:scale-95 disabled:opacity-40 cursor-pointer"
+                      >
+                        {isRu ? "Занять" : "Claim"}
+                      </button>
                     </div>
                     {handleCheck === "taken" && (
                       <div className="text-[11px] text-rose-400">
@@ -2069,8 +2214,67 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         {isRu ? "От 3 до 20 символов (a-z, 0-9, _)" : "3–20 chars (a-z, 0-9, _)"}
                       </div>
                     )}
+                    {slotError && (
+                      <div className="text-[11px] text-rose-400">{slotError}</div>
+                    )}
                   </div>
                 </div>
+
+                {ownHandles.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {ownHandles.map((h) => {
+                      const isPrimary = custom.customHandle
+                        ? custom.customHandle.toLowerCase() === h.toLowerCase()
+                        : ownHandles[0] === h;
+                      return (
+                        <div
+                          key={h}
+                          style={
+                            isPrimary
+                              ? {
+                                  borderColor: `rgba(${accentRgb}, 0.5)`,
+                                  backgroundColor: `rgba(${accentRgb}, 0.1)`,
+                                }
+                              : undefined
+                          }
+                          className={`inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs transition-all ${
+                            isPrimary
+                              ? "text-white"
+                              : "bg-white/[0.03] border-white/[0.08] text-slate-300"
+                          }`}
+                        >
+                          <span className="font-mono">@{h}</span>
+                          {isPrimary ? (
+                            <span
+                              style={{ color: accentHex }}
+                              className="text-[10px] font-semibold px-1"
+                            >
+                              {isRu ? "Осн." : "Main"}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={slotBusy}
+                              onClick={() => void handleSlotAction("set_primary", h)}
+                              className="px-1.5 py-0.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[10px] font-medium text-white transition-colors cursor-pointer disabled:opacity-40"
+                            >
+                              {isRu ? "Осн." : "Set Main"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={slotBusy}
+                            onClick={() => void handleSlotAction("release", h)}
+                            aria-label="Release slot"
+                            className="w-5 h-5 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center text-xs transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">

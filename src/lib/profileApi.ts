@@ -1,6 +1,6 @@
 const VPS_API_URL = (
   (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_AWASE_PROFILE_API ||
-  "https://45.144.177.72.sslip.io"
+  "https://awase.duckdns.org"
 )
   .trim()
   .replace(/\/+$/, "");

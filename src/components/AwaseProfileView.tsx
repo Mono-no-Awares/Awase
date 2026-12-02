@@ -1288,7 +1288,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   type="button"
                   onClick={() => {
                     const slug = heroHandle || String(heroUid);
-                    const url = `https://45.144.177.72.sslip.io/u/${encodeURIComponent(slug)}`;
+                    const url = `https://awase.duckdns.org/u/${encodeURIComponent(slug)}`;
                     navigator.clipboard
                       ?.writeText(url)
                       .then(() => {

@@ -799,11 +799,9 @@ impl AudioEngine {
                 }
                 let tick_elapsed = active_tick.elapsed().as_millis() as u64;
                 active_tick = std::time::Instant::now();
-                let actively_audible = is_playing_t.load(Ordering::Relaxed)
-                    && !muted_t.load(Ordering::Relaxed)
-                    && *volume_t.lock() > 0.01
+                let actively_playing = is_playing_t.load(Ordering::Relaxed)
                     && active_sink.as_ref().map(|s| !s.empty()).unwrap_or(false);
-                if actively_audible && tick_elapsed > 0 {
+                if actively_playing && tick_elapsed > 0 {
                     unreported_play_ms_t.fetch_add(tick_elapsed.min(500), Ordering::Relaxed);
                 }
             }

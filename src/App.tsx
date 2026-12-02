@@ -383,28 +383,101 @@ export const App: React.FC = () => {
   }, [notify]);
 
   useEffect(() => {
+    let pendingMs = 0;
+    let authInFlight: Promise<string | null> | null = null;
+    const obtainJwt = async (): Promise<string | null> => {
+      if (authInFlight) return authInFlight;
+      authInFlight = (async () => {
+        try {
+          const authPairs = await api.getProfileAuthTokens();
+          if (!authPairs || authPairs.length === 0) return null;
+          const baseUrl = getProfileApiUrl();
+          if (!baseUrl) return null;
+          for (const [provider, provToken] of authPairs) {
+            try {
+              const [authStatus, authText] = await api.profileApiRequest(
+                `${baseUrl}/api/auth/verify`,
+                "POST",
+                null,
+                JSON.stringify({ provider, token: provToken })
+              );
+              if (authStatus >= 200 && authStatus < 300 && authText) {
+                const parsed = JSON.parse(authText) as { token?: string; uid?: number };
+                if (parsed?.token) {
+                  try {
+                    localStorage.setItem("awase_profile_jwt_v1", parsed.token);
+                    if (typeof parsed.uid === "number") {
+                      localStorage.setItem("awase_profile_uid_v1", String(parsed.uid));
+                    }
+                  } catch {}
+                  return parsed.token;
+                }
+              }
+            } catch {}
+          }
+        } catch {}
+        return null;
+      })();
+      try {
+        return await authInFlight;
+      } finally {
+        authInFlight = null;
+      }
+    };
+
     const syncHeartbeat = async () => {
+      try {
+        const fresh = await api.takeUnreportedPlayMs();
+        if (fresh > 0) pendingMs += fresh;
+      } catch {}
+      if (pendingMs < 10000) return;
+      const baseUrl = getProfileApiUrl();
+      if (!baseUrl) return;
       let token: string | null = null;
       try {
         token = localStorage.getItem("awase_profile_jwt_v1");
-      } catch {
-        return;
+      } catch {}
+      if (!token) {
+        token = await obtainJwt();
       }
       if (!token) return;
+      const sendMs = Math.min(pendingMs, 175000);
       try {
-        const deltaMs = await api.takeUnreportedPlayMs();
-        if (deltaMs < 10000) return;
-        await api.profileApiRequest(
-          `${getProfileApiUrl()}/api/profile/heartbeat`,
+        let [status] = await api.profileApiRequest(
+          `${baseUrl}/api/profile/heartbeat`,
           "POST",
           token,
-          JSON.stringify({ deltaMs })
+          JSON.stringify({ deltaMs: sendMs })
         );
+        if (status === 401) {
+          try {
+            localStorage.removeItem("awase_profile_jwt_v1");
+          } catch {}
+          const refreshed = await obtainJwt();
+          if (refreshed) {
+            [status] = await api.profileApiRequest(
+              `${baseUrl}/api/profile/heartbeat`,
+              "POST",
+              refreshed,
+              JSON.stringify({ deltaMs: sendMs })
+            );
+          }
+        }
+        if (status >= 200 && status < 300) {
+          pendingMs = Math.max(0, pendingMs - sendMs);
+        }
       } catch {}
     };
-    const interval = window.setInterval(() => void syncHeartbeat(), 90000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        void syncHeartbeat();
+      }
+    };
+    const interval = window.setInterval(() => void syncHeartbeat(), 45000);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 
@@ -1279,7 +1352,9 @@ export const App: React.FC = () => {
     if (selectedPlaylistId) return playlistTracks;
     if (sourceFilter === "all") return tracks;
     if (sourceFilter === "liked") return tracks.filter((item) => item.liked);
-    if (sourceFilter === "local") return tracks.filter((item) => item.source === "local");
+    if (sourceFilter === "local" || sourceFilter === "spotify" || sourceFilter === "youtube") {
+      return tracks.filter((item) => item.source === sourceFilter);
+    }
     return tracks.filter((item) => item.source === sourceFilter && item.liked);
   }, [tracks, playlistTracks, selectedPlaylistId, sourceFilter]);
 

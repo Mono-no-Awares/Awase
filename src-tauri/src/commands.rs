@@ -2942,7 +2942,10 @@ pub async fn sync_vk_library(state: State<'_, AppState>) -> Result<usize, String
         .get_credentials(SourceKind::Vk)?
         .and_then(|c| c.0)
         .ok_or_else(|| "Connect VK Music first".to_string())?;
-    let (_label, tracks, playlists) = vk::validate_and_sync(&state.http, &token).await?;
+    let (_label, mut tracks, playlists) = vk::validate_and_sync(&state.http, &token).await?;
+    for t in &mut tracks {
+        t.liked = true;
+    }
     let count = tracks.len();
     let active_ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
     if !tracks.is_empty() {

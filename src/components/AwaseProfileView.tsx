@@ -1475,7 +1475,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 }}
               >
                 <div
-                  className={`relative ${avatarShapeClass} p-[2px] will-change-transform`}
+                  className={`relative ${avatarShapeClass} ${activeCustom.avatarRing ? "p-[2px]" : "p-0"} will-change-transform`}
                   style={{
                     transform: `rotateX(${avatarTilt.rx.toFixed(2)}deg) rotateY(${avatarTilt.ry.toFixed(2)}deg) scale(${
                       (avatarTilt.active ? 1.04 : 1) + ringEnergy * 0.04
@@ -1486,7 +1486,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                     boxShadow: "0 10px 28px rgba(0,0,0,0.45)",
                     background: activeCustom.avatarRing
                       ? `linear-gradient(135deg, ${cssAlpha(accentRgb, 0.55 + ringEnergy * 0.45)}, ${cssAlpha(accentRgb2 || "var(--awase-accent2-rgb)", 0.45 + ringEnergy * 0.4)})`
-                      : "rgba(255,255,255,0.14)",
+                      : "transparent",
                   }}
                 >
                   <div

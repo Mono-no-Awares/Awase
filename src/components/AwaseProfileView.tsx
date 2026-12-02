@@ -1265,6 +1265,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                     <span>
                       {(() => {
                         const ts = viewingRemote ? viewingRemote.createdAt : ownCreatedAt;
+                        if (ts === -666 || heroUid === -1) {
+                          return isRu ? "С нами с 666.666.666" : "Joined 666.666.666";
+                        }
                         if (!ts) return isRu ? "Дата: —" : "Joined: —";
                         const d = new Date(ts * 1000);
                         const fmt = d.toLocaleDateString(isRu ? "ru-RU" : "en-US", {

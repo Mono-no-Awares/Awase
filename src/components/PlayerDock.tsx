@@ -141,7 +141,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
 
   return (
     <footer
-      className={`relative shrink-0 awase-glass px-5 flex items-center justify-between gap-4 z-30 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`relative shrink-0 awase-glass px-4 lg:px-5 flex items-center justify-between gap-3 lg:gap-4 z-30 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         resonanceActive
           ? "h-0 opacity-0 border-t-0 pointer-events-none"
           : "h-[94px] opacity-100 border-t border-white/[0.08]"
@@ -156,7 +156,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
         />
       </div>
 
-      <div className="relative z-10 flex items-center gap-3.5 w-[29%] min-w-[220px]">
+      <div className="relative z-10 flex items-center gap-3 min-w-[180px] flex-1 basis-0">
         <button
           type="button"
           onClick={onToggleResonance}
@@ -237,7 +237,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
         )}
       </div>
 
-      <div className="relative z-10 flex flex-col items-center gap-1 flex-1 max-w-2xl">
+      <div className="relative z-10 flex flex-col items-center gap-1 flex-[1.4] min-w-[260px] max-w-2xl">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -335,12 +335,12 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
         </div>
       </div>
 
-      <div className="relative z-10 flex items-center justify-end gap-1.5 w-[27%] min-w-[210px]">
+      <div className="relative z-10 flex items-center justify-end gap-0.5 lg:gap-1.5 flex-1 basis-0 min-w-fit shrink-0">
         <button
           type="button"
           onClick={onToggleLyrics}
           aria-label="Lyrics"
-          className={`p-2.5 rounded-full transition-all active:scale-95 cursor-pointer ${
+          className={`p-2 lg:p-2.5 rounded-full transition-all active:scale-95 cursor-pointer shrink-0 ${
             lyricsOpen
               ? "text-cyanpulse bg-white/[0.1]"
               : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
@@ -353,7 +353,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
           type="button"
           onClick={onToggleResonance}
           aria-label={t.waveTitle}
-          className={`p-2.5 rounded-full transition-all active:scale-95 cursor-pointer ${
+          className={`p-2 lg:p-2.5 rounded-full transition-all active:scale-95 cursor-pointer shrink-0 ${
             resonanceActive
               ? "text-cyanpulse bg-white/[0.1]"
               : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
@@ -366,7 +366,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
           type="button"
           onClick={onToggleEq}
           aria-label={t.eqTitle}
-          className={`p-2.5 rounded-full transition-all active:scale-95 cursor-pointer ${
+          className={`p-2 lg:p-2.5 rounded-full transition-all active:scale-95 cursor-pointer shrink-0 ${
             eqOpen
               ? "text-cyanpulse bg-white/[0.1]"
               : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
@@ -380,7 +380,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
             type="button"
             onClick={onToggleQueue}
             aria-label={t.queueTitle}
-            className={`p-2.5 rounded-full transition-all active:scale-95 cursor-pointer ${
+            className={`p-2 lg:p-2.5 rounded-full transition-all active:scale-95 cursor-pointer shrink-0 ${
               queueOpen
                 ? "text-cyanpulse bg-white/[0.1]"
                 : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
@@ -390,7 +390,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
           </button>
         )}
 
-        <div className="flex items-center gap-2 pl-2">
+        <div className="flex items-center gap-1.5 lg:gap-2 pl-1 lg:pl-2 shrink-0">
           <button
             type="button"
             onClick={onToggleMute}
@@ -411,7 +411,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
             value={telemetry.muted ? 0 : telemetry.volume}
             onChange={(e) => onVolumeChange(Number(e.target.value))}
             aria-label="Volume"
-            className="awase-range w-24"
+            className="awase-range w-16 lg:w-24"
             style={{
               background: `linear-gradient(to right, ${coverPalette.primary} ${(telemetry.muted ? 0 : telemetry.volume) * 100}%, rgba(255,255,255,0.22) ${(telemetry.muted ? 0 : telemetry.volume) * 100}%)`,
               height: "6px",

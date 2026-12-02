@@ -24,6 +24,7 @@ interface UserRow {
   connected_sources_json: string;
   likes_json: string;
   listening_ms?: number;
+  badges_json?: string;
   created_at: number;
   updated_at: number;
 }
@@ -529,6 +530,7 @@ function formatPublicProfile(
     profileLikesCount: likeInfo.count,
     likedByMe: likeInfo.likedByMe,
     listeningMs: Number(row.listening_ms ?? 0),
+    badges: parseJsonSafe<string[]>(row.badges_json || "[]", []),
     createdAt: row.created_at,
     isOwner,
     updatedAt: row.updated_at,
@@ -820,6 +822,36 @@ export default {
           ok: true,
           profile: { uid: viewer.uid, updatedAt: now },
         });
+      }
+
+      if (path === "/api/profile/heartbeat" && request.method === "POST") {
+        if (!viewer) {
+          return json({ error: "Unauthorized" }, 401);
+        }
+        const allowed = await checkRateLimit(env.DB, `hb:${viewer.uid}`, 60, 60);
+        if (!allowed) {
+          return json({ error: "Rate limit exceeded" }, 429);
+        }
+        const body = await (async () => {
+          try {
+            return (await request.json()) as { listeningMs?: number };
+          } catch {
+            return null;
+          }
+        })();
+        const incoming =
+          typeof body?.listeningMs === "number" && Number.isFinite(body.listeningMs) && body.listeningMs >= 0
+            ? Math.min(Math.floor(body.listeningMs), 1000 * 60 * 60 * 24 * 365 * 20)
+            : 0;
+        const now = Math.floor(Date.now() / 1000);
+        await env.DB.prepare(
+          `UPDATE users
+           SET listening_ms = MAX(COALESCE(listening_ms, 0), ?1), updated_at = ?2
+           WHERE uid = ?3`
+        )
+          .bind(incoming, now, viewer.uid)
+          .run();
+        return json({ ok: true });
       }
 
       if (path === "/api/profile/me" && request.method === "GET") {

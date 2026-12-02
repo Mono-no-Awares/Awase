@@ -24,6 +24,7 @@ import { VisualizerCanvas } from "./VisualizerCanvas";
 interface StageViewProps {
   language: AppLanguage;
   tracks: Track[];
+  recentTracks?: Track[];
   currentTrack: Track | null;
   telemetry: AudioTelemetry;
   statuses: SourceStatus[];
@@ -43,6 +44,7 @@ interface StageViewProps {
 export const StageView: React.FC<StageViewProps> = ({
   language,
   tracks,
+  recentTracks: recentPlayedProp,
   currentTrack,
   telemetry,
   statuses,
@@ -59,7 +61,8 @@ export const StageView: React.FC<StageViewProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const activeMeta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
-  const recentTracks = tracks.slice(0, 16);
+  const recentTracks =
+    recentPlayedProp && recentPlayedProp.length > 0 ? recentPlayedProp : tracks.slice(0, 16);
 
   return (
     <div className="space-y-8 pb-8 max-w-[1520px] mx-auto awase-view-enter">

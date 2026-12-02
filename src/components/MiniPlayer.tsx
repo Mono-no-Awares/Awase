@@ -37,6 +37,9 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
 }) => {
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
   const [hovered, setHovered] = useState(false);
+  const [docked, setDocked] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const collapseTimerRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const vizRef = useRef({
     spectrum: telemetry.spectrum,
@@ -131,6 +134,72 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   }, []);
 
   const edgeIntensity = telemetry.isPlaying ? 0.45 + telemetry.peak * 0.55 : 0.15;
+
+  useEffect(() => {
+    if (collapseTimerRef.current !== null) {
+      window.clearTimeout(collapseTimerRef.current);
+      collapseTimerRef.current = null;
+    }
+    if (!docked) {
+      setCollapsed(false);
+      return;
+    }
+    if (hovered) {
+      setCollapsed(false);
+      api.setMiniPlayerDock(true, true).catch(() => {});
+    } else {
+      collapseTimerRef.current = window.setTimeout(() => {
+        setCollapsed(true);
+        api.setMiniPlayerDock(true, false).catch(() => {});
+      }, 1800);
+    }
+    return () => {
+      if (collapseTimerRef.current !== null) {
+        window.clearTimeout(collapseTimerRef.current);
+        collapseTimerRef.current = null;
+      }
+    };
+  }, [docked, hovered]);
+
+  if (docked && collapsed) {
+    return (
+      <div
+        onMouseEnter={() => {
+          setHovered(true);
+          setCollapsed(false);
+          api.setMiniPlayerDock(true, true).catch(() => {});
+        }}
+        className="relative h-screen w-screen bg-[#07070B]/95 text-white flex flex-col justify-between overflow-hidden select-none cursor-pointer"
+        style={{
+          backgroundImage: `radial-gradient(circle at 50% 0%, ${coverPalette.glow}, transparent 75%)`,
+          boxShadow: `inset 0 -1px 0 rgba(255,255,255,0.12), inset 1px 0 0 rgba(255,255,255,0.08), inset -1px 0 0 rgba(255,255,255,0.08)`,
+        }}
+      >
+        <div className="flex-1 flex items-center justify-center gap-2 px-3 min-h-0">
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${telemetry.isPlaying ? "animate-pulse" : "opacity-50"}`}
+            style={{
+              background: coverPalette.primary,
+              boxShadow: telemetry.isPlaying ? `0 0 8px ${coverPalette.primary}` : "none",
+            }}
+          />
+          <span className="text-[10.5px] font-medium text-white/90 truncate tracking-tight">
+            {currentTrack ? `${currentTrack.title} · ${currentTrack.artist}` : "Awase"}
+          </span>
+        </div>
+        <div className="h-[2.5px] w-full bg-white/[0.08] shrink-0">
+          <div
+            className="h-full transition-[width] duration-150 ease-out"
+            style={{
+              width: `${progress}%`,
+              background: `linear-gradient(90deg, ${coverPalette.primary}, ${coverPalette.secondary})`,
+              boxShadow: `0 0 10px ${coverPalette.primary}`,
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -257,6 +326,35 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
               className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
             >
               <IconNext size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !docked;
+                setDocked(next);
+                setCollapsed(false);
+                api.setMiniPlayerDock(next, true).catch(() => {});
+              }}
+              aria-label={language === "ru" ? "Закрепить сверху" : "Pin to top edge"}
+              className={`p-1.5 rounded-full transition-colors cursor-pointer ml-0.5 ${
+                docked
+                  ? "text-cyanpulse bg-white/[0.12]"
+                  : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
+              }`}
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <line x1="12" y1="17" x2="12" y2="22" />
+                <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+              </svg>
             </button>
             <button
               type="button"

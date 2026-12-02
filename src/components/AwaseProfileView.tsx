@@ -84,6 +84,7 @@ interface RemoteProfileData {
   stats: { likedCount: number; sourcesCount: number } | null;
   profileLikesCount?: number;
   likedByMe?: boolean;
+  badges?: string[];
   createdAt?: number;
 }
 
@@ -530,6 +531,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncRetryNonce, setSyncRetryNonce] = useState(0);
   const [ownProfileLikesCount, setOwnProfileLikesCount] = useState(0);
+  const [ownBadges, setOwnBadges] = useState<string[]>([]);
   const [ownCreatedAt, setOwnCreatedAt] = useState<number | null>(null);
   const [likeBusy, setLikeBusy] = useState(false);
   const [showJoinDate, setShowJoinDate] = useState(false);
@@ -557,7 +559,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
 
   const [nameDraft, setNameDraft] = useState(custom.customName);
   const [handleDraft, setHandleDraft] = useState(custom.customHandle);
-  const [statusDraft, setStatusDraft] = useState(custom.customStatus);
   const [bioDraft, setBioDraft] = useState(custom.customBio);
   const [trackPickQuery, setTrackPickQuery] = useState("");
   const lastPayloadRef = useRef<string>("");
@@ -695,7 +696,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
               updatePrivacy(mergedPrivacy);
               setNameDraft(mergedCustom.customName);
               setHandleDraft(mergedCustom.customHandle);
-              setStatusDraft(mergedCustom.customStatus);
               setBioDraft(mergedCustom.customBio);
             }
           }
@@ -957,6 +957,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         if (typeof parsed?.profile?.profileLikesCount === "number") {
           setOwnProfileLikesCount(parsed.profile.profileLikesCount);
         }
+        if (Array.isArray(parsed?.profile?.badges)) {
+          setOwnBadges(parsed.profile.badges);
+        }
         if (typeof parsed?.profile?.createdAt === "number") {
           setOwnCreatedAt(parsed.profile.createdAt);
         }
@@ -1100,6 +1103,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     ? viewingRemote.handle
     : custom.customHandle.trim() || scProfile?.permalink || null;
   const heroUid = viewingRemote ? viewingRemote.uid : uid;
+  const heroBadges = viewingRemote ? (viewingRemote.badges ?? []) : ownBadges;
   const heroAvatar = viewingRemote ? viewingRemote.avatarUrl : ownAvatarUrl;
   const heroStatus = viewingRemote ? viewingRemote.status : custom.customStatus.trim();
   const heroBio = viewingRemote ? viewingRemote.bio : ownBio;
@@ -1399,6 +1403,59 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white truncate">
                     {heroName}
                   </h1>
+                  {heroBadges.map((badge) => {
+                    if (badge === "developer") {
+                      return (
+                        <span
+                          key={badge}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400/20 via-orange-400/15 to-rose-400/20 border border-amber-300/45 text-[11px] font-semibold tracking-wide text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.22)]"
+                        >
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-amber-300 shrink-0"
+                            aria-hidden="true"
+                          >
+                            <polyline points="16 18 22 12 16 6" />
+                            <polyline points="8 6 2 12 8 18" />
+                          </svg>
+                          <span>Developer</span>
+                        </span>
+                      );
+                    }
+                    if (badge === "staff") {
+                      return (
+                        <span
+                          key={badge}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-400/20 via-sky-400/15 to-indigo-400/20 border border-sky-300/45 text-[11px] font-semibold tracking-wide text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)]"
+                        >
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-sky-300 shrink-0"
+                            aria-hidden="true"
+                          >
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                            <path d="m9 12 2 2 4-4" />
+                          </svg>
+                          <span>Staff</span>
+                        </span>
+                      );
+                    }
+                    return null;
+                  })}
                   {heroStatus && (
                     <span
                       className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.1] border text-[11px] font-medium text-white/95"
@@ -1518,7 +1575,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 setPrivacy(DEFAULT_PRIVACY);
                 setNameDraft("");
                 setHandleDraft("");
-                setStatusDraft("");
                 setBioDraft("");
                 localStorage.removeItem(STORAGE_CUSTOM_KEY);
                 localStorage.removeItem(STORAGE_PRIVACY_KEY);
@@ -2004,29 +2060,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       </div>
                     )}
                   </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[12px] font-medium text-white/65">
-                      {isRu ? "Статус" : "Status"}
-                    </label>
-                    <span className="text-[11px] tabular-nums text-white/35">
-                      {statusDraft.length}/28
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    value={statusDraft}
-                    maxLength={28}
-                    onChange={(e) => {
-                      const v = sanitizeInput(e.target.value, 28);
-                      setStatusDraft(v);
-                      updateCustom({ customStatus: v.trim() });
-                    }}
-                    placeholder={isRu ? "Например: night drive" : "e.g. night drive"}
-                    className="w-full px-3 py-2 rounded-[10px] bg-white/[0.03] border border-white/[0.08] text-[13px] text-white placeholder:text-white/25 transition-all focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
-                  />
                 </div>
 
                 <div className="space-y-1.5">

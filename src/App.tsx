@@ -66,7 +66,7 @@ const INITIAL_TELEMETRY: AudioTelemetry = {
 const DEFAULT_PREFS: AppPreferences = {
   language: "ru",
   fontScale: "md",
-  fontFamily: "dm",
+  fontFamily: "grotesk",
   visualizerStyle: "aura",
   miniVisualizer: "off",
   accentColor: "#E2E8F0",
@@ -273,6 +273,8 @@ export const App: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Track[] | null>(null);
+  const [recentPlayed, setRecentPlayed] = useState<Track[]>([]);
+  const lastHeartbeatMsRef = useRef<number>(0);
   const [isSearching, setIsSearching] = useState(false);
   const [busySource, setBusySource] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "info" | "error" } | null>(null);
@@ -362,20 +364,56 @@ export const App: React.FC = () => {
 
   const refreshLibrary = useCallback(async () => {
     try {
-      const [allTracks, allPlaylists, srcStatuses, localFolders] = await Promise.all([
+      const [allTracks, allPlaylists, srcStatuses, localFolders, recent] = await Promise.all([
         api.getLibraryTracks(),
         api.getPlaylists(),
         api.getSourceStatuses(),
         api.getLocalFolders(),
+        api.getRecentPlayedTracks(16).catch(() => [] as Track[]),
       ]);
       setTracks(allTracks);
       setPlaylists(allPlaylists);
       setStatuses(srcStatuses);
       setFolders(localFolders);
+      if (recent.length > 0) setRecentPlayed(recent);
     } catch (err) {
       notify(String(err), "error");
     }
   }, [notify]);
+
+  useEffect(() => {
+    const syncHeartbeat = async () => {
+      let token: string | null = null;
+      try {
+        token = localStorage.getItem("awase_profile_jwt_v1");
+      } catch {
+        return;
+      }
+      if (!token) return;
+      try {
+        const stats = await api.getWrappedStats();
+        const total = Math.max(0, Math.round(stats.totalMsAll));
+        if (total <= 0) return;
+        if (lastHeartbeatMsRef.current === 0 || total >= lastHeartbeatMsRef.current + 60000) {
+          const [st] = await api.profileApiRequest(
+            "https://awase-profiles.awase-music.workers.dev/api/profile/heartbeat",
+            "POST",
+            token,
+            JSON.stringify({ listeningMs: total })
+          );
+          if (st >= 200 && st < 300) {
+            lastHeartbeatMsRef.current = total;
+          }
+        }
+      } catch {}
+    };
+    const initTimer = window.setTimeout(() => void syncHeartbeat(), 12000);
+    const interval = window.setInterval(() => void syncHeartbeat(), 90000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     const onScAuthed = async () => {
@@ -460,15 +498,29 @@ export const App: React.FC = () => {
       activeView === "resonance" && telemetry.isPlaying
         ? 33
         : telemetry.isPlaying
-          ? 120
-          : 350;
+          ? 160
+          : 750;
     let inFlight = false;
     const timer = window.setInterval(() => {
       if (document.hidden || inFlight) return;
       inFlight = true;
       api
         .getTelemetry()
-        .then(setTelemetry)
+        .then((next) => {
+          setTelemetry((prev) => {
+            if (
+              !prev.isPlaying &&
+              !next.isPlaying &&
+              prev.positionMs === next.positionMs &&
+              prev.currentTrackId === next.currentTrackId &&
+              prev.muted === next.muted &&
+              prev.volume === next.volume
+            ) {
+              return prev;
+            }
+            return next;
+          });
+        })
         .catch(() => {})
         .finally(() => {
           inFlight = false;
@@ -1145,11 +1197,20 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
+    if (currentTrack) {
+      setRecentPlayed((prev) => [
+        currentTrack,
+        ...prev.filter((t) => t.id !== currentTrack.id),
+      ].slice(0, 16));
+    }
     const sess = listenSessionRef.current;
     const now = performance.now();
     if (sess.track && sess.track.id !== currentTrack?.id) {
       if (sess.ms >= 8000 && preferences.wrappedEnabled !== false) {
-        api.recordListenEvent(sess.track, Math.round(sess.ms)).catch(() => {});
+        api
+          .recordListenEvent(sess.track, Math.round(sess.ms))
+          .then(() => api.getRecentPlayedTracks(16).then(setRecentPlayed).catch(() => {}))
+          .catch(() => {});
       }
       sess.track = currentTrack ?? null;
       sess.ms = 0;
@@ -1386,6 +1447,7 @@ export const App: React.FC = () => {
             <StageView
               language={preferences.language}
               tracks={tracks}
+              recentTracks={recentPlayed}
               currentTrack={currentTrack}
               telemetry={telemetry}
               statuses={statuses}

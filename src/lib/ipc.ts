@@ -61,6 +61,8 @@ export const api = {
   getCrossfade: () => invoke<number>("get_crossfade"),
   setCrossfade: (secs: number) => invoke<number>("set_crossfade", { secs }),
   setMiniPlayerMode: (enabled: boolean) => invoke<void>("set_mini_player_mode", { enabled }),
+  setMiniPlayerDock: (docked: boolean, expanded: boolean) =>
+    invoke<void>("set_mini_player_dock", { docked, expanded }),
   getAudioDevices: () => invoke<AudioDevice[]>("get_audio_devices"),
   setAudioDevice: (deviceName: string) => invoke<void>("set_audio_device", { deviceName }),
   saveUiPrefs: (prefsJson: string) => invoke<void>("save_ui_prefs", { prefsJson }),
@@ -176,6 +178,8 @@ export const api = {
   recordListenEvent: (track: Track, listenedMs: number) =>
     invoke<void>("record_listen_event", { track, listenedMs }),
   getWrappedStats: () => invoke<import("../types").WrappedStatsData>("get_wrapped_stats"),
+  getRecentPlayedTracks: (limit?: number) =>
+    invoke<Track[]>("get_recent_played_tracks", { limit: limit ?? 16 }),
   exportTrackAudio: (
     track: Track,
     format: "mp3" | "wav" | "flac" | "ogg" | "original",

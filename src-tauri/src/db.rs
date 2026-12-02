@@ -239,6 +239,13 @@ impl Database {
             params![if next { 1 } else { 0 }, track_id],
         )
         .map_err(|e| e.to_string())?;
+        if !next {
+            conn.execute(
+                "DELETE FROM tracks WHERE id = ?1 AND source != 'local' AND NOT EXISTS (SELECT 1 FROM playlist_tracks WHERE track_id = ?1)",
+                params![track_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
         Ok(next)
     }
 
@@ -563,9 +570,67 @@ impl Database {
             if !active.contains(id.as_str()) {
                 conn.execute("UPDATE tracks SET liked = 0 WHERE id = ?1", params![id])
                     .map_err(|e| e.to_string())?;
+                conn.execute(
+                    "DELETE FROM tracks WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM playlist_tracks WHERE track_id = ?1)",
+                    params![id],
+                )
+                .map_err(|e| e.to_string())?;
             }
         }
         Ok(())
+    }
+
+    pub fn get_recent_played_tracks(&self, limit: usize) -> Result<Vec<Track>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn
+            .prepare(
+                "SELECT
+                    h.track_id,
+                    COALESCE(t.source, h.source) AS src,
+                    COALESCE(t.external_id, CASE WHEN instr(h.track_id, ':') > 0 THEN substr(h.track_id, instr(h.track_id, ':') + 1) ELSE h.track_id END) AS ext_id,
+                    COALESCE(t.title, h.title) AS title,
+                    COALESCE(t.artist, h.artist) AS artist,
+                    t.album,
+                    COALESCE(t.duration_ms, 0) AS dur,
+                    COALESCE(t.cover_url, h.cover_url) AS cover,
+                    t.stream_url,
+                    t.local_path,
+                    COALESCE(t.liked, 0) AS liked,
+                    MAX(h.played_at) AS last_played
+                 FROM listening_history h
+                 LEFT JOIN tracks t ON t.id = h.track_id
+                 GROUP BY h.track_id
+                 ORDER BY last_played DESC
+                 LIMIT ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![limit as i64], |row| {
+                let src_str: String = row.get(1)?;
+                Ok(Track {
+                    id: row.get(0)?,
+                    source: SourceKind::from_str(&src_str),
+                    external_id: row.get(2)?,
+                    title: row.get(3)?,
+                    artist: row.get(4)?,
+                    album: row.get(5)?,
+                    duration_ms: row.get::<_, i64>(6)? as u64,
+                    cover_url: row.get(7)?,
+                    stream_url: row.get(8)?,
+                    local_path: row.get(9)?,
+                    liked: row.get::<_, i64>(10)? != 0,
+                    added_at: row.get(11)?,
+                    bitrate_kbps: None,
+                    sample_rate_hz: None,
+                    codec: None,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
     }
 
     pub fn clear_playlist_tracks(&self, playlist_id: &str) -> Result<(), String> {

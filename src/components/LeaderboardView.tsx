@@ -42,7 +42,7 @@ function formatListeningDuration(ms: number, isRu: boolean): string {
   return isRu ? `${mins} мин` : `${mins}m`;
 }
 
-export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ language, onOpenProfile }) => {
+export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ language, onOpenProfile }) => {
   const isRu = language === "ru";
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [busy, setBusy] = useState(false);
@@ -279,4 +279,4 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ language, onOp
       )}
     </div>
   );
-};
+});

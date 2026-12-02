@@ -554,6 +554,45 @@ pub fn set_mini_player_mode(
 }
 
 #[tauri::command]
+pub fn set_mini_player_dock(
+    app: AppHandle,
+    docked: bool,
+    expanded: bool,
+) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+    if docked {
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(180.0, 22.0)));
+        let (w_log, h_log) = if expanded { (404.0, 78.0) } else { (260.0, 26.0) };
+        let _ = win.set_size(tauri::LogicalSize::new(w_log, h_log));
+        if let Ok(Some(mon)) = win.current_monitor() {
+            let scale = mon.scale_factor();
+            let mon_pos = mon.position();
+            let mon_size = mon.size();
+            let w_phys = (w_log * scale) as i32;
+            let x = mon_pos.x + ((mon_size.width as i32 - w_phys) / 2).max(0);
+            let y = mon_pos.y;
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+        let _ = win.set_always_on_top(true);
+    } else {
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(320.0, 68.0)));
+        let _ = win.set_size(tauri::LogicalSize::new(404.0, 78.0));
+        if let Ok(Some(mon)) = win.current_monitor() {
+            let scale = mon.scale_factor();
+            let mon_pos = mon.position();
+            let mon_size = mon.size();
+            let w_phys = (404.0 * scale) as i32;
+            let x = mon_pos.x + ((mon_size.width as i32 - w_phys) / 2).max(0);
+            let y = mon_pos.y + (14.0 * scale) as i32;
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn get_audio_devices() -> Vec<AudioDevice> {
     AudioEngine::list_devices()
 }
@@ -2202,6 +2241,11 @@ pub fn get_wrapped_stats(state: State<'_, AppState>) -> Result<crate::db::Wrappe
 }
 
 #[tauri::command]
+pub fn get_recent_played_tracks(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<Track>, String> {
+    state.db.get_recent_played_tracks(limit.unwrap_or(16))
+}
+
+#[tauri::command]
 pub async fn check_for_updates(state: State<'_, AppState>) -> Result<UpdateCheckResult, String> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
     let resp = state
@@ -2677,9 +2721,11 @@ pub async fn sync_vk_library(state: State<'_, AppState>) -> Result<usize, String
         .ok_or_else(|| "Connect VK Music first".to_string())?;
     let (_label, tracks, playlists) = vk::validate_and_sync(&state.http, &token).await?;
     let count = tracks.len();
+    let active_ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
     if !tracks.is_empty() {
         state.db.upsert_tracks(&tracks)?;
     }
+    state.db.reconcile_source_likes(SourceKind::Vk, &active_ids)?;
     for pl in playlists {
         state.db.upsert_playlist(&pl)?;
     }

@@ -2352,6 +2352,19 @@ pub fn get_recent_played_tracks(state: State<'_, AppState>, limit: Option<usize>
 }
 
 #[tauri::command]
+pub fn take_pending_deep_link() -> Option<String> {
+    let p = std::env::temp_dir().join("awase_deep_link.txt");
+    if let Ok(raw) = std::fs::read_to_string(&p) {
+        let _ = std::fs::remove_file(&p);
+        let trimmed = raw.trim().to_string();
+        if !trimmed.is_empty() {
+            return Some(trimmed);
+        }
+    }
+    None
+}
+
+#[tauri::command]
 pub fn take_unreported_play_ms(state: State<'_, AppState>) -> u64 {
     state.engine.take_unreported_play_ms()
 }

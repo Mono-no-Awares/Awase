@@ -36,7 +36,32 @@ extern "system" {
 static SINGLE_INSTANCE_MUTEX: AtomicIsize = AtomicIsize::new(0);
 
 #[cfg(windows)]
+fn register_awase_uri_scheme() {
+    use std::os::windows::process::CommandExt;
+    if let Ok(exe) = std::env::current_exe() {
+        let exe_str = exe.to_string_lossy().to_string();
+        let cmd_val = format!("\"{}\" \"%1\"", exe_str);
+        const NO_WIN: u32 = 0x08000000;
+        let _ = std::process::Command::new("reg")
+            .args(["add", "HKCU\\Software\\Classes\\awase", "/ve", "/d", "URL:Awase Protocol", "/f"])
+            .creation_flags(NO_WIN)
+            .status();
+        let _ = std::process::Command::new("reg")
+            .args(["add", "HKCU\\Software\\Classes\\awase", "/v", "URL Protocol", "/d", "", "/f"])
+            .creation_flags(NO_WIN)
+            .status();
+        let _ = std::process::Command::new("reg")
+            .args(["add", "HKCU\\Software\\Classes\\awase\\shell\\open\\command", "/ve", "/d", &cmd_val, "/f"])
+            .creation_flags(NO_WIN)
+            .status();
+    }
+}
+
+#[cfg(windows)]
 fn ensure_single_instance() {
+    if let Some(link) = std::env::args().find(|a| a.starts_with("awase://")) {
+        let _ = std::fs::write(std::env::temp_dir().join("awase_deep_link.txt"), link);
+    }
     let is_restart = std::env::args().any(|a| a == "--restart");
     let mut mutex_name: Vec<u16> = "Local\\AwaseSingleInstanceMutex".encode_utf16().collect();
     mutex_name.push(0);
@@ -70,7 +95,10 @@ fn ensure_single_instance() {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
-    ensure_single_instance();
+    {
+        ensure_single_instance();
+        register_awase_uri_scheme();
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -333,6 +361,7 @@ pub fn run() {
             commands::cleanup_non_favorite_cache,
             commands::check_for_updates,
             commands::download_and_install_update,
+            commands::take_pending_deep_link,
             commands::record_listen_event,
             commands::get_wrapped_stats,
             commands::get_recent_played_tracks,

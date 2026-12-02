@@ -181,6 +181,7 @@ export const api = {
   checkForUpdates: () => invoke<import("../types").UpdateCheckResult>("check_for_updates"),
   downloadAndInstallUpdate: (url: string, fileName?: string | null) =>
     invoke<void>("download_and_install_update", { url, fileName: fileName ?? null }),
+  takePendingDeepLink: () => invoke<string | null>("take_pending_deep_link"),
   recordListenEvent: (track: Track, listenedMs: number) =>
     invoke<void>("record_listen_event", { track, listenedMs }),
   getWrappedStats: () => invoke<import("../types").WrappedStatsData>("get_wrapped_stats"),

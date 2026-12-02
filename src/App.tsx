@@ -479,10 +479,46 @@ export const App: React.FC = () => {
         if (def) setSelectedDevice(def.name);
       })
       .catch(() => {});
+
+    const checkDeepLink = () => {
+      api
+        .takePendingDeepLink()
+        .then((raw) => {
+          if (!raw) return;
+          const m = raw.trim().match(/^awase:\/\/u\/([^/?#]+)/i);
+          if (!m) return;
+          const slug = decodeURIComponent(m[1]).replace(/^[@#]/, "").trim();
+          if (!slug) return;
+          if (/^-?\d+$/.test(slug)) {
+            setProfileTarget({ uid: Number(slug), nonce: Date.now() });
+            setActiveView("sc_profile");
+          } else {
+            api
+              .profileApiRequest(
+                `${getProfileApiUrl()}/api/profile/${encodeURIComponent(slug)}`,
+                "GET"
+              )
+              .then(([status, text]) => {
+                if (status >= 200 && status < 300) {
+                  const parsed = JSON.parse(text) as { profile?: { uid?: number } };
+                  if (typeof parsed?.profile?.uid === "number") {
+                    setProfileTarget({ uid: parsed.profile.uid, nonce: Date.now() });
+                    setActiveView("sc_profile");
+                  }
+                }
+              })
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
+    };
+    checkDeepLink();
+    window.addEventListener("focus", checkDeepLink);
     api.getEqualizer().then(setEqState).catch(() => {});
     api.getDspEffect().then(setDspEffect).catch(() => {});
     api.getCrossfade().then(setCrossfadeSecs).catch(() => {});
     api.getTelemetry().then(setTelemetry).catch(() => {});
+    return () => window.removeEventListener("focus", checkDeepLink);
   }, [refreshLibrary]);
 
   useEffect(() => {

@@ -278,6 +278,11 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                               Staff
                             </span>
                           )}
+                          {p.badges?.includes("god_wanted") && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#09090D] border border-white/25 text-[10px] font-semibold text-white shrink-0">
+                              𝄞
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] font-mono text-slate-400 truncate">
                           {p.handle ? `@${p.handle}` : `UID #${p.uid}`}

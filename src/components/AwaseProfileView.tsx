@@ -66,6 +66,7 @@ interface ProfileCustomization {
   parallaxEnabled: boolean;
   autoPlayFeatured: boolean;
   featuredTrack: Track | null;
+  equippedBadges: string[] | null;
   customAvatar: string | null;
   customName: string;
   customHandle: string;
@@ -88,6 +89,7 @@ interface RemoteProfileData {
   profileLikesCount?: number;
   likedByMe?: boolean;
   badges?: string[];
+  ownedBadges?: string[];
   createdAt?: number;
 }
 
@@ -119,6 +121,7 @@ const DEFAULT_CUSTOMIZATION: ProfileCustomization = {
   parallaxEnabled: false,
   autoPlayFeatured: true,
   featuredTrack: null,
+  equippedBadges: null,
   customAvatar: null,
   customName: "",
   customHandle: "",
@@ -528,6 +531,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [syncRetryNonce, setSyncRetryNonce] = useState(0);
   const [ownProfileLikesCount, setOwnProfileLikesCount] = useState(0);
   const [ownBadges, setOwnBadges] = useState<string[]>([]);
+  const [ownOwnedBadges, setOwnOwnedBadges] = useState<string[]>([]);
   const [ownCreatedAt, setOwnCreatedAt] = useState<number | null>(null);
   const [ownHandles, setOwnHandles] = useState<string[]>([]);
   const [handlesOpen, setHandlesOpen] = useState(false);
@@ -549,7 +553,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [activeTab, setActiveTab] = useState<"likes" | "services">("likes");
   const [likesQuery, setLikesQuery] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"visual" | "identity" | "privacy">("visual");
+  const [settingsTab, setSettingsTab] = useState<"visual" | "identity" | "track" | "privacy">("visual");
   const [viewingRemote, setViewingRemote] = useState<RemoteProfileData | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [parallaxOffset, setParallaxOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -731,6 +735,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             parallaxEnabled: custom.parallaxEnabled,
             autoPlayFeatured: true,
             featuredTrack: custom.featuredTrack,
+            equippedBadges: custom.equippedBadges,
           },
           privacy,
           connectedSources,
@@ -956,6 +961,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         }
         if (Array.isArray(parsed?.profile?.badges)) {
           setOwnBadges(parsed.profile.badges);
+        }
+        if (Array.isArray(parsed?.profile?.ownedBadges)) {
+          setOwnOwnedBadges(parsed.profile.ownedBadges);
+        } else if (Array.isArray(parsed?.profile?.badges)) {
+          setOwnOwnedBadges(parsed.profile.badges);
         }
         if (typeof parsed?.profile?.createdAt === "number") {
           setOwnCreatedAt(parsed.profile.createdAt);
@@ -1188,7 +1198,15 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         ? [heroHandle]
         : [];
   const heroUid = viewingRemote ? viewingRemote.uid : uid;
-  const heroBadges = viewingRemote ? (viewingRemote.badges ?? []) : ownBadges;
+  const ownActiveBadges = useMemo(() => {
+    const ownedPool = ownOwnedBadges.length > 0 ? ownOwnedBadges : ownBadges;
+    if (custom.equippedBadges !== null && custom.equippedBadges !== undefined) {
+      return custom.equippedBadges.filter((b) => ownedPool.includes(b)).slice(0, 5);
+    }
+    return (ownBadges.length > 0 ? ownBadges : ownedPool).slice(0, 5);
+  }, [ownBadges, ownOwnedBadges, custom.equippedBadges]);
+
+  const heroBadges = viewingRemote ? (viewingRemote.badges ?? []).slice(0, 5) : ownActiveBadges;
   const heroAvatar = viewingRemote ? viewingRemote.avatarUrl : ownAvatarUrl;
   const heroBio = viewingRemote ? viewingRemote.bio : ownBio;
   const heroSources = viewingRemote
@@ -1502,7 +1520,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge relative translate-y-[1px] inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400/20 via-orange-400/15 to-rose-400/20 border border-amber-300/45 text-[11px] font-semibold tracking-wide text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.22)] cursor-default select-none"
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-gradient-to-r from-amber-400/20 via-orange-400/15 to-rose-400/20 border border-amber-300/45 text-[11px] font-semibold tracking-wide text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.22)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         >
                           <svg
                             width="12"
@@ -1519,9 +1537,8 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <polyline points="16 18 22 12 16 6" />
                             <polyline points="8 6 2 12 8 18" />
                           </svg>
-                          <span>Developer</span>
-                          <span className="pointer-events-none opacity-0 group-hover/badge:opacity-100 transition-opacity duration-200 absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/90 border border-amber-300/30 text-[10px] font-medium text-amber-100 whitespace-nowrap z-20">
-                            {isRu ? "Бейдж · Разработчик Awase" : "Badge · Awase Developer"}
+                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[140px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
+                            Developer
                           </span>
                         </span>
                       );
@@ -1530,7 +1547,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge relative translate-y-[1px] inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-400/20 via-sky-400/15 to-indigo-400/20 border border-sky-300/45 text-[11px] font-semibold tracking-wide text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)] cursor-default select-none"
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-gradient-to-r from-cyan-400/20 via-sky-400/15 to-indigo-400/20 border border-sky-300/45 text-[11px] font-semibold tracking-wide text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         >
                           <svg
                             width="12"
@@ -1547,9 +1564,23 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                             <path d="m9 12 2 2 4-4" />
                           </svg>
-                          <span>Staff</span>
-                          <span className="pointer-events-none opacity-0 group-hover/badge:opacity-100 transition-opacity duration-200 absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/90 border border-sky-300/30 text-[10px] font-medium text-sky-100 whitespace-nowrap z-20">
-                            {isRu ? "Бейдж · Команда Awase" : "Badge · Awase Staff"}
+                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[120px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
+                            Staff
+                          </span>
+                        </span>
+                      );
+                    }
+                    if (badge === "god_wanted") {
+                      return (
+                        <span
+                          key={badge}
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-[#09090D]/90 border border-white/25 text-[11px] font-semibold tracking-wide text-slate-100 shadow-[0_0_16px_rgba(0,0,0,0.85)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        >
+                          <span className="text-[13px] leading-none text-white shrink-0" aria-hidden="true">
+                            𝄞
+                          </span>
+                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[170px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
+                            в розыске у бога
                           </span>
                         </span>
                       );
@@ -1775,7 +1806,8 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
               {(
                 [
                   { id: "visual", ru: "Визуал", en: "Visuals" },
-                  { id: "identity", ru: "Профиль и трек", en: "Identity & Track" },
+                  { id: "identity", ru: "Профиль", en: "Identity" },
+                  { id: "track", ru: "Трек профиля", en: "Track" },
                   { id: "privacy", ru: "Приватность", en: "Privacy" },
                 ] as const
               ).map((tab) => (
@@ -2389,6 +2421,146 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 </div>
               </div>
 
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/50">
+                    {isRu ? "Бейджи профиля" : "Profile Badges"}
+                  </span>
+                  <span className="text-[11px] font-mono tabular-nums text-white/45">
+                    {ownActiveBadges.length}/5
+                  </span>
+                </div>
+                {(() => {
+                  const ownedPool = ownOwnedBadges.length > 0 ? ownOwnedBadges : ownBadges;
+                  if (ownedPool.length === 0) {
+                    return (
+                      <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 text-center text-xs text-white/45">
+                        {isRu
+                          ? "У вас пока нет разблокированных бейджей."
+                          : "You don't have any unlocked badges yet."}
+                      </div>
+                    );
+                  }
+                  const badgeMeta: Record<
+                    string,
+                    { label: string; icon: React.ReactNode; previewCls: string }
+                  > = {
+                    developer: {
+                      label: "Developer",
+                      icon: (
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="text-amber-300"
+                        >
+                          <polyline points="16 18 22 12 16 6" />
+                          <polyline points="8 6 2 12 8 18" />
+                        </svg>
+                      ),
+                      previewCls:
+                        "bg-gradient-to-r from-amber-400/20 via-orange-400/15 to-rose-400/20 border-amber-300/45",
+                    },
+                    staff: {
+                      label: "Staff",
+                      icon: (
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="text-sky-300"
+                        >
+                          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                          <path d="m9 12 2 2 4-4" />
+                        </svg>
+                      ),
+                      previewCls:
+                        "bg-gradient-to-r from-cyan-400/20 via-sky-400/15 to-indigo-400/20 border-sky-300/45",
+                    },
+                    god_wanted: {
+                      label: "в розыске у бога",
+                      icon: <span className="text-sm leading-none text-white">𝄞</span>,
+                      previewCls: "bg-[#09090D] border-white/25",
+                    },
+                  };
+                  return (
+                    <div className="space-y-2">
+                      {ownedPool.map((b) => {
+                        const meta = badgeMeta[b];
+                        if (!meta) return null;
+                        const equipped = ownActiveBadges.includes(b);
+                        const atLimit = !equipped && ownActiveBadges.length >= 5;
+                        return (
+                          <button
+                            key={b}
+                            type="button"
+                            disabled={atLimit}
+                            onClick={() => {
+                              const next = equipped
+                                ? ownActiveBadges.filter((x) => x !== b)
+                                : [...ownActiveBadges, b].slice(0, 5);
+                              updateCustom({ equippedBadges: next });
+                            }}
+                            style={
+                              equipped
+                                ? {
+                                    borderColor: cssAlpha(accentRgb, 0.5),
+                                    background: cssAlpha(accentRgb, 0.08),
+                                  }
+                                : undefined
+                            }
+                            className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left transition-all duration-150 cursor-pointer disabled:opacity-45 ${
+                              equipped
+                                ? "text-white"
+                                : "bg-white/[0.02] hover:bg-white/[0.05] border-white/[0.08] text-slate-300"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 ${meta.previewCls}`}
+                              >
+                                {meta.icon}
+                              </span>
+                              <span className="text-xs font-semibold truncate">{meta.label}</span>
+                            </div>
+                            <span
+                              style={equipped ? { background: accentGradientCss } : undefined}
+                              className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${
+                                equipped ? "" : "bg-white/15"
+                              }`}
+                            >
+                              <span
+                                className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                                  equipped ? "translate-x-4" : "translate-x-0"
+                                }`}
+                              />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+
+          {settingsTab === "track" && (
+            <div
+              key="settings-track"
+              className="space-y-3 animate-[awaseViewEnter_220ms_cubic-bezier(0.22,1,0.36,1)_both]"
+              style={{ "--accent": accentHex } as React.CSSProperties}
+            >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/50">

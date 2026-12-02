@@ -11,31 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Слоты юзернеймов (Username Vault · до 5 ников)",
-    desc: "Занимайте до 5 уникальных @юзернеймов на один аккаунт, переключайте основной ник в один клик и хвастайтесь коллекцией через новую акцентную капсулу в профиле и на awase.duckdns.org.",
+    title: "Кастомизация бейджей (до 5 в профиле) и новый бейдж 𝄞",
+    desc: "Теперь доступные бейджи можно снимать и надевать во вкладке «Профиль», а в баннере отображаются компактные иконки с плавным выдвижением названия при наведении. Добавлен редкий чёрный бейдж «в розыске у бога».",
   },
   {
-    title: "Исправлена прокрутка треков в профиле",
-    desc: "Устранён баг виртуализации списка треков при открытых настройках профиля — все лайки корректно отображаются при скролле.",
+    title: "Отдельная вкладка «Трек профиля»",
+    desc: "Настройка трека-гимна вынесена в отдельную вкладку настроек профиля, чтобы редактирование имени, слотов юзернеймов, bio и бейджей было ещё удобнее.",
   },
   {
-    title: "Миксы, окно обновлений и адаптивность плеера",
-    desc: "Кнопка Play/Pause на карточках миксов теперь переключается корректно, заметки обновлений красиво рендерят Markdown, а нижний плеер больше не перекрывается на узких окнах.",
+    title: "Слоты юзернеймов и стабильность",
+    desc: "Сохранена коллекция до 5 @юзернеймов на аккаунт, исправлена прокрутка списка треков при открытых настройках профиля.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Username Slots (Username Vault · up to 5 handles)",
-    desc: "Claim up to 5 unique @handles per account, switch your primary handle anytime, and showcase your collection via the new accented vault badge in-app and on awase.duckdns.org.",
+    title: "Equippable Profile Badges (up to 5) & New 𝄞 Badge",
+    desc: "Equip or unequip your unlocked badges in the Identity tab. Profile headers now display compact icon badges that smoothly reveal their title on hover, including the new black 'в розыске у бога' badge.",
   },
   {
-    title: "Fixed Profile Track List Scrolling",
-    desc: "Fixed TrackList virtualization offset calculations when Profile Settings are open so tracks never disappear while scrolling.",
+    title: "Dedicated Profile Track Tab",
+    desc: "Moved Profile Anthem Track selection to its own tab so Identity stays clean for name, Username Slots, bio, and badges.",
   },
   {
-    title: "Mixes Play/Pause, Markdown Updater & Responsive Dock",
-    desc: "Mix cards now toggle Play/Pause properly, UpdateModal renders Markdown release notes cleanly, and PlayerDock controls stay aligned on narrow windows.",
+    title: "Username Vault & Scroll Fixes",
+    desc: "Keep up to 5 @handles per account and enjoy rock-solid track list scrolling while Profile Settings are open.",
   },
 ];
 

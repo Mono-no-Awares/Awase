@@ -11,6 +11,7 @@ import type {
 } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { api } from "../lib/ipc";
+import { getProfileApiUrl } from "../lib/profileApi";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
   IconCheck,
@@ -86,13 +87,6 @@ interface RemoteProfileData {
   badges?: string[];
   createdAt?: number;
 }
-
-const PROFILE_API_URL = (
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_AWASE_PROFILE_API ||
-  "https://awase-profiles.awase-music.workers.dev"
-)
-  .trim()
-  .replace(/\/+$/, "");
 
 const STORAGE_CUSTOM_KEY = "awase_profile_custom_v2";
 const STORAGE_PRIVACY_KEY = "awase_profile_privacy_v2";
@@ -609,6 +603,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const ownBio = custom.customBio.trim() || scProfile?.description || "";
 
   useEffect(() => {
+    const PROFILE_API_URL = getProfileApiUrl();
     if (!PROFILE_API_URL) return;
     let cancelled = false;
     let retryTimer: number | null = null;
@@ -827,7 +822,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
       setLookupError(null);
       try {
         const [status, text] = await api.profileApiRequest(
-          `${PROFILE_API_URL}/api/profile/${encodeURIComponent(target)}`,
+          `${getProfileApiUrl()}/api/profile/${encodeURIComponent(target)}`,
           "GET",
           jwt
         );
@@ -907,7 +902,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     );
     try {
       const [status, text] = await api.profileApiRequest(
-        `${PROFILE_API_URL}/api/profile/${encodeURIComponent(String(viewingRemote.uid))}/like`,
+        `${getProfileApiUrl()}/api/profile/${encodeURIComponent(String(viewingRemote.uid))}/like`,
         "POST",
         jwt
       );
@@ -942,10 +937,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   };
 
   useEffect(() => {
-    if (!jwt || !PROFILE_API_URL) return;
+    const apiBase = getProfileApiUrl();
+    if (!jwt || !apiBase) return;
     let cancelled = false;
     api
-      .profileApiRequest(`${PROFILE_API_URL}/api/profile/me`, "GET", jwt)
+      .profileApiRequest(`${apiBase}/api/profile/me`, "GET", jwt)
       .then(([status, text]) => {
         if (cancelled || status < 200 || status >= 300) return;
         const parsed = safeParseJson<{ profile?: RemoteProfileData }>(text);
@@ -981,7 +977,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     const timer = window.setTimeout(async () => {
       try {
         const [st, txt] = await api.profileApiRequest(
-          `${PROFILE_API_URL}/api/handle/check?handle=${encodeURIComponent(raw)}`,
+          `${getProfileApiUrl()}/api/handle/check?handle=${encodeURIComponent(raw)}`,
           "GET",
           jwt
         );

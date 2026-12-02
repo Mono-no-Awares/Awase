@@ -1,12 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { AppLanguage } from "../types";
 import { api } from "../lib/ipc";
+import { getProfileApiUrl } from "../lib/profileApi";
 import { IconRefresh } from "./AwaseIcons";
-
-const PROFILE_API_URL = (
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_AWASE_PROFILE_API ||
-  "https://awase-profiles.awase-music.workers.dev"
-).replace(/\/+$/, "");
 
 const STORAGE_CLOUD_JWT_KEY = "awase_profile_jwt_v1";
 const STORAGE_CLOUD_UID_KEY = "awase_profile_uid_v1";
@@ -67,12 +63,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
   })();
 
   const fetchLeaderboard = useCallback(async () => {
-    if (!PROFILE_API_URL) return;
+    const apiBase = getProfileApiUrl();
+    if (!apiBase) return;
     setBusy(true);
     setError(null);
     try {
       const [status, text] = await api.profileApiRequest(
-        `${PROFILE_API_URL}/api/leaderboard`,
+        `${apiBase}/api/leaderboard`,
         "GET",
         jwt
       );

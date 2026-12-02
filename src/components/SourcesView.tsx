@@ -17,6 +17,7 @@ import type {
   UpdateCheckResult,
 } from "../types";
 import { api } from "../lib/ipc";
+import { isProfileCfProxyEnabled, setProfileCfProxyEnabled } from "../lib/profileApi";
 import { TRANSLATIONS } from "../lib/i18n";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import { CustomSelect } from "./CustomSelect";
@@ -108,6 +109,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [vkToken, setVkToken] = useState("");
   const [ruBypass, setRuBypass] = useState<[number, boolean]>([1, false]);
   const [cfBypass, setCfBypass] = useState<boolean>(true);
+  const [profileCfProxy, setProfileCfProxy] = useState<boolean>(() => isProfileCfProxyEnabled());
   const [netBypass, setNetBypass] = useState<[number, string, number]>([1, "", 0]);
   const [proxyInput, setProxyInput] = useState("");
   const [yandexQuality, setYandexQuality] = useState<number>(1);
@@ -1076,6 +1078,47 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   <span
                     className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
                       cfBypass ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-white">
+                      {preferences.language === "ru"
+                        ? "Прокси профилей через Cloudflare (Украина / зарубежье)"
+                        : "Profiles Cloudflare Proxy (Ukraine / Abroad)"}
+                    </span>
+                    {profileCfProxy && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
+                        {preferences.language === "ru" ? "Вкл" : "On"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-400 leading-snug">
+                    {preferences.language === "ru"
+                      ? "Включите, если прямой доступ к RU-серверу профилей недоступен в вашей стране."
+                      : "Enable if direct access to the RU profile server is blocked in your region."}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={profileCfProxy}
+                  onClick={() => {
+                    const next = !profileCfProxy;
+                    setProfileCfProxy(next);
+                    setProfileCfProxyEnabled(next);
+                  }}
+                  className={`relative shrink-0 w-10 h-5 rounded-full transition-colors cursor-pointer ${
+                    profileCfProxy ? "bg-cyanpulse" : "bg-white/15"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                      profileCfProxy ? "translate-x-5" : "translate-x-0"
                     }`}
                   />
                 </button>

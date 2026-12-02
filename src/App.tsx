@@ -22,6 +22,7 @@ import type {
 import { extractCoverPalette, type CoverPalette } from "./lib/colorExtract";
 import { SOURCE_META } from "./lib/sources";
 import { api } from "./lib/ipc";
+import { getProfileApiUrl } from "./lib/profileApi";
 import { AwaseLogo } from "./components/AwaseIcons";
 import { ChangelogModal } from "./components/ChangelogModal";
 import { OnboardingModal } from "./components/OnboardingModal";
@@ -393,7 +394,7 @@ export const App: React.FC = () => {
         const deltaMs = await api.takeUnreportedPlayMs();
         if (deltaMs < 10000) return;
         await api.profileApiRequest(
-          "https://awase-profiles.awase-music.workers.dev/api/profile/heartbeat",
+          `${getProfileApiUrl()}/api/profile/heartbeat`,
           "POST",
           token,
           JSON.stringify({ deltaMs })

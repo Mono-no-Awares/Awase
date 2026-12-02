@@ -11,8 +11,8 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Публичные веб-профили и кнопка «Ссылка»",
-    desc: "Делитесь ссылкой на любой профиль Awase (например, /u/ceo) — страница открывается прямо в браузере с OpenGraph-карточкой, треком профиля и лайками.",
+    title: "Публичные веб-профили на awase.duckdns.org и кнопка «Ссылка»",
+    desc: "Делитесь красивой ссылкой на любой профиль (awase.duckdns.org/u/ceo) — страница открывается в браузере с частицами, 3D-эффектом и кнопкой «Open in Awase» для мгновенного открытия профиля в приложении.",
   },
   {
     title: "Полировка профиля и Resonance",
@@ -30,8 +30,8 @@ const ITEMS_RU = [
 
 const ITEMS_EN = [
   {
-    title: "Public Web Profiles & Share Link",
-    desc: "Share any Awase profile link (/u/handle or /u/uid) that opens directly in a browser with OpenGraph previews, profile track, and public likes.",
+    title: "Public Web Profiles on awase.duckdns.org & Share Link",
+    desc: "Share a clean profile link (awase.duckdns.org/u/ceo) with interactive browser effects, OpenGraph previews, and an Open in Awase deep-link button.",
   },
   {
     title: "Profile & Resonance Polish",

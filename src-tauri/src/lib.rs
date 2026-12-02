@@ -59,7 +59,7 @@ fn register_awase_uri_scheme() {
 
 #[cfg(windows)]
 fn ensure_single_instance() {
-    if let Some(link) = std::env::args().find(|a| a.starts_with("awase://")) {
+    if let Some(link) = std::env::args().find(|a| a.to_ascii_lowercase().starts_with("awase://")) {
         let _ = std::fs::write(std::env::temp_dir().join("awase_deep_link.txt"), link);
     }
     let is_restart = std::env::args().any(|a| a == "--restart");

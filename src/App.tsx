@@ -485,9 +485,10 @@ export const App: React.FC = () => {
         .takePendingDeepLink()
         .then((raw) => {
           if (!raw) return;
-          const m = raw.trim().match(/^awase:\/\/u\/([^/?#]+)/i);
+          const cleaned = raw.trim().replace(/^"+|"+$/g, "");
+          const m = cleaned.match(/^awase:\/\/u\/([^?#]+)/i);
           if (!m) return;
-          const slug = decodeURIComponent(m[1]).replace(/^[@#]/, "").trim();
+          const slug = decodeURIComponent(m[1]).replace(/^[@#]/, "").replace(/\/+$/, "").trim();
           if (!slug) return;
           if (/^-?\d+$/.test(slug)) {
             setProfileTarget({ uid: Number(slug), nonce: Date.now() });
@@ -514,11 +515,15 @@ export const App: React.FC = () => {
     };
     checkDeepLink();
     window.addEventListener("focus", checkDeepLink);
+    const deepLinkTimer = window.setInterval(checkDeepLink, 700);
     api.getEqualizer().then(setEqState).catch(() => {});
     api.getDspEffect().then(setDspEffect).catch(() => {});
     api.getCrossfade().then(setCrossfadeSecs).catch(() => {});
     api.getTelemetry().then(setTelemetry).catch(() => {});
-    return () => window.removeEventListener("focus", checkDeepLink);
+    return () => {
+      window.removeEventListener("focus", checkDeepLink);
+      window.clearInterval(deepLinkTimer);
+    };
   }, [refreshLibrary]);
 
   useEffect(() => {

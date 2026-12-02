@@ -509,6 +509,7 @@ pub struct AudioEngine {
     volume: Arc<Mutex<f32>>,
     muted: Arc<AtomicBool>,
     crossfade_secs: Arc<AtomicU8>,
+    unreported_play_ms: Arc<AtomicU64>,
     fft_planner: Mutex<FftPlanner<f32>>,
 }
 
@@ -553,6 +554,7 @@ impl AudioEngine {
         let volume = Arc::new(Mutex::new(initial_volume.clamp(0.0, 1.0)));
         let muted = Arc::new(AtomicBool::new(initial_muted));
         let crossfade_secs = Arc::new(AtomicU8::new(0));
+        let unreported_play_ms = Arc::new(AtomicU64::new(0));
 
         let (tx, rx) = mpsc::channel::<AudioCommand>();
 
@@ -569,11 +571,13 @@ impl AudioEngine {
         let volume_t = Arc::clone(&volume);
         let muted_t = Arc::clone(&muted);
         let crossfade_t = Arc::clone(&crossfade_secs);
+        let unreported_play_ms_t = Arc::clone(&unreported_play_ms);
 
         std::thread::spawn(move || {
             let mut stream_pair = OutputStream::try_default().ok();
             let mut active_sink: Option<Arc<Sink>> = None;
             let mut ended_notified = true;
+            let mut active_tick = std::time::Instant::now();
 
             loop {
                 match rx.recv_timeout(Duration::from_millis(60)) {
@@ -793,6 +797,15 @@ impl AudioEngine {
                         let _ = app.emit("awase://track-ended", ());
                     }
                 }
+                let tick_elapsed = active_tick.elapsed().as_millis() as u64;
+                active_tick = std::time::Instant::now();
+                let actively_audible = is_playing_t.load(Ordering::Relaxed)
+                    && !muted_t.load(Ordering::Relaxed)
+                    && *volume_t.lock() > 0.01
+                    && active_sink.as_ref().map(|s| !s.empty()).unwrap_or(false);
+                if actively_audible && tick_elapsed > 0 {
+                    unreported_play_ms_t.fetch_add(tick_elapsed.min(500), Ordering::Relaxed);
+                }
             }
         });
 
@@ -811,6 +824,7 @@ impl AudioEngine {
             volume,
             muted,
             crossfade_secs,
+            unreported_play_ms,
             fft_planner: Mutex::new(FftPlanner::new()),
         })
     }
@@ -926,6 +940,10 @@ impl AudioEngine {
 
     pub fn get_crossfade_secs(&self) -> u8 {
         self.crossfade_secs.load(Ordering::Relaxed)
+    }
+
+    pub fn take_unreported_play_ms(&self) -> u64 {
+        self.unreported_play_ms.swap(0, Ordering::SeqCst)
     }
 
     pub fn get_telemetry(&self) -> AudioTelemetry {

@@ -332,6 +332,7 @@ pub fn run() {
             commands::record_listen_event,
             commands::get_wrapped_stats,
             commands::get_recent_played_tracks,
+            commands::take_unreported_play_ms,
             commands::export_track_audio,
             commands::connect_youtube,
             commands::connect_vk_token,

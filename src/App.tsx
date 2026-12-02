@@ -274,7 +274,6 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Track[] | null>(null);
   const [recentPlayed, setRecentPlayed] = useState<Track[]>([]);
-  const lastHeartbeatMsRef = useRef<number>(0);
   const [isSearching, setIsSearching] = useState(false);
   const [busySource, setBusySource] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "info" | "error" } | null>(null);
@@ -391,26 +390,18 @@ export const App: React.FC = () => {
       }
       if (!token) return;
       try {
-        const stats = await api.getWrappedStats();
-        const total = Math.max(0, Math.round(stats.totalMsAll));
-        if (total <= 0) return;
-        if (lastHeartbeatMsRef.current === 0 || total >= lastHeartbeatMsRef.current + 60000) {
-          const [st] = await api.profileApiRequest(
-            "https://awase-profiles.awase-music.workers.dev/api/profile/heartbeat",
-            "POST",
-            token,
-            JSON.stringify({ listeningMs: total })
-          );
-          if (st >= 200 && st < 300) {
-            lastHeartbeatMsRef.current = total;
-          }
-        }
+        const deltaMs = await api.takeUnreportedPlayMs();
+        if (deltaMs < 10000) return;
+        await api.profileApiRequest(
+          "https://awase-profiles.awase-music.workers.dev/api/profile/heartbeat",
+          "POST",
+          token,
+          JSON.stringify({ deltaMs })
+        );
       } catch {}
     };
-    const initTimer = window.setTimeout(() => void syncHeartbeat(), 12000);
     const interval = window.setInterval(() => void syncHeartbeat(), 90000);
     return () => {
-      window.clearTimeout(initTimer);
       window.clearInterval(interval);
     };
   }, []);
@@ -1447,7 +1438,10 @@ export const App: React.FC = () => {
             <StageView
               language={preferences.language}
               tracks={tracks}
-              recentTracks={recentPlayed}
+              recentTracks={recentPlayed.map((rt) => ({
+                ...rt,
+                liked: tracks.some((lt) => lt.id === rt.id && lt.liked),
+              }))}
               currentTrack={currentTrack}
               telemetry={telemetry}
               statuses={statuses}

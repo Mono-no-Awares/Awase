@@ -2246,6 +2246,11 @@ pub fn get_recent_played_tracks(state: State<'_, AppState>, limit: Option<usize>
 }
 
 #[tauri::command]
+pub fn take_unreported_play_ms(state: State<'_, AppState>) -> u64 {
+    state.engine.take_unreported_play_ms()
+}
+
+#[tauri::command]
 pub async fn check_for_updates(state: State<'_, AppState>) -> Result<UpdateCheckResult, String> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
     let resp = state

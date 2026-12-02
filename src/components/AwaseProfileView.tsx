@@ -700,9 +700,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           }
         }
 
-        const stats = await api.getWrappedStats().catch(() => null);
-        const listeningMs = stats ? Math.max(0, Math.round(stats.totalMsAll)) : 0;
-
         const payloadObj = {
           handle: custom.customHandle.trim() || null,
           displayName: ownDisplayName,
@@ -729,7 +726,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           privacy,
           connectedSources,
           likedTracks: localLikedTracks.slice(0, 80),
-          listeningMs,
         };
         const payloadStr = JSON.stringify(payloadObj);
         if (payloadStr === lastPayloadRef.current) {
@@ -846,7 +842,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           ...tr,
           album: tr.album ?? "",
           durationMs: tr.durationMs ?? 0,
-          liked: Boolean(tr.liked),
+          liked: localLikedTracks.some((lt) => lt.id === tr.id),
           addedAt: tr.addedAt ?? 0,
         });
         const normalizedProfile: RemoteProfileData = {
@@ -1072,7 +1068,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     ? { ...DEFAULT_CUSTOMIZATION, ...viewingRemote.customization }
     : custom;
 
-  const activeLikes = viewingRemote ? viewingRemote.likedTracks : localLikedTracks;
+  const activeLikes = useMemo(() => {
+    if (!viewingRemote) return localLikedTracks;
+    const likedSet = new Set(localLikedTracks.map((t) => t.id));
+    return viewingRemote.likedTracks.map((tr) => ({ ...tr, liked: likedSet.has(tr.id) }));
+  }, [viewingRemote, localLikedTracks]);
 
   const preset = BANNER_PRESETS[activeCustom.bannerPreset] ?? BANNER_PRESETS.aurora;
   const accentInfo = ACCENT_MAP[activeCustom.accentColor] ?? ACCENT_MAP.auto;

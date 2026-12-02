@@ -24,6 +24,7 @@ interface UserRow {
   connected_sources_json: string;
   likes_json: string;
   listening_ms?: number;
+  last_heartbeat_at?: number;
   badges_json?: string;
   created_at: number;
   updated_at: number;
@@ -663,7 +664,6 @@ export default {
               privacy?: Partial<PrivacySettings>;
               connectedSources?: string[];
               likedTracks?: unknown[];
-              listeningMs?: number;
             };
           } catch {
             return null;
@@ -771,13 +771,6 @@ export default {
               : null
             : existing.status;
 
-        const prevListeningMs = Number(existing.listening_ms ?? 0);
-        const incomingListeningMs =
-          typeof body.listeningMs === "number" && Number.isFinite(body.listeningMs) && body.listeningMs >= 0
-            ? Math.min(Math.floor(body.listeningMs), 1000 * 60 * 60 * 24 * 365 * 20)
-            : 0;
-        const nextListeningMs = Math.max(prevListeningMs, incomingListeningMs);
-
         const now = Math.floor(Date.now() / 1000);
         try {
           await env.DB.prepare(
@@ -791,9 +784,8 @@ export default {
               privacy_json = ?7,
               connected_sources_json = ?8,
               likes_json = ?9,
-              listening_ms = ?10,
-              updated_at = ?11
-            WHERE uid = ?12`
+              updated_at = ?10
+            WHERE uid = ?11`
           )
             .bind(
               nextHandle ?? null,
@@ -805,7 +797,6 @@ export default {
               JSON.stringify(nextPrivacy),
               JSON.stringify(safeSources),
               JSON.stringify(safeLikes),
-              nextListeningMs,
               now,
               viewer.uid
             )
@@ -828,30 +819,49 @@ export default {
         if (!viewer) {
           return json({ error: "Unauthorized" }, 401);
         }
-        const allowed = await checkRateLimit(env.DB, `hb:${viewer.uid}`, 60, 60);
+        const allowed = await checkRateLimit(env.DB, `hb:${viewer.uid}`, 20, 60);
         if (!allowed) {
           return json({ error: "Rate limit exceeded" }, 429);
         }
         const body = await (async () => {
           try {
-            return (await request.json()) as { listeningMs?: number };
+            return (await request.json()) as { deltaMs?: number };
           } catch {
             return null;
           }
         })();
-        const incoming =
-          typeof body?.listeningMs === "number" && Number.isFinite(body.listeningMs) && body.listeningMs >= 0
-            ? Math.min(Math.floor(body.listeningMs), 1000 * 60 * 60 * 24 * 365 * 20)
+        const rawDelta =
+          typeof body?.deltaMs === "number" && Number.isFinite(body.deltaMs) && body.deltaMs > 0
+            ? Math.floor(body.deltaMs)
             : 0;
+        if (rawDelta <= 0) {
+          return json({ ok: true, acceptedMs: 0 });
+        }
+        const row = await env.DB.prepare(
+          "SELECT listening_ms, last_heartbeat_at FROM users WHERE uid = ?1"
+        )
+          .bind(viewer.uid)
+          .first<{ listening_ms: number; last_heartbeat_at: number }>();
+        if (!row) {
+          return json({ error: "Session expired" }, 401);
+        }
         const now = Math.floor(Date.now() / 1000);
+        const lastHb = Number(row.last_heartbeat_at ?? 0);
+        if (lastHb > 0 && now - lastHb < 20) {
+          return json({ ok: true, acceptedMs: 0 });
+        }
+        const maxWallMs =
+          lastHb > 0 ? Math.min((now - lastHb) * 1080, 180_000) : 120_000;
+        const safeDelta = Math.min(rawDelta, maxWallMs);
+        const nextTotal = Number(row.listening_ms ?? 0) + safeDelta;
         await env.DB.prepare(
           `UPDATE users
-           SET listening_ms = MAX(COALESCE(listening_ms, 0), ?1), updated_at = ?2
+           SET listening_ms = ?1, last_heartbeat_at = ?2, updated_at = ?2
            WHERE uid = ?3`
         )
-          .bind(incoming, now, viewer.uid)
+          .bind(nextTotal, now, viewer.uid)
           .run();
-        return json({ ok: true });
+        return json({ ok: true, acceptedMs: safeDelta });
       }
 
       if (path === "/api/profile/me" && request.method === "GET") {

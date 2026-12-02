@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
   connected_sources_json TEXT NOT NULL DEFAULT '[]',
   likes_json TEXT NOT NULL DEFAULT '[]',
   listening_ms INTEGER NOT NULL DEFAULT 0,
+  last_heartbeat_at INTEGER NOT NULL DEFAULT 0,
   badges_json TEXT NOT NULL DEFAULT '[]',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,

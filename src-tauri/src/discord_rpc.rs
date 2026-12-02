@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const DEFAULT_DISCORD_APP_ID: &str = "1575483583013982429";
 const AWASE_ICON_URL: &str =
-    "https://raw.githubusercontent.com/Mono-no-Awares/Awase/main/src-tauri/icons/icon.png";
+    "https://raw.githubusercontent.com/Mono-no-Awares/Awase/main/src-tauri/icons/icon.png?v=0.4.1";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

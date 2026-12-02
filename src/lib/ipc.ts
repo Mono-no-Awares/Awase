@@ -180,6 +180,7 @@ export const api = {
   getWrappedStats: () => invoke<import("../types").WrappedStatsData>("get_wrapped_stats"),
   getRecentPlayedTracks: (limit?: number) =>
     invoke<Track[]>("get_recent_played_tracks", { limit: limit ?? 16 }),
+  takeUnreportedPlayMs: () => invoke<number>("take_unreported_play_ms"),
   exportTrackAudio: (
     track: Track,
     format: "mp3" | "wav" | "flac" | "ogg" | "original",

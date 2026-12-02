@@ -17,6 +17,87 @@ function formatBytesMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function renderInlineMd(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0;
+  let idx = 0;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(text)) !== null) {
+    if (m.index > last) {
+      parts.push(text.slice(last, m.index));
+    }
+    const token = m[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      parts.push(
+        <strong key={idx++} className="font-semibold text-white">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      parts.push(
+        <code
+          key={idx++}
+          className="px-1.5 py-0.5 rounded bg-white/[0.08] font-mono text-[11px] text-white/90"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    last = m.index + token.length;
+  }
+  if (last < text.length) {
+    parts.push(text.slice(last));
+  }
+  return parts;
+}
+
+function renderReleaseNotes(raw: string): React.ReactNode {
+  const lines = raw.split(/\r?\n/);
+  return (
+    <div className="space-y-1.5">
+      {lines.map((line, i) => {
+        const t = line.trim();
+        if (!t) return null;
+        if (t.startsWith("### ")) {
+          return (
+            <div
+              key={i}
+              className="pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-white/55"
+            >
+              {renderInlineMd(t.slice(4))}
+            </div>
+          );
+        }
+        if (t.startsWith("## ") || t.startsWith("# ")) {
+          const title = t.replace(/^#{1,2}\s+/, "");
+          return (
+            <div key={i} className="pt-1 text-[13px] font-semibold text-white">
+              {renderInlineMd(title)}
+            </div>
+          );
+        }
+        if (t.startsWith("- ") || t.startsWith("* ")) {
+          return (
+            <div key={i} className="flex items-start gap-2 text-xs text-slate-300/90 leading-relaxed">
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0 mt-[6px]"
+                style={{ background: "rgb(var(--awase-accent-rgb))" }}
+              />
+              <span className="min-w-0">{renderInlineMd(t.slice(2))}</span>
+            </div>
+          );
+        }
+        return (
+          <p key={i} className="text-xs text-slate-300/90 leading-relaxed">
+            {renderInlineMd(t)}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 export const UpdateModal: React.FC<UpdateModalProps> = ({
   open,
   updateInfo,
@@ -151,8 +232,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           </div>
 
           {updateInfo.releaseNotes && (
-            <div className="pt-2.5 border-t border-white/[0.07] max-h-[140px] overflow-y-auto pr-1 text-xs text-slate-300/90 leading-relaxed whitespace-pre-line">
-              {updateInfo.releaseNotes}
+            <div className="pt-2.5 border-t border-white/[0.07] max-h-[160px] overflow-y-auto awase-scroll pr-1">
+              {renderReleaseNotes(updateInfo.releaseNotes)}
             </div>
           )}
         </div>

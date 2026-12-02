@@ -203,6 +203,7 @@ export const App: React.FC = () => {
   const [openedSearchPlaylist, setOpenedSearchPlaylist] = useState<{ playlist: Playlist; tracks: Track[] } | null>(null);
   const [officialMixes, setOfficialMixes] = useState<Playlist[]>([]);
   const [openedMix, setOpenedMix] = useState<{ mix: Playlist; tracks: Track[] } | null>(null);
+  const [activeMixId, setActiveMixId] = useState<string | null>(null);
   const [mixesLoading, setMixesLoading] = useState(false);
   const [statuses, setStatuses] = useState<SourceStatus[]>([]);
   const [folders, setFolders] = useState<LocalFolder[]>([]);
@@ -825,8 +826,9 @@ export const App: React.FC = () => {
     `${t.title.trim().toLowerCase()}|${t.artist.trim().toLowerCase()}`;
 
   const handlePlayTrack = useCallback(
-    async (track: Track, list: Track[]) => {
+    async (track: Track, list: Track[], mixId?: string) => {
       setActiveWave(null);
+      setActiveMixId(mixId ?? null);
       const idx = list.findIndex((t) => t.id === track.id);
       if (idx >= 0) {
         setQueue(list);
@@ -1137,7 +1139,7 @@ export const App: React.FC = () => {
           return;
         }
         if (autoplay) {
-          handlePlayTrack(plTracks[0], plTracks);
+          handlePlayTrack(plTracks[0], plTracks, mix.id);
         } else {
           setOpenedMix({ mix, tracks: plTracks });
           setActiveView("mixes");
@@ -1676,7 +1678,9 @@ export const App: React.FC = () => {
               openedMix={openedMix}
               onCloseOpenedMix={() => setOpenedMix(null)}
               currentTrackId={currentTrack?.id ?? null}
+              activeMixId={activeMixId}
               isPlaying={telemetry.isPlaying}
+              onTogglePlay={handleTogglePlay}
               playlists={playlists}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}

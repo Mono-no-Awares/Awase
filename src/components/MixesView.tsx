@@ -3,7 +3,7 @@ import type { ActiveView, AppLanguage, Playlist, SourceKind, SourceStatus, Track
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { SOURCE_META } from "../lib/sources";
-import { IconMixes, IconPlay, IconRefresh, SourceIcon } from "./AwaseIcons";
+import { IconMixes, IconPause, IconPlay, IconRefresh, SourceIcon } from "./AwaseIcons";
 import { PlaylistCover } from "./PlaylistCover";
 import { TrackList } from "./TrackList";
 
@@ -16,7 +16,9 @@ interface MixesViewProps {
   openedMix?: { mix: Playlist; tracks: Track[] } | null;
   onCloseOpenedMix?: () => void;
   currentTrackId?: string | null;
+  activeMixId?: string | null;
   isPlaying?: boolean;
+  onTogglePlay?: () => void;
   playlists?: Playlist[];
   onPlayTrack?: (track: Track, list: Track[]) => void;
   onToggleLike?: (trackId: string) => void;
@@ -36,6 +38,7 @@ interface MixCardProps {
   mix: Playlist;
   sourceLabel: string;
   showSourceBadge?: boolean;
+  isActivePlaying?: boolean;
   onOpen: () => void;
   onPlay: () => void;
 }
@@ -44,6 +47,7 @@ const MixCard: React.FC<MixCardProps> = ({
   mix,
   sourceLabel,
   showSourceBadge = false,
+  isActivePlaying = false,
   onOpen,
   onPlay,
 }) => {
@@ -92,7 +96,7 @@ const MixCard: React.FC<MixCardProps> = ({
         )}
         <button
           type="button"
-          aria-label="Play mix"
+          aria-label={isActivePlaying ? "Pause mix" : "Play mix"}
           onClick={(e) => {
             e.stopPropagation();
             onPlay();
@@ -100,9 +104,13 @@ const MixCard: React.FC<MixCardProps> = ({
           style={{
             boxShadow: "0 0 24px rgba(var(--awase-accent-rgb), 0.55)",
           }}
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-cyanpulse text-[#050507] flex items-center justify-center opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 transition-all duration-250 hover:brightness-110 active:scale-95 cursor-pointer"
+          className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-cyanpulse text-[#050507] flex items-center justify-center transition-all duration-250 hover:brightness-110 active:scale-95 cursor-pointer ${
+            isActivePlaying
+              ? "opacity-100 scale-100"
+              : "opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100"
+          }`}
         >
-          <IconPlay size={16} />
+          {isActivePlaying ? <IconPause size={16} /> : <IconPlay size={16} />}
         </button>
       </div>
       <div className="px-0.5 pt-2.5 min-w-0">
@@ -136,7 +144,9 @@ export const MixesView: React.FC<MixesViewProps> = ({
   openedMix = null,
   onCloseOpenedMix,
   currentTrackId = null,
+  activeMixId = null,
   isPlaying = false,
+  onTogglePlay,
   playlists = [],
   onPlayTrack,
   onToggleLike,
@@ -460,15 +470,25 @@ export const MixesView: React.FC<MixesViewProps> = ({
                       </h2>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-                      {sec.items.map((mix) => (
-                        <MixCard
-                          key={mix.id}
-                          mix={mix}
-                          sourceLabel={meta.name}
-                          onOpen={() => onOpenOfficialMix(mix)}
-                          onPlay={() => onPlayOfficialMix(mix)}
-                        />
-                      ))}
+                      {sec.items.map((mix) => {
+                        const isMixActive = activeMixId === mix.id && Boolean(currentTrackId);
+                        return (
+                          <MixCard
+                            key={mix.id}
+                            mix={mix}
+                            sourceLabel={meta.name}
+                            isActivePlaying={isMixActive && isPlaying}
+                            onOpen={() => onOpenOfficialMix(mix)}
+                            onPlay={() => {
+                              if (isMixActive && onTogglePlay) {
+                                onTogglePlay();
+                              } else {
+                                onPlayOfficialMix(mix);
+                              }
+                            }}
+                          />
+                        );
+                      })}
                     </div>
                   </section>
                 );
@@ -476,15 +496,25 @@ export const MixesView: React.FC<MixesViewProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-              {unifiedMixes.map((mix) => (
-                <MixCard
-                  key={mix.id}
-                  mix={mix}
-                  sourceLabel={SOURCE_META[mix.source]?.name ?? ""}
-                  onOpen={() => onOpenOfficialMix(mix)}
-                  onPlay={() => onPlayOfficialMix(mix)}
-                />
-              ))}
+              {unifiedMixes.map((mix) => {
+                const isMixActive = activeMixId === mix.id && Boolean(currentTrackId);
+                return (
+                  <MixCard
+                    key={mix.id}
+                    mix={mix}
+                    sourceLabel={SOURCE_META[mix.source]?.name ?? ""}
+                    isActivePlaying={isMixActive && isPlaying}
+                    onOpen={() => onOpenOfficialMix(mix)}
+                    onPlay={() => {
+                      if (isMixActive && onTogglePlay) {
+                        onTogglePlay();
+                      } else {
+                        onPlayOfficialMix(mix);
+                      }
+                    }}
+                  />
+                );
+              })}
             </div>
           )}
         </div>

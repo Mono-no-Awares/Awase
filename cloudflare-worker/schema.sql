@@ -11,12 +11,14 @@ CREATE TABLE IF NOT EXISTS users (
   privacy_json TEXT NOT NULL DEFAULT '{"showLikedTracks":true,"showConnectedSources":false,"showStats":false,"showBio":true,"showPlaylists":false}',
   connected_sources_json TEXT NOT NULL DEFAULT '[]',
   likes_json TEXT NOT NULL DEFAULT '[]',
+  listening_ms INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   UNIQUE(auth_provider, auth_sub)
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_handle ON users(handle);
+CREATE INDEX IF NOT EXISTS idx_users_listening_ms ON users(listening_ms DESC);
 DROP INDEX IF EXISTS idx_users_display_name_nocase;
 
 CREATE TABLE IF NOT EXISTS rate_limits (

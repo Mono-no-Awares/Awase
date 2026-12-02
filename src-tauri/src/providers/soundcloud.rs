@@ -40,16 +40,18 @@ pub fn get_ru_bypass_state() -> (u8, bool) {
 pub async fn resolve_client_id(client: &Client, cached: Option<&str>) -> Result<String, String> {
     let client = &crate::providers::bypass_client(client);
     let mem = CACHED_CLIENT_ID.get_or_init(|| parking_lot::Mutex::new(None));
-    if let Some(ref cid) = *mem.lock() {
-        if !cid.trim().is_empty() {
-            return Ok(cid.clone());
-        }
-    }
     if let Some(cid) = cached {
+        if let Some(ref mem_cid) = *mem.lock() {
+            if !mem_cid.trim().is_empty() {
+                return Ok(mem_cid.clone());
+            }
+        }
         if !cid.trim().is_empty() {
             *mem.lock() = Some(cid.to_string());
             return Ok(cid.to_string());
         }
+    } else {
+        *mem.lock() = None;
     }
     if let Ok(resp) = client
         .get("https://soundcloud.com")

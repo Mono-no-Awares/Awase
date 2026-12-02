@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter};
 use crate::models::{AudioDevice, AudioTelemetry, EqualizerState};
 
 const SPECTRUM_RING_SIZE: usize = 1024;
-const BAND_FREQS: [f32; 5] = [60.0, 230.0, 910.0, 3600.0, 14000.0];
+const BAND_FREQS: [f32; 5] = [85.0, 230.0, 910.0, 3600.0, 14000.0];
 
 #[derive(Clone, Copy)]
 struct BiquadCoeffs {
@@ -312,11 +312,11 @@ where
     }
 
     fn compute_coeffs(sr: f32, eq: &EqualizerState) -> ([BiquadCoeffs; 5], f32) {
-        let mut out = [BiquadCoeffs::peaking(sr, 60.0, 0.9, 0.0); 5];
+        let mut out = [BiquadCoeffs::peaking(sr, 85.0, 0.9, 0.0); 5];
         let mut max_boost = 0.0f32;
         const Q_VALUES: [f32; 5] = [0.707, 0.9, 1.0, 0.9, 0.707];
         for i in 0..5 {
-            let gain = if eq.enabled { eq.bands[i].clamp(-12.0, 12.0) } else { 0.0 };
+            let gain = if eq.enabled { eq.bands[i].clamp(-12.0, 15.0) } else { 0.0 };
             if gain > max_boost {
                 max_boost = gain;
             }
@@ -326,7 +326,7 @@ where
                 _ => BiquadCoeffs::peaking(sr, BAND_FREQS[i], Q_VALUES[i], gain),
             };
         }
-        let preamp = 10.0f32.powf((-max_boost * 0.65) / 20.0);
+        let preamp = 10.0f32.powf((-max_boost * 0.18) / 20.0);
         (out, preamp)
     }
 }

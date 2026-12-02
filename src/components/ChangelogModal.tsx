@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Глобальные профили Awase и Profile Studio",
-    desc: "Собственный глобальный профиль с уникальным UID (#0, #1...), @ником, статусом, Bio, лайками профилей и поиском друзей. Настраивайте аватар, баннер с параллаксом, визуализатор, градиентные акценты и гимн профиля.",
+    title: "Глобальный лидерборд (Топ-100)",
+    desc: "Отдельная вкладка с рейтингом 100 самых активных слушателей Awase за всё время, подиумом для топ-3 и быстрым переходом в профиль любого участника.",
   },
   {
-    title: "Кликабельные мульти-артисты и кросс-платформенная модалка",
-    desc: "Каждый исполнитель в совместных треках теперь кликабелен во всех разделах. Модалка артиста параллельно собирает треки со всех ваших площадок с удобными фильтрами.",
+    title: "Обновлённый профиль, параллакс и дата регистрации",
+    desc: "Редизайн вкладки «Профиль и трек» с обложками, параллаксом аватарки, анимированным индикатором гимна, переключением UID / Join Date по клику и проверкой уникальности @handle.",
   },
   {
-    title: "Автосинхронизация и упрощённый вход SoundCloud",
-    desc: "Библиотека и лайки автоматически синхронизируются при подключении Яндекс Музыки, VK Музыки и SoundCloud, а вход в SoundCloud упрощён до быстрого OAuth.",
+    title: "Усиленный бас в эквалайзере и новый шрифт Expressway",
+    desc: "Расширенный диапазон эквалайзера до +15 dB с акцентом на 85 Гц, пресет Bass Max, увеличенные фейдеры и новый геометрический шрифт Expressway.",
   },
   {
-    title: "Стабильность, обход 16 КБ в РФ и фикс перезапуска",
-    desc: "Параллельная 10 КБ загрузка профилей поверх российского ТСПУ, исправленный перезапуск приложения из системного трея, убран Смарт Микс из Моей волны и отполирована панель настроек профиля.",
+    title: "Исправления стабильности и синхронизации",
+    desc: "Отключена автосинхронизация лайков при подключении сервисов, исправлены снятые лайки SoundCloud, автоподгрузка SoundCloud Mixes, показ Update Log и защита статистики при очистке библиотеки.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Global Awase Profiles & Profile Studio",
-    desc: "Your global Awase profile with sequential UID (#0, #1...), unique @handle, status, bio, profile likes, and friend lookup. Customize avatars, parallax banners, live visualizers, gradient accents, and a Profile Anthem.",
+    title: "Global Top 100 Leaderboard",
+    desc: "Dedicated Leaderboard tab ranking the top 100 all-time Awase listeners with a Top 3 podium and one-click profile navigation.",
   },
   {
-    title: "Clickable Multi-Artists & Cross-Platform Artist Modal",
-    desc: "Every featured artist is individually clickable across all views. Opening an artist searches all connected platforms in parallel with instant source filters.",
+    title: "Refined Profile Studio, Avatar Parallax & Join Date",
+    desc: "Redesigned Identity & Track tab with track thumbnails, avatar 3D parallax, animated anthem equalizer, clickable UID / Join Date toggle, and live @handle uniqueness checks.",
   },
   {
-    title: "Auto-Sync & Streamlined SoundCloud Sign-In",
-    desc: "Library and likes sync automatically on connecting Yandex Music, VK Music, and SoundCloud, with SoundCloud sign-in simplified to direct OAuth.",
+    title: "Hard-Hitting Bass EQ & Expressway Font",
+    desc: "Expanded equalizer range up to +15 dB tuned at 85 Hz, new Bass Max preset, taller faders, and the Expressway typeface option.",
   },
   {
-    title: "Reliability, 16KB Bypass & Tray Restart Fix",
-    desc: "Chunked 10KB profile loading for restricted networks, reliable Windows tray restart, cleaner My Wave sources, and a refined dark-mode Profile Studio.",
+    title: "Sync, Mixes & Stability Fixes",
+    desc: "Disabled auto-sync on service connect, reconciled unliked SoundCloud tracks, auto-refreshed SoundCloud Mixes on startup, fixed recurring Update Log modal, and protected Awase Stats during library wipes.",
   },
 ];
 

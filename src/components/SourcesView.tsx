@@ -176,6 +176,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const fontOptions = [
     { value: "dm", label: "DM Sans (Clean Modern)", fontFamily: '"DM Sans", sans-serif' },
     { value: "grotesk", label: "Space Grotesk (Geometric)", fontFamily: '"Space Grotesk", sans-serif' },
+    { value: "expressway", label: "Expressway (Sleek Sans)", fontFamily: '"Expressway", sans-serif' },
     { value: "segoe", label: "Segoe UI (Windows Native)", fontFamily: '"Segoe UI", sans-serif' },
     { value: "mono", label: "JetBrains Mono (Technical)", fontFamily: '"JetBrains Mono", monospace' },
   ];
@@ -938,9 +939,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 <div className="inline-flex rounded-xl bg-black/35 border border-white/[0.08] p-0.5 shrink-0">
                   {(
                     [
-                      { id: 0, label: preferences.language === "ru" ? "Выкл" : "Off" },
                       { id: 1, label: preferences.language === "ru" ? "DPI-сплит" : "DPI Split" },
                       { id: 2, label: preferences.language === "ru" ? "Прокси" : "Proxy" },
+                      { id: 0, label: preferences.language === "ru" ? "Выкл" : "Off" },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -1644,7 +1645,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.4.0"}
+                v{updateInfo?.currentVersion ?? "0.4.1"}
               </span>
               {updateInfo && (
                 <span
@@ -1742,13 +1743,13 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 >
                   <div className="text-xs font-semibold text-white">
                     {preferences.language === "ru"
-                      ? "Удалить всё, кроме подключённых сервисов"
-                      : "Delete everything except connected accounts"}
+                      ? "Удалить всё, кроме сервисов и статистики"
+                      : "Delete everything except accounts & stats"}
                   </div>
                   <div className="text-[11px] text-slate-400 mt-0.5">
                     {preferences.language === "ru"
-                      ? "Удалит все треки, плейлисты, папки, историю волны и кэш"
-                      : "Removes all tracks, playlists, folders, wave history & cache"}
+                      ? "Удалит треки, плейлисты, папки и кэш, сохранив токены и статистику"
+                      : "Removes tracks, playlists, folders & cache while keeping tokens & stats"}
                   </div>
                 </button>
                 <button

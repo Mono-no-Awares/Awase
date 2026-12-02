@@ -15,12 +15,14 @@ export const EqFader: React.FC<EqFaderProps> = ({ label, value, onChange }) => {
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-    const db = Math.round((ratio * 24 - 12) * 2) / 2;
+    const db = Math.round((ratio * 27 - 12) * 2) / 2;
     onChange(db);
   };
 
-  const pct = ((value + 12) / 24) * 100;
-  const centerDiff = pct - 50;
+  const clamped = Math.max(-12, Math.min(15, value));
+  const pct = ((clamped + 12) / 27) * 100;
+  const zeroPct = (12 / 27) * 100;
+  const centerDiff = pct - zeroPct;
 
   return (
     <div className="flex flex-col items-center gap-1.5 py-1">
@@ -44,26 +46,29 @@ export const EqFader: React.FC<EqFaderProps> = ({ label, value, onChange }) => {
         onWheel={(e) => {
           e.preventDefault();
           const step = e.deltaY < 0 ? 0.5 : -0.5;
-          const next = Math.max(-12, Math.min(12, Math.round((value + step) * 2) / 2));
+          const next = Math.max(-12, Math.min(15, Math.round((value + step) * 2) / 2));
           onChange(next);
         }}
         onDoubleClick={() => onChange(0)}
-        className="relative h-24 w-8 flex items-center justify-center cursor-pointer touch-none"
+        className="relative h-32 w-10 flex items-center justify-center cursor-pointer touch-none group"
       >
-        <div className="w-1.5 h-full rounded-full bg-white/[0.1]" />
-        <div className="absolute left-1.5 right-1.5 top-1/2 h-[1px] bg-white/[0.25] pointer-events-none" />
+        <div className="w-2 h-full rounded-full bg-white/[0.1] group-hover:bg-white/[0.15] transition-colors" />
+        <div
+          className="absolute left-2 right-2 h-[1px] bg-white/[0.25] pointer-events-none"
+          style={{ bottom: `${zeroPct}%` }}
+        />
 
         <div
-          className="absolute w-1.5 rounded-full bg-cyanpulse pointer-events-none"
+          className="absolute w-2 rounded-full bg-cyanpulse pointer-events-none"
           style={{
-            bottom: centerDiff >= 0 ? "50%" : `${pct}%`,
+            bottom: centerDiff >= 0 ? `${zeroPct}%` : `${pct}%`,
             height: `${Math.abs(centerDiff)}%`,
           }}
         />
 
         <div
-          className="absolute w-4 h-4 rounded-full bg-white border-2 border-cyanpulse shadow-md pointer-events-none transition-transform duration-75"
-          style={{ bottom: `calc(${pct}% - 8px)` }}
+          className="absolute w-4.5 h-4.5 rounded-full bg-white border-2 border-cyanpulse shadow-[0_0_12px_rgba(var(--awase-accent-rgb),0.55)] pointer-events-none transition-transform duration-75 group-hover:scale-110"
+          style={{ bottom: `calc(${pct}% - 9px)` }}
         />
       </div>
 

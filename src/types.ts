@@ -6,7 +6,15 @@ export type SourceKind =
   | "youtube"
   | "vk";
 
-export type ActiveView = "stage" | "resonance" | "mixes" | "library" | "sources" | "wrapped" | "sc_profile";
+export type ActiveView =
+  | "stage"
+  | "resonance"
+  | "mixes"
+  | "library"
+  | "sources"
+  | "wrapped"
+  | "leaderboard"
+  | "sc_profile";
 
 export type WaveSource = "yandex" | "soundcloud" | "mix";
 
@@ -62,7 +70,7 @@ export type AppLanguage = "ru" | "en";
 
 export type FontScale = "sm" | "md" | "lg";
 
-export type FontFamilyChoice = "dm" | "grotesk" | "segoe" | "mono";
+export type FontFamilyChoice = "dm" | "grotesk" | "segoe" | "mono" | "expressway";
 
 export type MotionStyle = "fluid" | "snappy" | "silk";
 

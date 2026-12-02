@@ -18,7 +18,6 @@ import {
   IconLibrary,
   IconPause,
   IconPlay,
-  IconPlaylistAdd,
   IconPlus,
   IconRefresh,
   IconSearch,
@@ -85,6 +84,7 @@ interface RemoteProfileData {
   stats: { likedCount: number; sourcesCount: number } | null;
   profileLikesCount?: number;
   likedByMe?: boolean;
+  createdAt?: number;
 }
 
 const PROFILE_API_URL = (
@@ -244,7 +244,7 @@ function loadStoredCloudUid(): number | null {
   try {
     localStorage.removeItem("awase_profile_local_uid_v1");
     const existing = localStorage.getItem(STORAGE_CLOUD_UID_KEY);
-    if (existing && /^\d+$/.test(existing)) {
+    if (existing && /^-?\d+$/.test(existing)) {
       return Number(existing);
     }
     return null;
@@ -343,11 +343,12 @@ const ProfileBannerVisualizer: React.FC<{
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, w, h);
 
-      const resolvedRgb = accentRgb.startsWith("var(")
+      const rawRgb = accentRgb.startsWith("var(")
         ? getComputedStyle(document.documentElement)
             .getPropertyValue("--awase-accent-rgb")
             .trim() || "56, 189, 248"
         : accentRgb;
+      const resolvedRgb = rawRgb.includes(",") ? rawRgb : rawRgb.replace(/\s+/g, ", ");
 
       const spec = specRef.current;
       const active = playingRef.current;
@@ -476,6 +477,16 @@ interface AwaseProfileViewProps {
   onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
   onOpenSources: () => void;
   onOpenExternalUrl: (url: string) => void;
+  remoteTarget?: { uid: number; nonce: number } | null;
+  ownProfileNonce?: number;
+  onOpenLeaderboard?: () => void;
+}
+
+function cssAlpha(rgbOrVar: string, alpha: number): string {
+  if (rgbOrVar.startsWith("var(")) {
+    return `rgb(${rgbOrVar} / ${alpha})`;
+  }
+  return `rgba(${rgbOrVar}, ${alpha})`;
 }
 
 export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
@@ -493,6 +504,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   onAddToPlaylist,
   onOpenArtist,
   onOpenSources,
+  remoteTarget,
+  ownProfileNonce,
+  onOpenLeaderboard,
 }) => {
   const isRu = language === "ru";
   const scConnected = statuses.some((s) => s.source === "soundcloud" && s.connected);
@@ -516,10 +530,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncRetryNonce, setSyncRetryNonce] = useState(0);
   const [ownProfileLikesCount, setOwnProfileLikesCount] = useState(0);
+  const [ownCreatedAt, setOwnCreatedAt] = useState<number | null>(null);
   const [likeBusy, setLikeBusy] = useState(false);
+  const [showJoinDate, setShowJoinDate] = useState(false);
   const retryCountRef = useRef(0);
 
-  const [activeTab, setActiveTab] = useState<"likes" | "services" | "playlists">("likes");
+  const [activeTab, setActiveTab] = useState<"likes" | "services">("likes");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"visual" | "identity" | "privacy">("visual");
   const [lookupOpen, setLookupOpen] = useState(false);
@@ -527,8 +543,17 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [viewingRemote, setViewingRemote] = useState<RemoteProfileData | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
-  const [copiedUid, setCopiedUid] = useState(false);
   const [parallaxOffset, setParallaxOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [avatarTilt, setAvatarTilt] = useState<{
+    rx: number;
+    ry: number;
+    gx: number;
+    gy: number;
+    active: boolean;
+  }>({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+  const [handleCheck, setHandleCheck] = useState<
+    "idle" | "checking" | "available" | "taken" | "invalid"
+  >("idle");
 
   const [nameDraft, setNameDraft] = useState(custom.customName);
   const [handleDraft, setHandleDraft] = useState(custom.customHandle);
@@ -676,6 +701,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           }
         }
 
+        const stats = await api.getWrappedStats().catch(() => null);
+        const listeningMs = stats ? Math.max(0, Math.round(stats.totalMsAll)) : 0;
+
         const payloadObj = {
           handle: custom.customHandle.trim() || null,
           displayName: ownDisplayName,
@@ -702,6 +730,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           privacy,
           connectedSources,
           likedTracks: localLikedTracks.slice(0, 80),
+          listeningMs,
         };
         const payloadStr = JSON.stringify(payloadObj);
         if (payloadStr === lastPayloadRef.current) {
@@ -742,7 +771,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             return;
           }
         } else if (!cancelled) {
-          setSyncError(putParsed?.error || `HTTP ${putStatus}`);
+          if (putStatus === 409) {
+            setHandleCheck("taken");
+            setSyncError(putParsed?.error || (isRu ? "Этот @handle уже занят" : "This @handle is already taken"));
+          } else {
+            setSyncError(putParsed?.error || `HTTP ${putStatus}`);
+          }
           if ((putStatus >= 500 || putStatus === 429) && retryCountRef.current < 3) {
             retryCountRef.current += 1;
             const delay = putStatus === 429 ? 5000 : 4000;
@@ -751,7 +785,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         }
       } catch (err) {
         if (!cancelled) {
-          setSyncError(String(err));
+          const msg = String(err);
+          const isTransientNet = /error sending request|timed out|connection/i.test(msg);
+          if (!isTransientNet) {
+            setSyncError(msg);
+          }
           if (retryCountRef.current < 3) {
             retryCountRef.current += 1;
             retryTimer = window.setTimeout(() => setSyncRetryNonce((n) => n + 1), 4000);
@@ -844,6 +882,20 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     await fetchRemoteProfile(uidQuery);
   };
 
+  useEffect(() => {
+    if (!remoteTarget) return;
+    setShowJoinDate(false);
+    void fetchRemoteProfile(String(remoteTarget.uid));
+  }, [remoteTarget, fetchRemoteProfile]);
+
+  useEffect(() => {
+    if (!ownProfileNonce) return;
+    setViewingRemote(null);
+    setSettingsOpen(false);
+    setLookupOpen(false);
+    setShowJoinDate(false);
+  }, [ownProfileNonce]);
+
   const handleToggleProfileLike = async () => {
     if (!viewingRemote || !jwt || likeBusy) return;
     setLikeBusy(true);
@@ -905,12 +957,59 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         if (typeof parsed?.profile?.profileLikesCount === "number") {
           setOwnProfileLikesCount(parsed.profile.profileLikesCount);
         }
+        if (typeof parsed?.profile?.createdAt === "number") {
+          setOwnCreatedAt(parsed.profile.createdAt);
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [jwt]);
+
+  useEffect(() => {
+    if (!settingsOpen || settingsTab !== "identity") return;
+    const raw = handleDraft.trim().toLowerCase();
+    if (!raw) {
+      setHandleCheck("idle");
+      return;
+    }
+    if (!/^[a-z0-9_]{3,20}$/.test(raw)) {
+      setHandleCheck("invalid");
+      return;
+    }
+    let cancelled = false;
+    setHandleCheck("checking");
+    const timer = window.setTimeout(async () => {
+      try {
+        const [st, txt] = await api.profileApiRequest(
+          `${PROFILE_API_URL}/api/handle/check?handle=${encodeURIComponent(raw)}`,
+          "GET",
+          jwt
+        );
+        if (cancelled) return;
+        if (st >= 200 && st < 300) {
+          const parsed = safeParseJson<{ available?: boolean; valid?: boolean }>(txt);
+          if (parsed?.valid === false) {
+            setHandleCheck("invalid");
+          } else if (parsed?.available) {
+            setHandleCheck("available");
+            updateCustom({ customHandle: raw });
+          } else {
+            setHandleCheck("taken");
+          }
+        } else {
+          setHandleCheck("idle");
+        }
+      } catch {
+        if (!cancelled) setHandleCheck("idle");
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [handleDraft, jwt, settingsOpen, settingsTab]);
 
   useEffect(() => {
     if (!viewingRemote) {
@@ -1014,7 +1113,80 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     : "scale(1.06)";
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-8 awase-view-enter">
+    <div className="max-w-5xl mx-auto space-y-4 pb-8 awase-view-enter">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {viewingRemote && (
+            <>
+              <button
+                type="button"
+                onClick={() => setViewingRemote(null)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-medium text-white cursor-pointer transition-colors"
+              >
+                <span>← {isRu ? "Мой профиль" : "My Profile"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={lookupBusy}
+                onClick={() => void fetchRemoteProfile(String(viewingRemote.uid))}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs text-slate-200 cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                <IconRefresh size={12} className={lookupBusy ? "animate-spin" : ""} />
+                <span>{isRu ? "Обновить" : "Refresh"}</span>
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {onOpenLeaderboard && (
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-medium text-amber-200/90 cursor-pointer transition-colors"
+            >
+              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true">
+                <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z" />
+              </svg>
+              <span>{isRu ? "Лидерборд" : "Leaderboard"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setLookupOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+              lookupOpen
+                ? "bg-white/[0.14] border-white/25 text-white"
+                : "bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.08] text-slate-200"
+            }`}
+          >
+            <IconSearch size={13} />
+            <span>{isRu ? "Найти профиль" : "Find Profile"}</span>
+          </button>
+        </div>
+      </div>
+
+      {lookupOpen && (
+        <form onSubmit={handleLookupUid} className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={uidQuery}
+            maxLength={24}
+            onChange={(e) => setUidQuery(e.target.value.replace(/[^a-zA-Z0-9_@#-]/g, ""))}
+            placeholder={isRu ? "Введите UID (#0) или @ник..." : "Enter UID (#0) or @handle..."}
+            className="flex-1 min-w-[200px] px-4 py-2 rounded-xl bg-white/[0.03] border border-white/[0.1] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+          />
+          <button
+            type="submit"
+            disabled={lookupBusy}
+            className="px-4 py-2 rounded-xl bg-white text-black text-xs font-semibold hover:bg-white/90 cursor-pointer disabled:opacity-50"
+          >
+            {isRu ? "Открыть" : "Open"}
+          </button>
+          {lookupError && <span className="text-xs text-rose-300 w-full">{lookupError}</span>}
+        </form>
+      )}
+
       <section
         onMouseMove={(e) => {
           if (!activeCustom.parallaxEnabled) return;
@@ -1066,29 +1238,47 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         <div className={`relative z-10 ${bannerPaddingClass} space-y-6`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              {viewingRemote && (
-                <button
-                  type="button"
-                  disabled={lookupBusy}
-                  onClick={() => void fetchRemoteProfile(String(viewingRemote.uid))}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/[0.1] text-xs text-slate-200 cursor-pointer disabled:opacity-50"
-                >
-                  <IconRefresh size={12} className={lookupBusy ? "animate-spin" : ""} />
-                  <span>{isRu ? "Обновить" : "Refresh"}</span>
-                </button>
-              )}
               <button
                 type="button"
-                onClick={() => {
-                  if (heroUid === null) return;
-                  navigator.clipboard?.writeText(String(heroUid)).catch(() => {});
-                  setCopiedUid(true);
-                  window.setTimeout(() => setCopiedUid(false), 1600);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/[0.1] text-xs font-mono text-white/85 cursor-pointer transition-colors"
+                onClick={() => setShowJoinDate((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/[0.1] text-xs font-mono text-white/85 cursor-pointer transition-all"
               >
-                <span>{heroUid !== null ? `UID #${heroUid}` : "UID —"}</span>
-                {copiedUid && <IconCheck size={12} />}
+                {showJoinDate ? (
+                  <>
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="text-white/60 shrink-0"
+                      aria-hidden="true"
+                    >
+                      <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+                      <line x1="16" x2="16" y1="2" y2="6" />
+                      <line x1="8" x2="8" y1="2" y2="6" />
+                      <line x1="3" x2="21" y1="10" y2="10" />
+                    </svg>
+                    <span>
+                      {(() => {
+                        const ts = viewingRemote ? viewingRemote.createdAt : ownCreatedAt;
+                        if (!ts) return isRu ? "Дата: —" : "Joined: —";
+                        const d = new Date(ts * 1000);
+                        const fmt = d.toLocaleDateString(isRu ? "ru-RU" : "en-US", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                        });
+                        return isRu ? `С нами с ${fmt}` : `Joined ${fmt}`;
+                      })()}
+                    </span>
+                  </>
+                ) : (
+                  <span>{heroUid !== null ? `UID #${heroUid}` : "UID —"}</span>
+                )}
               </button>
               {viewingRemote && viewingRemote.uid !== uid ? (
                 <button
@@ -1128,18 +1318,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setLookupOpen((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs font-medium transition-all cursor-pointer ${
-                  lookupOpen
-                    ? "bg-white/[0.16] border-white/30 text-white"
-                    : "bg-black/45 hover:bg-black/65 border-white/[0.1] text-slate-200"
-                }`}
-              >
-                <IconSearch size={13} />
-                <span>{isRu ? "Найти" : "Find"}</span>
-              </button>
               {!viewingRemote && (
                 <button
                   type="button"
@@ -1157,48 +1335,59 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             </div>
           </div>
 
-          {lookupOpen && (
-            <form onSubmit={handleLookupUid} className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={uidQuery}
-                maxLength={24}
-                onChange={(e) => setUidQuery(e.target.value.replace(/[^a-zA-Z0-9_@#]/g, ""))}
-                placeholder={isRu ? "Введите UID (#0) или @ник..." : "Enter UID (#0) or @handle..."}
-                className="flex-1 min-w-[200px] px-4 py-2 rounded-full bg-black/60 border border-white/[0.12] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
-              />
-              <button
-                type="submit"
-                disabled={lookupBusy}
-                className="px-4 py-2 rounded-full bg-white text-black text-xs font-semibold hover:bg-white/90 cursor-pointer disabled:opacity-50"
-              >
-                {isRu ? "Открыть" : "Open"}
-              </button>
-              {lookupError && <span className="text-xs text-rose-300 w-full">{lookupError}</span>}
-            </form>
-          )}
-
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="flex items-center gap-5 min-w-0">
               <div
-                className={`relative shrink-0 ${avatarShapeClass} p-[2.5px] transition-transform duration-150`}
-                style={{
-                  transform: `scale(${1 + ringEnergy * 0.04})`,
-                  background: activeCustom.avatarRing
-                    ? `linear-gradient(135deg, rgba(${accentRgb}, ${0.55 + ringEnergy * 0.45}), rgba(${accentRgb2 || "var(--awase-accent2-rgb)"}, ${0.45 + ringEnergy * 0.4}))`
-                    : "rgba(255,255,255,0.14)",
+                className="relative shrink-0"
+                style={{ perspective: "900px" }}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const nx = (e.clientX - rect.left) / rect.width - 0.5;
+                  const ny = (e.clientY - rect.top) / rect.height - 0.5;
+                  setAvatarTilt({
+                    rx: -ny * 14,
+                    ry: nx * 14,
+                    gx: (nx + 0.5) * 100,
+                    gy: (ny + 0.5) * 100,
+                    active: true,
+                  });
+                }}
+                onMouseLeave={() => {
+                  setAvatarTilt((prev) => ({ ...prev, rx: 0, ry: 0, active: false }));
                 }}
               >
                 <div
-                  className={`w-20 h-20 sm:w-24 sm:h-24 ${avatarShapeClass} overflow-hidden bg-[#101014] border-2 border-[#050507] flex items-center justify-center`}
+                  className={`relative ${avatarShapeClass} p-[2.5px] will-change-transform`}
+                  style={{
+                    transform: `rotateX(${avatarTilt.rx.toFixed(2)}deg) rotateY(${avatarTilt.ry.toFixed(2)}deg) scale(${
+                      (avatarTilt.active ? 1.04 : 1) + ringEnergy * 0.04
+                    })`,
+                    transition: avatarTilt.active
+                      ? "transform 90ms ease-out"
+                      : "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    background: activeCustom.avatarRing
+                      ? `linear-gradient(135deg, ${cssAlpha(accentRgb, 0.55 + ringEnergy * 0.45)}, ${cssAlpha(accentRgb2 || "var(--awase-accent2-rgb)", 0.45 + ringEnergy * 0.4)})`
+                      : "rgba(255,255,255,0.14)",
+                  }}
                 >
-                  {heroAvatar ? (
-                    <img src={heroAvatar} alt={heroName} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-2xl font-bold text-white/80">
-                      {heroName.slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
+                  <div
+                    className={`relative w-20 h-20 sm:w-24 sm:h-24 ${avatarShapeClass} overflow-hidden bg-[#101014] border-2 border-[#050507] flex items-center justify-center`}
+                  >
+                    {heroAvatar ? (
+                      <img src={heroAvatar} alt={heroName} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-2xl font-bold text-white/80">
+                        {heroName.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <div
+                      className="pointer-events-none absolute inset-0 transition-opacity duration-200"
+                      style={{
+                        opacity: avatarTilt.active ? 1 : 0,
+                        background: `radial-gradient(circle at ${avatarTilt.gx.toFixed(1)}% ${avatarTilt.gy.toFixed(1)}%, rgba(255, 255, 255, 0.22) 0%, transparent 64%)`,
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1210,7 +1399,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   {heroStatus && (
                     <span
                       className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.1] border text-[11px] font-medium text-white/95"
-                      style={{ borderColor: `rgba(${accentRgb}, 0.5)` }}
+                      style={{ borderColor: cssAlpha(accentRgb, 0.5) }}
                     >
                       <span style={{ color: accentHex }}>
                         <IconSparkles size={11} />
@@ -1243,10 +1432,23 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-medium text-white/45">
-                    <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ background: accentGradientCss }}
-                    />
+                    <span className="inline-flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
+                      {[0, 1, 2].map((barIdx) => (
+                        <span
+                          key={barIdx}
+                          className="w-[2.5px] rounded-full awase-eq-mini-bar"
+                          style={{
+                            height: featuredPlaying ? "11px" : "8px",
+                            background: accentGradientCss,
+                            animationDuration: featuredPlaying
+                              ? `${0.55 + barIdx * 0.17}s`
+                              : `${1.35 + barIdx * 0.25}s`,
+                            animationDelay: `${barIdx * 0.16}s`,
+                            opacity: featuredPlaying ? 1 : 0.72,
+                          }}
+                        />
+                      ))}
+                    </span>
                     <span>{isRu ? "Трек профиля" : "Profile Track"}</span>
                   </div>
                   <div className="text-xs font-semibold text-white truncate">{featured.title}</div>
@@ -1712,11 +1914,21 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           )}
 
           {settingsTab === "identity" && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-slate-400">{isRu ? "Имя (2–24)" : "Name (2–24)"}</label>
+            <div
+              className="grid grid-cols-1 lg:grid-cols-2 gap-8"
+              style={{ "--accent": accentHex } as React.CSSProperties}
+            >
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[12px] font-medium text-white/65">
+                        {isRu ? "Имя" : "Name"}
+                      </label>
+                      <span className="text-[11px] tabular-nums text-white/35">
+                        {nameDraft.length}/24
+                      </span>
+                    </div>
                     <input
                       type="text"
                       value={nameDraft}
@@ -1727,28 +1939,79 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         updateCustom({ customName: v.trim() });
                       }}
                       placeholder={ownDisplayName}
-                      className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                      className="w-full px-3 py-2 rounded-[10px] bg-white/[0.03] border border-white/[0.08] text-[13px] text-white placeholder:text-white/25 transition-all focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-slate-400">{isRu ? "@ник (уникальный)" : "@handle (unique)"}</label>
-                    <input
-                      type="text"
-                      value={handleDraft}
-                      maxLength={20}
-                      onChange={(e) => {
-                        const v = sanitizeHandle(e.target.value);
-                        setHandleDraft(v);
-                        updateCustom({ customHandle: v });
-                      }}
-                      placeholder="awase_user"
-                      className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
-                    />
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[12px] font-medium text-white/65">
+                        {isRu ? "Юзернейм" : "Handle"}
+                      </label>
+                      <span className="text-[11px] tabular-nums text-white/35">
+                        {handleDraft.length}/20
+                      </span>
+                    </div>
+                    <div
+                      className={`flex items-center rounded-[10px] bg-white/[0.03] border transition-all focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-[var(--accent)] ${
+                        handleCheck === "taken" || handleCheck === "invalid"
+                          ? "border-rose-400/60"
+                          : "border-white/[0.08]"
+                      }`}
+                    >
+                      <span className="pl-3 pr-1 text-[13px] font-mono text-white/40 select-none">
+                        @
+                      </span>
+                      <input
+                        type="text"
+                        value={handleDraft}
+                        maxLength={20}
+                        onChange={(e) => {
+                          const v = sanitizeHandle(e.target.value);
+                          setHandleDraft(v);
+                          if (!v) {
+                            updateCustom({ customHandle: "" });
+                          }
+                        }}
+                        placeholder="awase_user"
+                        className="w-full py-2 pr-2 bg-transparent text-[13px] text-white placeholder:text-white/25 focus:outline-none"
+                      />
+                      <span className="pr-2.5 shrink-0 flex items-center">
+                        {handleCheck === "checking" && (
+                          <span className="w-3.5 h-3.5 rounded-full border-2 border-white/25 border-t-white/80 animate-spin" />
+                        )}
+                        {handleCheck === "available" && (
+                          <span className="text-emerald-400">
+                            <IconCheck size={13} />
+                          </span>
+                        )}
+                        {(handleCheck === "taken" || handleCheck === "invalid") && (
+                          <span className="text-rose-400 text-xs font-bold leading-none">×</span>
+                        )}
+                      </span>
+                    </div>
+                    {handleCheck === "taken" && (
+                      <div className="text-[11px] text-rose-400">
+                        {isRu ? "Этот @handle уже занят" : "This @handle is already taken"}
+                      </div>
+                    )}
+                    {handleCheck === "invalid" && (
+                      <div className="text-[11px] text-rose-400">
+                        {isRu ? "От 3 до 20 символов (a-z, 0-9, _)" : "3–20 chars (a-z, 0-9, _)"}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[11px] text-slate-400">{isRu ? "Статус (до 28 симв.)" : "Status (max 28)"}</label>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[12px] font-medium text-white/65">
+                      {isRu ? "Статус" : "Status"}
+                    </label>
+                    <span className="text-[11px] tabular-nums text-white/35">
+                      {statusDraft.length}/28
+                    </span>
+                  </div>
                   <input
                     type="text"
                     value={statusDraft}
@@ -1759,14 +2022,21 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       updateCustom({ customStatus: v.trim() });
                     }}
                     placeholder={isRu ? "Например: night drive" : "e.g. night drive"}
-                    className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                    className="w-full px-3 py-2 rounded-[10px] bg-white/[0.03] border border-white/[0.08] text-[13px] text-white placeholder:text-white/25 transition-all focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[11px] text-slate-400">{isRu ? "О себе (до 120 симв.)" : "Bio (max 120)"}</label>
-                  <input
-                    type="text"
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[12px] font-medium text-white/65">
+                      {isRu ? "О себе" : "Bio"}
+                    </label>
+                    <span className="text-[11px] tabular-nums text-white/35">
+                      {bioDraft.length}/120
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
                     value={bioDraft}
                     maxLength={120}
                     onChange={(e) => {
@@ -1775,64 +2045,176 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       updateCustom({ customBio: v.trim() });
                     }}
                     placeholder={isRu ? "Расскажите о своём вайбе..." : "About your vibe..."}
-                    className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                    className="w-full min-h-[76px] resize-none px-3 py-2 rounded-[10px] bg-white/[0.03] border border-white/[0.08] text-[13px] text-white placeholder:text-white/25 transition-all focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] awase-scroll-thin"
                   />
                 </div>
-                {syncError && <div className="text-xs text-rose-300">{syncError}</div>}
               </div>
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-300">
-                    {isRu ? "Трек профиля (гимн)" : "Profile Anthem Track"}{" "}
-                    <span className="text-slate-500 tabular-nums">({trackCandidates.length})</span>
+                  <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/50">
+                    {isRu ? "Трек профиля (гимн)" : "Profile Anthem Track"}
                   </span>
-                  {custom.featuredTrack && (
+                </div>
+
+                {custom.featuredTrack && (
+                  <div
+                    className="flex items-center gap-3 p-2.5 rounded-[10px] bg-white/[0.04] border"
+                    style={{ borderColor: cssAlpha(accentRgb, 0.45) }}
+                  >
+                    <div className="w-9 h-9 rounded-[6px] overflow-hidden bg-white/[0.06] shrink-0 flex items-center justify-center">
+                      {custom.featuredTrack.coverUrl ? (
+                        <img
+                          src={custom.featuredTrack.coverUrl}
+                          alt={custom.featuredTrack.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-white/40 text-sm">♪</span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-medium uppercase tracking-wider text-white/40">
+                        {isRu ? "Выбранный гимн" : "Current Anthem"}
+                      </div>
+                      <div className="text-[13px] font-medium text-white truncate">
+                        {custom.featuredTrack.title}
+                      </div>
+                      <div className="text-[12px] text-white/45 truncate">
+                        {custom.featuredTrack.artist}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tr = custom.featuredTrack!;
+                        if (currentTrackId === tr.id && isPlaying) {
+                          void api.pausePlayback();
+                        } else {
+                          onPlayTrack(tr, [tr]);
+                        }
+                      }}
+                      className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    >
+                      {currentTrackId === custom.featuredTrack.id && isPlaying ? (
+                        <IconPause size={11} />
+                      ) : (
+                        <IconPlay size={11} />
+                      )}
+                    </button>
                     <button
                       type="button"
                       onClick={() => updateCustom({ featuredTrack: null })}
-                      className="px-2.5 py-1 rounded-[8px] text-[11px] font-medium text-white opacity-60 hover:opacity-100 hover:text-[#ff4d4f] hover:bg-[#ff4d4f]/10 transition-all cursor-pointer"
+                      className="w-7 h-7 rounded-full text-white/45 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center text-sm leading-none shrink-0 transition-colors cursor-pointer"
                     >
-                      {isRu ? "Убрать трек" : "Clear track"}
+                      ×
+                    </button>
+                  </div>
+                )}
+
+                <div className="relative flex items-center">
+                  <span className="pointer-events-none absolute left-3 text-white/40">
+                    <IconSearch size={14} />
+                  </span>
+                  <input
+                    type="text"
+                    value={trackPickQuery}
+                    maxLength={40}
+                    onChange={(e) => setTrackPickQuery(e.target.value)}
+                    placeholder={
+                      isRu
+                        ? "Поиск по названию, артисту или альбому..."
+                        : "Search by title, artist, or album..."
+                    }
+                    className="w-full pl-9 pr-8 py-2 rounded-[10px] bg-white/[0.03] border border-white/[0.08] text-[13px] text-white placeholder:text-white/25 transition-all focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
+                  />
+                  {trackPickQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setTrackPickQuery("")}
+                      className="absolute right-2.5 w-5 h-5 rounded-full text-white/40 hover:text-white hover:bg-white/[0.08] flex items-center justify-center text-xs leading-none cursor-pointer"
+                    >
+                      ×
                     </button>
                   )}
                 </div>
 
-                <input
-                  type="text"
-                  value={trackPickQuery}
-                  maxLength={40}
-                  onChange={(e) => setTrackPickQuery(e.target.value)}
-                  placeholder={isRu ? "Поиск по названию, артисту или альбому..." : "Search by title, artist, or album..."}
-                  className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
-                />
-
-                <div className="max-h-48 overflow-y-auto awase-scroll space-y-1 pr-1">
+                <div className="max-h-52 overflow-y-auto awase-scroll-thin awase-mask-bottom space-y-1 pr-1 pb-3">
                   {trackCandidates.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-500">
+                    <div className="py-6 text-center text-xs text-white/35">
                       {isRu ? "Треки не найдены" : "No matching tracks"}
                     </div>
                   ) : (
                     trackCandidates.map((tr) => {
                       const selected = custom.featuredTrack?.id === tr.id;
+                      const previewing = currentTrackId === tr.id && isPlaying;
                       return (
-                        <button
+                        <div
                           key={tr.id}
-                          type="button"
                           onClick={() => updateCustom({ featuredTrack: tr })}
-                          className={`w-full flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-xl text-left text-xs transition-colors cursor-pointer ${
+                          style={
                             selected
-                              ? "bg-white/[0.12] text-white"
-                              : "bg-white/[0.02] hover:bg-white/[0.06] text-slate-300"
+                              ? {
+                                  borderColor: cssAlpha(accentRgb, 0.55),
+                                  background: cssAlpha(accentRgb, 0.1),
+                                }
+                              : undefined
+                          }
+                          className={`group w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[10px] border text-left transition-colors cursor-pointer ${
+                            selected
+                              ? "text-white"
+                              : "border-transparent hover:bg-white/[0.05] text-white/85"
                           }`}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <SourceIcon source={tr.source} size={12} className="shrink-0" />
-                            <span className="truncate font-medium">{tr.title}</span>
-                            <span className="text-slate-500 truncate">· {tr.artist}</span>
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (previewing) {
+                                  void api.pausePlayback();
+                                } else {
+                                  onPlayTrack(tr, [tr]);
+                                }
+                              }}
+                              className="relative w-9 h-9 rounded-[6px] overflow-hidden bg-white/[0.05] border border-white/[0.06] shrink-0 flex items-center justify-center"
+                            >
+                              {tr.coverUrl ? (
+                                <img
+                                  src={tr.coverUrl}
+                                  alt={tr.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span className="text-white/30 text-sm">♪</span>
+                              )}
+                              <span
+                                className={`absolute inset-0 bg-black/55 flex items-center justify-center text-white transition-opacity ${
+                                  previewing ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                                }`}
+                              >
+                                {previewing ? <IconPause size={12} /> : <IconPlay size={12} />}
+                              </span>
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[13px] font-medium text-white truncate">
+                                {tr.title}
+                              </div>
+                              <div className="text-[12px] text-white/45 truncate">
+                                {tr.artist}
+                              </div>
+                            </div>
                           </div>
-                          {selected && <IconCheck size={12} className="shrink-0 text-cyanpulse" />}
-                        </button>
+
+                          {selected && (
+                            <span
+                              className="shrink-0 w-5 h-5 rounded-full flex items-center justify-center"
+                              style={{ color: accentHex }}
+                            >
+                              <IconCheck size={13} />
+                            </span>
+                          )}
+                        </div>
                       );
                     })
                   )}
@@ -1841,13 +2223,18 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => updateCustom({ autoPlayFeatured: !custom.autoPlayFeatured })}
-                  className="w-full flex items-center justify-between p-3 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-left cursor-pointer transition-colors"
+                  className="w-full flex items-center justify-between gap-4 p-3.5 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-left cursor-pointer transition-colors"
                 >
-                  <span className="text-xs text-slate-200">
-                    {isRu
-                      ? "Автовоспроизведение трека при входе в профиль"
-                      : "Auto-play anthem when someone visits profile"}
-                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-white/90">
+                      {isRu
+                        ? "Автовоспроизведение гимна в профиле"
+                        : "Auto-play anthem when someone visits profile"}
+                    </div>
+                    <div className="text-[11px] text-white/40 mt-0.5">
+                      {isRu ? "Играет мягко на 30% громкости" : "Plays softly at 30% volume"}
+                    </div>
+                  </div>
                   <span
                     style={custom.autoPlayFeatured ? { background: accentGradientCss } : undefined}
                     className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${
@@ -1871,7 +2258,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 [
                   { key: "showLikedTracks", ru: "Показывать лайкнутые треки", en: "Show liked tracks" },
                   { key: "showConnectedSources", ru: "Показывать подключённые сервисы", en: "Show connected services" },
-                  { key: "showStats", ru: "Показывать статистику", en: "Show stats" },
                   { key: "showBio", ru: "Показывать Bio", en: "Show bio" },
                 ] as const
               ).map((item) => {
@@ -1931,20 +2317,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             <span>{isRu ? "Сервисы" : "Services"}</span>
             <span className="text-[11px] text-white/45 tabular-nums">{heroSources.length}</span>
           </button>
-
-          {!viewingRemote && (
-            <button
-              type="button"
-              onClick={() => setActiveTab("playlists")}
-              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                activeTab === "playlists" ? "bg-white/[0.12] text-white" : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <IconPlaylistAdd size={13} />
-              <span>{isRu ? "Плейлисты" : "Playlists"}</span>
-              <span className="text-[11px] text-white/45 tabular-nums">{playlists.length}</span>
-            </button>
-          )}
         </div>
 
         {activeTab === "likes" && (
@@ -2022,39 +2394,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
               })
             )}
           </div>
-        )}
-
-        {activeTab === "playlists" && !viewingRemote && (
-          playlists.length === 0 ? (
-            <div className="rounded-3xl border border-white/[0.07] bg-black/35 p-10 text-center text-sm text-slate-400">
-              {isRu ? "Плейлистов пока нет." : "No playlists yet."}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {playlists.map((pl) => (
-                <div
-                  key={pl.id}
-                  className="group rounded-2xl border border-white/[0.07] bg-black/40 hover:bg-white/[0.05] p-3.5 transition-all"
-                >
-                  <div className="aspect-square rounded-xl overflow-hidden bg-white/[0.04] mb-3 flex items-center justify-center">
-                    {pl.coverUrl ? (
-                      <img
-                        src={pl.coverUrl}
-                        alt={pl.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    ) : (
-                      <SourceIcon source={pl.source} size={34} />
-                    )}
-                  </div>
-                  <div className="text-sm font-semibold text-white truncate">{pl.name}</div>
-                  <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
-                    {pl.trackCount} {isRu ? "треков" : "tracks"}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
         )}
       </section>
     </div>

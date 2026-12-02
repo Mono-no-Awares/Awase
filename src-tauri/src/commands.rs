@@ -1103,7 +1103,11 @@ pub async fn sync_soundcloud_library(state: State<'_, AppState>) -> Result<usize
         .save_credentials(SourceKind::SoundCloud, None, Some(&cid), None, None);
     let tracks = soundcloud::sync_likes(&state.http, &cid, handle, token).await?;
     let count = tracks.len();
+    let active_ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
     state.db.upsert_tracks(&tracks)?;
+    state
+        .db
+        .reconcile_source_likes(SourceKind::SoundCloud, &active_ids)?;
     Ok(count)
 }
 
@@ -2790,7 +2794,8 @@ pub async fn get_official_mixes(
     let sc_creds = state.db.get_credentials(SourceKind::SoundCloud)?;
     let sc_oauth = sc_creds.as_ref().and_then(|c| c.0.clone());
     let sc_cid = sc_creds.as_ref().and_then(|c| c.1.clone());
-    let sc_connected = sc_oauth.is_some() || sc_cid.is_some();
+    let sc_label = sc_creds.as_ref().and_then(|c| c.2.clone());
+    let sc_connected = sc_oauth.is_some() || sc_cid.is_some() || sc_label.is_some();
     let ym_token = state
         .db
         .get_credentials(SourceKind::Yandex)?
@@ -2799,21 +2804,35 @@ pub async fn get_official_mixes(
     let http_sc = state.http.clone();
     let http_ym = state.http.clone();
 
-    let (sc_mixes, ym_mixes) = tokio::join!(
+    let ((sc_mixes, refreshed_cid), ym_mixes) = tokio::join!(
         async move {
             if sc_connected {
-                match soundcloud::resolve_client_id(&http_sc, sc_cid.as_deref()).await {
-                    Ok(cid) => soundcloud::fetch_mixed_selections(
+                let mut res = Vec::new();
+                let mut new_cid: Option<String> = None;
+                if let Ok(cid) = soundcloud::resolve_client_id(&http_sc, sc_cid.as_deref()).await {
+                    res = soundcloud::fetch_mixed_selections(
                         &http_sc,
                         &cid,
                         sc_oauth.as_deref(),
                     )
                     .await
-                    .unwrap_or_default(),
-                    Err(_) => Vec::new(),
+                    .unwrap_or_default();
                 }
+                if res.is_empty() {
+                    if let Ok(fresh_cid) = soundcloud::resolve_client_id(&http_sc, None).await {
+                        new_cid = Some(fresh_cid.clone());
+                        res = soundcloud::fetch_mixed_selections(
+                            &http_sc,
+                            &fresh_cid,
+                            sc_oauth.as_deref(),
+                        )
+                        .await
+                        .unwrap_or_default();
+                    }
+                }
+                (res, new_cid)
             } else {
-                Vec::new()
+                (Vec::new(), None)
             }
         },
         async move {
@@ -2826,6 +2845,12 @@ pub async fn get_official_mixes(
             }
         }
     );
+
+    if let Some(ref cid) = refreshed_cid {
+        let _ = state
+            .db
+            .save_credentials(SourceKind::SoundCloud, None, Some(cid), None, None);
+    }
 
     let mut out = Vec::new();
     let mut i = 0usize;

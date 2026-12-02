@@ -23,6 +23,7 @@ interface UserRow {
   privacy_json: string;
   connected_sources_json: string;
   likes_json: string;
+  listening_ms?: number;
   created_at: number;
   updated_at: number;
 }
@@ -527,6 +528,8 @@ function formatPublicProfile(
         : null,
     profileLikesCount: likeInfo.count,
     likedByMe: likeInfo.likedByMe,
+    listeningMs: Number(row.listening_ms ?? 0),
+    createdAt: row.created_at,
     isOwner,
     updatedAt: row.updated_at,
   };
@@ -658,6 +661,7 @@ export default {
               privacy?: Partial<PrivacySettings>;
               connectedSources?: string[];
               likedTracks?: unknown[];
+              listeningMs?: number;
             };
           } catch {
             return null;
@@ -671,7 +675,7 @@ export default {
           .bind(viewer.uid)
           .first<UserRow>();
         if (!existing) {
-          return json({ error: "User not found" }, 404);
+          return json({ error: "Session expired" }, 401);
         }
 
         let nextHandle = existing.handle;
@@ -682,6 +686,16 @@ export default {
               { error: "Handle must be 3-20 chars (a-z, 0-9, _)" },
               400
             );
+          }
+          if (rawHandle) {
+            const conflict = await env.DB.prepare(
+              "SELECT uid FROM users WHERE LOWER(handle) = LOWER(?1) AND uid != ?2"
+            )
+              .bind(rawHandle, viewer.uid)
+              .first<{ uid: number }>();
+            if (conflict) {
+              return json({ error: "This @handle is already taken" }, 409);
+            }
           }
           nextHandle = rawHandle || null;
         }
@@ -755,6 +769,13 @@ export default {
               : null
             : existing.status;
 
+        const prevListeningMs = Number(existing.listening_ms ?? 0);
+        const incomingListeningMs =
+          typeof body.listeningMs === "number" && Number.isFinite(body.listeningMs) && body.listeningMs >= 0
+            ? Math.min(Math.floor(body.listeningMs), 1000 * 60 * 60 * 24 * 365 * 20)
+            : 0;
+        const nextListeningMs = Math.max(prevListeningMs, incomingListeningMs);
+
         const now = Math.floor(Date.now() / 1000);
         try {
           await env.DB.prepare(
@@ -768,8 +789,9 @@ export default {
               privacy_json = ?7,
               connected_sources_json = ?8,
               likes_json = ?9,
-              updated_at = ?10
-            WHERE uid = ?11`
+              listening_ms = ?10,
+              updated_at = ?11
+            WHERE uid = ?12`
           )
             .bind(
               nextHandle ?? null,
@@ -781,6 +803,7 @@ export default {
               JSON.stringify(nextPrivacy),
               JSON.stringify(safeSources),
               JSON.stringify(safeLikes),
+              nextListeningMs,
               now,
               viewer.uid
             )
@@ -807,10 +830,67 @@ export default {
           .bind(viewer.uid)
           .first<UserRow>();
         if (!row) {
-          return json({ error: "Profile not found" }, 404);
+          return json({ error: "Session expired" }, 401);
         }
         const likeInfo = await getProfileLikeInfo(env.DB, row.uid, viewer.uid);
         return chunkedJson({ profile: formatPublicProfile(row, true, likeInfo) }, request);
+      }
+
+      if (path === "/api/handle/check" && request.method === "GET") {
+        const allowed = await checkRateLimit(env.DB, `hcheck:${ip}`, 180, 60);
+        if (!allowed) {
+          return json({ error: "Rate limit exceeded" }, 429);
+        }
+        const raw = (url.searchParams.get("handle") || "").trim().toLowerCase();
+        if (!raw || !/^[a-z0-9_]{3,20}$/.test(raw)) {
+          return json({ available: false, valid: false });
+        }
+        const row = await env.DB.prepare(
+          "SELECT uid FROM users WHERE LOWER(handle) = LOWER(?1)"
+        )
+          .bind(raw)
+          .first<{ uid: number }>();
+        const available = !row || (viewer ? row.uid === viewer.uid : false);
+        return json({ available, valid: true });
+      }
+
+      if (path === "/api/leaderboard" && request.method === "GET") {
+        const allowed = await checkRateLimit(env.DB, `lb:${ip}`, 120, 60);
+        if (!allowed) {
+          return json({ error: "Rate limit exceeded" }, 429);
+        }
+        const rows = await env.DB.prepare(
+          `SELECT uid, handle, display_name, avatar_url, status, listening_ms, customization_json
+           FROM users
+           ORDER BY listening_ms DESC, uid ASC
+           LIMIT 100`
+        ).all<{
+          uid: number;
+          handle: string | null;
+          display_name: string;
+          avatar_url: string | null;
+          status: string | null;
+          listening_ms: number;
+          customization_json: string;
+        }>();
+        const entries = (rows.results || []).map((r, idx) => {
+          const cust = parseJsonSafe<Record<string, unknown>>(r.customization_json, {});
+          return {
+            rank: idx + 1,
+            uid: r.uid,
+            handle: r.handle,
+            displayName: r.display_name,
+            avatarUrl: r.avatar_url,
+            status: r.status,
+            listeningMs: Number(r.listening_ms ?? 0),
+            accentColor: typeof cust.accentColor === "string" ? cust.accentColor : null,
+            accentGradientFrom:
+              typeof cust.accentGradientFrom === "string" ? cust.accentGradientFrom : null,
+            accentGradientTo:
+              typeof cust.accentGradientTo === "string" ? cust.accentGradientTo : null,
+          };
+        });
+        return chunkedJson({ entries }, request);
       }
 
       if (path.startsWith("/api/profile/") && path.endsWith("/like") && request.method === "POST") {
@@ -826,12 +906,12 @@ export default {
         if (!target) {
           return json({ error: "Missing UID or handle" }, 400);
         }
-        const isNumeric = /^\d+$/.test(target);
+        const isNumeric = /^-?\d+$/.test(target);
         const row = isNumeric
           ? await env.DB.prepare("SELECT uid FROM users WHERE uid = ?1")
               .bind(Number(target))
               .first<{ uid: number }>()
-          : await env.DB.prepare("SELECT uid FROM users WHERE handle = ?1")
+          : await env.DB.prepare("SELECT uid FROM users WHERE LOWER(handle) = LOWER(?1)")
               .bind(target.toLowerCase())
               .first<{ uid: number }>();
         if (!row) {
@@ -877,12 +957,12 @@ export default {
         if (!target) {
           return json({ error: "Missing UID or handle" }, 400);
         }
-        const isNumeric = /^\d+$/.test(target);
+        const isNumeric = /^-?\d+$/.test(target);
         const row = isNumeric
           ? await env.DB.prepare("SELECT * FROM users WHERE uid = ?1")
               .bind(Number(target))
               .first<UserRow>()
-          : await env.DB.prepare("SELECT * FROM users WHERE handle = ?1")
+          : await env.DB.prepare("SELECT * FROM users WHERE LOWER(handle) = LOWER(?1)")
               .bind(target.toLowerCase())
               .first<UserRow>();
 

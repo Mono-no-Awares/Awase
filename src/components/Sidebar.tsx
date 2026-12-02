@@ -454,8 +454,43 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         )}
       </div>
 
-      {wrappedEnabled && (
-        <div className="shrink-0 px-3 py-2 border-t border-white/[0.06]">
+      <div className="shrink-0 px-3 py-2 border-t border-white/[0.06] space-y-0.5">
+        <button
+          type="button"
+          onClick={() => onSelectView("leaderboard")}
+          className={`group relative w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer ${
+            activeView === "leaderboard"
+              ? "bg-white/[0.08] text-white"
+              : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
+          }`}
+        >
+          {activeView === "leaderboard" && (
+            <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-r-full bg-cyanpulse shadow-[0_0_8px_rgb(var(--awase-accent-rgb)/0.75)]" />
+          )}
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`shrink-0 transition-colors ${
+              activeView === "leaderboard" ? "text-cyanpulse" : "text-slate-400 group-hover:text-slate-200"
+            }`}
+          >
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+            <path d="M4 22h16" />
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+          </svg>
+          <span className="truncate">{language === "ru" ? "Лидерборд" : "Leaderboard"}</span>
+        </button>
+
+        {wrappedEnabled && (
           <button
             type="button"
             onClick={() => onSelectView("wrapped")}
@@ -488,8 +523,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             </svg>
             <span className="truncate">{language === "ru" ? "Статистика" : "Stats"}</span>
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </aside>
   );
 });

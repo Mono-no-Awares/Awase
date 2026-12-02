@@ -16,7 +16,7 @@ interface EqualizerPopoverProps {
   onClose: () => void;
 }
 
-const BAND_LABELS = ["60Hz", "230Hz", "910Hz", "3.6k", "14k"];
+const BAND_LABELS = ["85Hz", "230Hz", "910Hz", "3.6k", "14k"];
 
 export const EQ_PRESETS: Array<{
   name: string;
@@ -24,9 +24,10 @@ export const EQ_PRESETS: Array<{
   bands: [number, number, number, number, number];
 }> = [
   { name: "Flat", ruName: "Ровный", bands: [0, 0, 0, 0, 0] },
-  { name: "Warm", ruName: "Тёплый", bands: [3.5, 2.0, -0.5, 1.5, 2.5] },
-  { name: "Bass", ruName: "Бас", bands: [6.0, 3.5, -1.0, 2.0, 3.5] },
-  { name: "Electronic", ruName: "Электро", bands: [5.0, 2.0, -1.5, 2.5, 4.5] },
+  { name: "Warm", ruName: "Тёплый", bands: [4.5, 2.5, -0.5, 1.5, 2.5] },
+  { name: "Bass", ruName: "Бас", bands: [11.0, 5.5, -1.0, 2.0, 3.5] },
+  { name: "Bass Max", ruName: "Макс. Бас", bands: [15.0, 7.5, -1.5, 2.5, 4.0] },
+  { name: "Electronic", ruName: "Электро", bands: [6.5, 2.5, -1.5, 2.5, 4.5] },
   { name: "Vocal", ruName: "Вокал", bands: [-2.0, 0.5, 4.5, 3.5, 1.5] },
   { name: "Acoustic", ruName: "Акустика", bands: [2.5, 1.0, 1.5, 2.5, 3.0] },
   { name: "Rock", ruName: "Рок", bands: [4.0, 1.5, -1.0, 3.0, 4.0] },
@@ -41,7 +42,7 @@ const isPresetActive = (
 function buildEqCurvePath(bands: [number, number, number, number, number], w: number, h: number) {
   const pts = bands.map((db, idx) => ({
     x: (idx / (bands.length - 1)) * w,
-    y: h / 2 - (db / 12) * (h * 0.42),
+    y: h / 2 - (db / 15) * (h * 0.42),
   }));
   let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   for (let i = 0; i < pts.length - 1; i++) {

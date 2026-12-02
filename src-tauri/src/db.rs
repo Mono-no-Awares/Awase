@@ -542,6 +542,32 @@ impl Database {
         Ok(())
     }
 
+    pub fn reconcile_source_likes(
+        &self,
+        source: SourceKind,
+        active_ids: &[String],
+    ) -> Result<(), String> {
+        let conn = self.conn.lock();
+        let active: std::collections::HashSet<&str> =
+            active_ids.iter().map(|s| s.as_str()).collect();
+        let mut stmt = conn
+            .prepare("SELECT id FROM tracks WHERE source = ?1 AND liked = 1")
+            .map_err(|e| e.to_string())?;
+        let existing: Vec<String> = stmt
+            .query_map(params![source.as_str()], |row| row.get(0))
+            .map_err(|e| e.to_string())?
+            .filter_map(|r| r.ok())
+            .collect();
+        drop(stmt);
+        for id in existing {
+            if !active.contains(id.as_str()) {
+                conn.execute("UPDATE tracks SET liked = 0 WHERE id = ?1", params![id])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn clear_playlist_tracks(&self, playlist_id: &str) -> Result<(), String> {
         let conn = self.conn.lock();
         conn.execute(

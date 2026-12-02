@@ -215,8 +215,7 @@ fn build_buttons(source: &str, external_id: Option<&str>) -> Value {
         ])
     } else {
         json!([
-            { "label": "Download Awase", "url": "https://github.com/Mono-no-Awares/Awase/releases" },
-            { "label": "GitHub", "url": "https://github.com/Mono-no-Awares/Awase" }
+            { "label": "Download Awase", "url": "https://github.com/Mono-no-Awares/Awase/releases" }
         ])
     }
 }

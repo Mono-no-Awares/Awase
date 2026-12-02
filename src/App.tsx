@@ -37,6 +37,7 @@ import { ArtistModal } from "./components/ArtistModal";
 import { SearchView } from "./components/SearchView";
 import { LyricsView } from "./components/LyricsView";
 import { WrappedView } from "./components/WrappedView";
+import { LeaderboardView } from "./components/LeaderboardView";
 import { copyTrackShareCard } from "./lib/shareCard";
 import { SourcesView } from "./components/SourcesView";
 import { QueueDrawer } from "./components/QueueDrawer";
@@ -113,6 +114,7 @@ const FONT_FAMILY_MAP: Record<FontFamilyChoice, string> = {
   grotesk: "'Space Grotesk', system-ui, sans-serif",
   segoe: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif",
   mono: "'JetBrains Mono', 'Cascadia Mono', monospace",
+  expressway: "'Expressway', 'DM Sans', system-ui, sans-serif",
 };
 
 function loadPrefs(): AppPreferences {
@@ -210,6 +212,8 @@ export const App: React.FC = () => {
   const [waveLoading, setWaveLoading] = useState(false);
   const [scRetryTrack, setScRetryTrack] = useState<Track | null>(null);
   const [scAutoTuning, setScAutoTuning] = useState(false);
+  const [profileTarget, setProfileTarget] = useState<{ uid: number; nonce: number } | null>(null);
+  const [ownProfileNonce, setOwnProfileNonce] = useState(0);
   const [eqState, setEqState] = useState<EqualizerState>({
     enabled: true,
     bands: [0, 0, 0, 0, 0],
@@ -377,7 +381,6 @@ export const App: React.FC = () => {
     const onScAuthed = async () => {
       setBusySource("soundcloud");
       try {
-        await api.syncSoundcloudLibrary().catch(() => {});
         await refreshLibrary();
       } finally {
         setBusySource(null);
@@ -426,7 +429,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.2.8") {
+        if (seenVer !== "0.4.1") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -1298,7 +1301,11 @@ export const App: React.FC = () => {
         onToggleFullscreen={toggleFullscreen}
         onOpenMiniPlayer={() => void toggleMiniPlayer(true)}
         scProfileActive={activeView === "sc_profile"}
-        onOpenScProfile={() => setActiveView("sc_profile")}
+        onOpenScProfile={() => {
+          setProfileTarget(null);
+          setOwnProfileNonce((n) => n + 1);
+          setActiveView("sc_profile");
+        }}
         settingsActive={activeView === "sources"}
         onOpenSettings={() => setActiveView("sources")}
       />
@@ -1507,6 +1514,16 @@ export const App: React.FC = () => {
             />
           )}
 
+          {activeView === "leaderboard" && (
+            <LeaderboardView
+              language={preferences.language}
+              onOpenProfile={(targetUid) => {
+                setProfileTarget({ uid: targetUid, nonce: Date.now() });
+                setActiveView("sc_profile");
+              }}
+            />
+          )}
+
           {activeView === "sc_profile" && (
             <AwaseProfileView
               language={preferences.language}
@@ -1517,6 +1534,9 @@ export const App: React.FC = () => {
               isPlaying={telemetry.isPlaying}
               telemetry={telemetry}
               coverPalette={activePalette}
+              remoteTarget={profileTarget}
+              ownProfileNonce={ownProfileNonce}
+              onOpenLeaderboard={() => setActiveView("leaderboard")}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
               onOpenArtist={handleOpenArtist}
@@ -1566,7 +1586,6 @@ export const App: React.FC = () => {
               onLoginSoundCloud={async () => {
                 try {
                   await api.openSoundcloudAuth();
-                  await api.syncSoundcloudLibrary().catch(() => {});
                   await refreshLibrary();
                   handleRefreshMixes();
                   notify(
@@ -1776,7 +1795,6 @@ export const App: React.FC = () => {
                 setBusySource("yandex");
                 try {
                   await api.connectYandexToken(token);
-                  await api.syncYandexLibrary().catch(() => {});
                   notify("Yandex Music connected");
                   await refreshLibrary();
                 } catch (e) {
@@ -1868,7 +1886,6 @@ export const App: React.FC = () => {
                 setBusySource("vk");
                 try {
                   const st = await api.connectVkWebview();
-                  await api.syncVkLibrary().catch(() => {});
                   notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
                   await refreshLibrary();
                 } catch (e) {
@@ -1881,7 +1898,6 @@ export const App: React.FC = () => {
                 setBusySource("vk");
                 try {
                   const st = await api.connectVkToken(token);
-                  await api.syncVkLibrary().catch(() => {});
                   notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
                   await refreshLibrary();
                 } catch (e) {
@@ -2246,11 +2262,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.4.0"
+        version="0.4.1"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.0" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.1" }));
         }}
       />
       <UpdateModal
@@ -2278,7 +2294,6 @@ export const App: React.FC = () => {
           setBusySource("yandex");
           try {
             const st = await api.connectYandexToken(token);
-            await api.syncYandexLibrary().catch(() => {});
             notify(`Yandex Music connected (${st.accountLabel ?? "OK"})`);
             await refreshLibrary();
           } catch (e) {
@@ -2307,7 +2322,6 @@ export const App: React.FC = () => {
           setBusySource("vk");
           try {
             const st = await api.connectVkWebview();
-            await api.syncVkLibrary().catch(() => {});
             notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
             await refreshLibrary();
           } catch (e) {
@@ -2320,7 +2334,6 @@ export const App: React.FC = () => {
           setBusySource("vk");
           try {
             const st = await api.connectVkToken(token);
-            await api.syncVkLibrary().catch(() => {});
             notify(`VK Music connected (${st.accountLabel ?? "OK"})`);
             await refreshLibrary();
           } catch (e) {
@@ -2345,7 +2358,6 @@ export const App: React.FC = () => {
           setBusySource("soundcloud");
           try {
             await api.openSoundcloudAuth();
-            await api.syncSoundcloudLibrary().catch(() => {});
             await refreshLibrary();
             notify("SoundCloud connected");
           } catch (e) {

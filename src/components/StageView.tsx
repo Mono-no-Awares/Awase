@@ -61,8 +61,7 @@ export const StageView: React.FC<StageViewProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const activeMeta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
-  const recentTracks =
-    recentPlayedProp && recentPlayedProp.length > 0 ? recentPlayedProp : tracks.slice(0, 16);
+  const recentTracks = recentPlayedProp ?? [];
 
   return (
     <div className="space-y-8 pb-8 max-w-[1520px] mx-auto awase-view-enter">
@@ -228,15 +227,6 @@ export const StageView: React.FC<StageViewProps> = ({
       <section>
         <div className="flex items-center justify-between mb-3 px-1">
           <h2 className="font-display text-base font-semibold text-white">{t.recentTracks}</h2>
-          {tracks.length > 16 && (
-            <button
-              type="button"
-              onClick={() => onSelectView("library")}
-              className="text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
-            >
-              {t.seeAll} ({tracks.length})
-            </button>
-          )}
         </div>
 
         <TrackList

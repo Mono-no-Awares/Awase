@@ -103,7 +103,7 @@ const STORAGE_CLOUD_JWT_KEY = "awase_profile_jwt_v1";
 
 const DEFAULT_PRIVACY: PrivacySettings = {
   showLikedTracks: true,
-  showConnectedSources: false,
+  showConnectedSources: true,
   showStats: false,
   hideClaimedHandles: false,
 };
@@ -1091,7 +1091,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   };
 
   const trackCandidates = useMemo(() => {
-    const pool = [...localLikedTracks, ...tracks].filter((tr) => tr.source === "soundcloud");
+    const pool = localLikedTracks.filter((tr) => tr.source === "soundcloud");
     const seen = new Set<string>();
     const unique: Track[] = [];
     for (const tr of pool) {
@@ -3084,13 +3084,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                     en: "Show liked tracks",
                     descRu: "Гости профиля и веб-страницы увидят ваши лайки",
                     descEn: "Visitors can browse your liked tracks in profile and web view",
-                  },
-                  {
-                    key: "showConnectedSources",
-                    ru: "Показывать подключённые сервисы",
-                    en: "Show connected services",
-                    descRu: "Отображать значки ваших подключённых музыкальных платформ",
-                    descEn: "Display badges for your connected music platforms",
                   },
                   {
                     key: "hideClaimedHandles",

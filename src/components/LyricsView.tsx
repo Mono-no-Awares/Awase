@@ -169,11 +169,21 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     setLoading(true);
     setLyrics(null);
 
-    api
-      .getTrackLyrics(currentTrack)
+    const loadWithRetry = async () => {
+      let res = await api.getTrackLyrics(currentTrack);
+      if (!cancelled && !res.instrumental && res.lines.length === 0) {
+        await new Promise((r) => window.setTimeout(r, 450));
+        if (!cancelled) {
+          res = await api.getTrackLyrics(currentTrack);
+        }
+      }
+      return res;
+    };
+
+    loadWithRetry()
       .then((res) => {
         if (!cancelled) {
-          if (res.synced || res.instrumental) {
+          if (res.lines.length > 0 || res.instrumental) {
             lyricsMemCacheRef.current.set(currentTrack.id, res);
           }
           setLyrics(res);

@@ -279,7 +279,7 @@ pub fn update_presence(opts: DiscordPresencePayload) {
             "state": "Idle · Awase Player",
             "assets": {
                 "large_image": AWASE_ICON_URL,
-                "large_text": "Awase Music Player"
+                "large_text": format!("Awase v{}", env!("CARGO_PKG_VERSION"))
             }
         })
     } else {
@@ -347,12 +347,13 @@ pub fn update_presence(opts: DiscordPresencePayload) {
             }
         };
 
+        let app_ver = format!("Awase v{}", env!("CARGO_PKG_VERSION"));
         let large_text = if opts.rpc_style == "audiophile" && !album_str.is_empty() {
-            format!("{} · {}", album_str, pretty_source(&opts.source))
+            format!("{} · {} · {}", album_str, pretty_source(&opts.source), app_ver)
         } else if !album_str.is_empty() {
-            album_str.to_string()
+            format!("{} · {}", album_str, app_ver)
         } else {
-            "Awase Player".to_string()
+            app_ver
         };
 
         let mut act = json!({

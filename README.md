@@ -153,7 +153,7 @@ Special thanks to everyone who helped test builds, hunt down bugs, and polish Aw
 - **[Estate Agalarov](https://github.com/wantedbygod)**
 - **[redrawe](https://github.com/rrawe)**
 - **warcry**
-- **lollita**
+- **lolitta**
 
 ---
 

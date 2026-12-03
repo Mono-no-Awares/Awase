@@ -1374,6 +1374,8 @@ pub async fn get_artist_tracks(
 
 static CF_BYPASS_ENABLED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(true);
+static AUTO_USE_CF_WORKER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_cf_bypass_state(enabled: bool) {
     CF_BYPASS_ENABLED.store(enabled, std::sync::atomic::Ordering::Relaxed);
@@ -1401,6 +1403,15 @@ pub async fn profile_api_request(
     token: Option<String>,
     body: Option<String>,
 ) -> Result<(u16, String), String> {
+    let url = if AUTO_USE_CF_WORKER.load(std::sync::atomic::Ordering::Relaxed) {
+        if let Some(rest) = url.strip_prefix("https://awase.duckdns.org") {
+            format!("https://awase-profiles.awase-music.workers.dev{}", rest)
+        } else {
+            url
+        }
+    } else {
+        url
+    };
     let parsed: Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
     let host = parsed.host_str().unwrap_or("").to_string();
 
@@ -1424,10 +1435,11 @@ pub async fn profile_api_request(
         if let Some(r) = range_opt {
             req = req.header("X-Awase-Range", r);
         }
+        let timeout_secs = if m.eq_ignore_ascii_case("GET") { 6 } else { 10 };
         let resp = req
             .header("User-Agent", "Awase/1.0")
             .header("Accept-Encoding", "identity")
-            .timeout(std::time::Duration::from_secs(12))
+            .timeout(std::time::Duration::from_secs(timeout_secs))
             .send()
             .await
             .map_err(|e| e.to_string())?;
@@ -1453,6 +1465,23 @@ pub async fn profile_api_request(
     static LAST_GOOD_CF_IP: std::sync::OnceLock<parking_lot::Mutex<Option<[u8; 4]>>> =
         std::sync::OnceLock::new();
     let cached_slot = LAST_GOOD_CF_IP.get_or_init(|| parking_lot::Mutex::new(None));
+
+    if host.ends_with(".workers.dev") {
+        if let Ok((st, _, bytes)) = send_raw(
+            state.http.clone(),
+            url.clone(),
+            method.clone(),
+            token.clone(),
+            body.clone(),
+            None,
+        )
+        .await
+        {
+            if st != 403 {
+                return Ok((st, String::from_utf8_lossy(&bytes).into_owned()));
+            }
+        }
+    }
 
     if host.ends_with(".workers.dev")
         && CF_BYPASS_ENABLED.load(std::sync::atomic::Ordering::Relaxed)
@@ -1502,7 +1531,61 @@ pub async fn profile_api_request(
             }
         }
 
-        if winner.is_none() {
+        if winner.is_none() && !is_get {
+            let bypass = crate::providers::bypass_client(&state.http);
+            if let Ok((st, _, bytes)) = send_raw(
+                bypass,
+                url.clone(),
+                method.clone(),
+                token.clone(),
+                body.clone(),
+                None,
+            )
+            .await
+            {
+                if st != 403 {
+                    return Ok((st, String::from_utf8_lossy(&bytes).into_owned()));
+                }
+            }
+            for ip in cf_ips {
+                if let Some(cf_client) = make_cf_client(*ip) {
+                    if let Ok((st, _, bytes)) = send_raw(
+                        cf_client,
+                        url.clone(),
+                        method.clone(),
+                        token.clone(),
+                        body.clone(),
+                        None,
+                    )
+                    .await
+                    {
+                        if st != 403 {
+                            *cached_slot.lock() = Some(*ip);
+                            return Ok((st, String::from_utf8_lossy(&bytes).into_owned()));
+                        }
+                    }
+                }
+            }
+            if let Some(rest) = url.strip_prefix("https://awase-profiles.awase-music.workers.dev") {
+                let direct_url = format!("https://awase.duckdns.org{}", rest);
+                if let Ok((st, _, bytes)) = send_raw(
+                    state.http.clone(),
+                    direct_url,
+                    method.clone(),
+                    token.clone(),
+                    body.clone(),
+                    None,
+                )
+                .await
+                {
+                    AUTO_USE_CF_WORKER.store(false, std::sync::atomic::Ordering::Relaxed);
+                    return Ok((st, String::from_utf8_lossy(&bytes).into_owned()));
+                }
+            }
+            return Err("Profile server unreachable".to_string());
+        }
+
+        if winner.is_none() && is_get {
             let mut set: tokio::task::JoinSet<(
                 Option<[u8; 4]>,
                 reqwest::Client,
@@ -1646,8 +1729,9 @@ pub async fn profile_api_request(
                 None
             };
             if let Some(fallback) = alt_url {
+                let fallback_is_cf = fallback.contains(".workers.dev");
                 if let Ok((status, _, bytes)) = send_raw(
-                    crate::providers::bypass_client(&state.http),
+                    state.http.clone(),
                     fallback,
                     method,
                     token,
@@ -1656,6 +1740,7 @@ pub async fn profile_api_request(
                 )
                 .await
                 {
+                    AUTO_USE_CF_WORKER.store(fallback_is_cf, std::sync::atomic::Ordering::Relaxed);
                     return Ok((status, String::from_utf8_lossy(&bytes).into_owned()));
                 }
             }

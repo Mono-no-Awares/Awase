@@ -15,32 +15,57 @@ import {
 interface MiniPlayerProps {
   language: AppLanguage;
   currentTrack: Track | null;
+  queue?: Track[];
+  queueIndex?: number;
   telemetry: AudioTelemetry;
   coverPalette: CoverPalette;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
   onToggleLike: (trackId: string) => void;
+  onPlayTrack?: (track: Track, list: Track[]) => void;
   onExpand: () => void;
+}
+
+function fmtMiniDur(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${rem.toString().padStart(2, "0")}`;
 }
 
 export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   language,
   currentTrack,
+  queue = [],
+  queueIndex = 0,
   telemetry,
   coverPalette,
   onTogglePlay,
   onPrev,
   onNext,
   onToggleLike,
+  onPlayTrack,
   onExpand,
 }) => {
+  const isRu = language === "ru";
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
   const [hovered, setHovered] = useState(false);
-  const [docked, setDocked] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [fullscreenMode, setFullscreenMode] = useState(false);
-  const collapseTimerRef = useRef<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showQueue, setShowQueue] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("awase_mini_show_queue") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [showSpectrum, setShowSpectrum] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("awase_mini_show_spectrum") !== "0";
+    } catch {
+      return true;
+    }
+  });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const vizRef = useRef({
     spectrum: telemetry.spectrum,
@@ -135,134 +160,13 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   }, []);
 
   const edgeIntensity = telemetry.isPlaying ? 0.45 + telemetry.peak * 0.55 : 0.15;
+  const panelExpanded = settingsOpen || showQueue;
 
   useEffect(() => {
-    if (collapseTimerRef.current !== null) {
-      window.clearTimeout(collapseTimerRef.current);
-      collapseTimerRef.current = null;
-    }
-    if (!docked) {
-      setCollapsed(false);
-      return;
-    }
-    if (hovered) {
-      setCollapsed(false);
-      api.setMiniPlayerDock(true, true).catch(() => {});
-    } else {
-      collapseTimerRef.current = window.setTimeout(() => {
-        setCollapsed(true);
-        api.setMiniPlayerDock(true, false).catch(() => {});
-      }, 1800);
-    }
-    return () => {
-      if (collapseTimerRef.current !== null) {
-        window.clearTimeout(collapseTimerRef.current);
-        collapseTimerRef.current = null;
-      }
-    };
-  }, [docked, hovered]);
+    api.setMiniPlayerSize(404, panelExpanded ? 316 : 78).catch(() => {});
+  }, [panelExpanded]);
 
-  useEffect(() => {
-    if (!(docked && collapsed)) {
-      setFullscreenMode(false);
-      api.setMiniPlayerIgnoreCursor(false).catch(() => {});
-      return;
-    }
-    let cancelled = false;
-    const checkFs = () => {
-      api
-        .isForegroundFullscreen()
-        .then((isFs) => {
-          if (cancelled) return;
-          setFullscreenMode(isFs);
-          api.setMiniPlayerIgnoreCursor(isFs).catch(() => {});
-        })
-        .catch(() => {});
-    };
-    checkFs();
-    const id = window.setInterval(checkFs, 450);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-      api.setMiniPlayerIgnoreCursor(false).catch(() => {});
-    };
-  }, [docked, collapsed]);
-
-  useEffect(() => {
-    if (!(docked && collapsed && fullscreenMode)) return;
-    let cancelled = false;
-    const id = window.setInterval(() => {
-      api
-        .pollFullscreenArrowKeys()
-        .then((dir) => {
-          if (cancelled) return;
-          if (dir === -1) onPrev();
-          else if (dir === 1) onNext();
-        })
-        .catch(() => {});
-    }, 90);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [docked, collapsed, fullscreenMode, onPrev, onNext]);
-
-  if (docked && collapsed) {
-    return (
-      <div
-        onMouseEnter={() => {
-          if (fullscreenMode) return;
-          setHovered(true);
-          setCollapsed(false);
-          api.setMiniPlayerDock(true, true).catch(() => {});
-        }}
-        className="relative h-screen w-screen bg-[#07070B]/95 text-white flex flex-col justify-between overflow-hidden select-none cursor-pointer"
-        style={{
-          backgroundImage: `radial-gradient(circle at 50% 0%, ${coverPalette.glow}, transparent 75%)`,
-          boxShadow: `inset 0 -1px 0 rgba(255,255,255,0.12), inset 1px 0 0 rgba(255,255,255,0.08), inset -1px 0 0 rgba(255,255,255,0.08)`,
-        }}
-      >
-        <div
-          className={`flex-1 flex items-center gap-2 min-h-0 ${
-            fullscreenMode ? "justify-between px-2.5" : "justify-center px-3"
-          }`}
-        >
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${telemetry.isPlaying ? "animate-pulse" : "opacity-50"}`}
-              style={{
-                background: coverPalette.primary,
-                boxShadow: telemetry.isPlaying ? `0 0 8px ${coverPalette.primary}` : "none",
-              }}
-            />
-            <span className="text-[10.5px] font-medium text-white/90 truncate tracking-tight">
-              {currentTrack ? `${currentTrack.title} · ${currentTrack.artist}` : "Awase"}
-            </span>
-          </div>
-          {fullscreenMode && (
-            <div className="flex items-center gap-1 shrink-0 text-[9.5px] font-mono text-white/75">
-              <span className="px-1 py-[1px] rounded bg-white/[0.1] border border-white/[0.14] leading-none">
-                ←
-              </span>
-              <span className="px-1 py-[1px] rounded bg-white/[0.1] border border-white/[0.14] leading-none">
-                →
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="h-[2.5px] w-full bg-white/[0.08] shrink-0">
-          <div
-            className="h-full transition-[width] duration-150 ease-out"
-            style={{
-              width: `${progress}%`,
-              background: `linear-gradient(90deg, ${coverPalette.primary}, ${coverPalette.secondary})`,
-              boxShadow: `0 0 10px ${coverPalette.primary}`,
-            }}
-          />
-        </div>
-      </div>
-    );
-  }
+  const upcomingTracks = queue.slice(queueIndex + 1, queueIndex + 20);
 
   return (
     <div
@@ -291,7 +195,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
 
       <div
         data-tauri-drag-region
-        className="flex-1 flex items-center justify-between gap-3 px-3.5 min-h-0"
+        className="h-[74px] shrink-0 flex items-center justify-between gap-2.5 px-3.5"
       >
         <div data-tauri-drag-region className="flex items-center gap-2.5 min-w-0 flex-1">
           <div
@@ -334,20 +238,22 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
         </div>
 
         <div className="relative flex items-center shrink-0">
-          <div
-            data-tauri-drag-region
-            className={`flex items-center px-1 transition-all duration-200 ${
-              hovered || !telemetry.isPlaying
-                ? "opacity-0 scale-90 pointer-events-none w-0 px-0 overflow-hidden"
-                : "opacity-100 scale-100"
-            }`}
-          >
-            <canvas ref={canvasRef} className="w-[72px] h-[26px] block pointer-events-none" />
-          </div>
+          {showSpectrum && (
+            <div
+              data-tauri-drag-region
+              className={`flex items-center px-1 transition-all duration-200 ${
+                hovered || !telemetry.isPlaying || settingsOpen
+                  ? "opacity-0 scale-90 pointer-events-none w-0 px-0 overflow-hidden"
+                  : "opacity-100 scale-100"
+              }`}
+            >
+              <canvas ref={canvasRef} className="w-[72px] h-[26px] block pointer-events-none" />
+            </div>
+          )}
 
           <div
             className={`flex items-center gap-0.5 transition-all duration-200 ${
-              hovered || !telemetry.isPlaying
+              hovered || !telemetry.isPlaying || settingsOpen || !showSpectrum
                 ? "opacity-100 scale-100"
                 : "opacity-0 scale-90 pointer-events-none w-0 overflow-hidden"
             }`}
@@ -392,38 +298,31 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => {
-                const next = !docked;
-                setDocked(next);
-                setCollapsed(false);
-                api.setMiniPlayerDock(next, true).catch(() => {});
-              }}
-              aria-label={language === "ru" ? "Закрепить сверху" : "Pin to top edge"}
+              onClick={() => setSettingsOpen((v) => !v)}
+              aria-label={isRu ? "Настройки мини-плеера" : "Mini player settings"}
               className={`p-1.5 rounded-full transition-colors cursor-pointer ml-0.5 ${
-                docked
+                settingsOpen
                   ? "text-cyanpulse bg-white/[0.12]"
                   : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
               }`}
             >
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <line x1="12" y1="17" x2="12" y2="22" />
-                <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="4" y1="21" x2="4" y2="14" />
+                <line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" />
+                <line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="1" y1="14" x2="7" y2="14" />
+                <line x1="9" y1="8" x2="15" y2="8" />
+                <line x1="17" y1="16" x2="23" y2="16" />
               </svg>
             </button>
             <button
               type="button"
               onClick={onExpand}
               aria-label="Expand window"
-              className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer ml-0.5"
+              className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
             >
               <svg
                 width="14"
@@ -445,7 +344,106 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
         </div>
       </div>
 
-      <div className="relative h-[3px] w-full bg-white/[0.08] shrink-0">
+      {settingsOpen && (
+        <div className="flex-1 min-h-0 border-t border-white/[0.08] px-3.5 py-2.5 space-y-2 overflow-y-auto awase-scroll-thin bg-black/35">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+              {isRu ? "Настройки мини-плеера" : "Mini Player Settings"}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !showQueue;
+              setShowQueue(next);
+              try {
+                localStorage.setItem("awase_mini_show_queue", next ? "1" : "0");
+              } catch {}
+            }}
+            className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.07] text-left cursor-pointer"
+          >
+            <div>
+              <div className="text-xs font-medium text-white">
+                {isRu ? "Показывать очередь" : "Show Queue"}
+              </div>
+              <div className="text-[10.5px] text-white/45">
+                {isRu ? "Список следующих треков прямо в мини-плеере" : "Display upcoming tracks inside mini player"}
+              </div>
+            </div>
+            <span className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${showQueue ? "bg-cyanpulse" : "bg-white/20"}`}>
+              <span className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${showQueue ? "translate-x-3.5" : "translate-x-0"}`} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !showSpectrum;
+              setShowSpectrum(next);
+              try {
+                localStorage.setItem("awase_mini_show_spectrum", next ? "1" : "0");
+              } catch {}
+            }}
+            className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.07] text-left cursor-pointer"
+          >
+            <div>
+              <div className="text-xs font-medium text-white">
+                {isRu ? "Живой спектр" : "Live Spectrum"}
+              </div>
+              <div className="text-[10.5px] text-white/45">
+                {isRu ? "Анимация частот при воспроизведении" : "Animated frequency bars during playback"}
+              </div>
+            </div>
+            <span className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${showSpectrum ? "bg-cyanpulse" : "bg-white/20"}`}>
+              <span className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${showSpectrum ? "translate-x-3.5" : "translate-x-0"}`} />
+            </span>
+          </button>
+        </div>
+      )}
+
+      {!settingsOpen && showQueue && (
+        <div className="flex-1 min-h-0 border-t border-white/[0.08] px-3 py-2 flex flex-col bg-black/30">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wider text-white/45 px-1 pb-1.5 flex items-center justify-between shrink-0">
+            <span>{isRu ? "Очередь" : "Queue"}</span>
+            <span className="tabular-nums text-white/35">{upcomingTracks.length}</span>
+          </div>
+          {upcomingTracks.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-xs text-white/35">
+              {isRu ? "Очередь пуста" : "Queue is empty"}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto awase-scroll-thin space-y-0.5 pr-1">
+              {upcomingTracks.map((tr) => (
+                <button
+                  key={tr.id}
+                  type="button"
+                  onClick={() => onPlayTrack?.(tr, queue)}
+                  className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-white/[0.08] text-left transition-colors cursor-pointer group"
+                >
+                  <div className="min-w-0 flex-1 flex items-center gap-1.5 truncate">
+                    <span className="text-xs font-medium text-white truncate">{tr.title}</span>
+                    <span className="text-[11px] text-white/40 truncate">· {tr.artist}</span>
+                  </div>
+                  <span className="text-[11px] font-mono text-white/40 tabular-nums shrink-0">
+                    {fmtMiniDur(tr.durationMs)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div
+        onClick={(e) => {
+          if (duration <= 0) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          api.seekPlayback(Math.floor(ratio * duration)).catch(() => {});
+        }}
+        className="relative h-[4px] w-full bg-white/[0.08] shrink-0 cursor-pointer"
+      >
         <div
           className="h-full transition-[width] duration-150 ease-out"
           style={{

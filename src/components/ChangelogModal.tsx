@@ -11,31 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Кроп аватара и баннера + новый бейдж aura monster",
-    desc: "Перед загрузкой аватара и баннера теперь открывается интерактивная обрезка с перетаскиванием и зумом. Добавлен зелёный бейдж aura monster, а ник по умолчанию в новых профилях — Awase Listener.",
+    title: "Новый бейдж OG (Top 100), автопроверка обновлений и бэкап статистики",
+    desc: "Первые 100 пользователей Awase (UID <= 100) получают золотой бейдж OG. Добавлена фоновая проверка обновлений каждую минуту и сохранение локальной статистики прослушиваний в экспорт/импорт настроек.",
   },
   {
-    title: "Трей, автозапуск и импорт плейлистов SoundCloud",
-    desc: "В настройках появились тумблеры сворачивания в трей при закрытии и автозапуска с Windows, а также импорт любых плейлистов SoundCloud по ссылке.",
+    title: "Автоустановка yt-dlp / FFmpeg, фиксы трея и Discord RPC",
+    desc: "YouTube Music и экспорт треков в MP3/FLAC/OGG теперь автоматически скачивают yt-dlp и FFmpeg. Исправлен баг закрытия приложения при входе в VK, обновлён логотип в Discord RPC и добавлен Мини-плеер в меню трея.",
   },
   {
-    title: "Профили только через SoundCloud и фиксы обложек",
-    desc: "Авторизация профилей привязана только к SoundCloud с понятным онбордингом. Исправлено отображение чужих аватарок, обложек треков и снижено потребление памяти кэшем.",
+    title: "Прокачанный Мини-плеер, Профиль и UI",
+    desc: "В Мини-плеере появились встроенные настройки и очередь треков, восстановлено скрытие кнопок при отведении курсора. В профиле: кнопка сохранения имени и био, подсказки настроек, приватность коллекции юзернеймов и отключение автоплея гимна.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Avatar & Banner Cropper + New aura monster Badge",
-    desc: "Crop and zoom avatars and banners interactively before saving. Added the green aura monster badge and set default profile display name to Awase Listener.",
+    title: "New OG Badge (Top 100), 1-Min Auto-Update Check & Stats Backup",
+    desc: "First 100 Awase users (UID <= 100) automatically receive the gold OG badge. Added lightweight 1-minute background update checks and local listening history in Settings export/import.",
   },
   {
-    title: "Tray Close Toggle, Windows Autostart & SoundCloud Playlist Import",
-    desc: "Added Settings toggles for minimize-to-tray on close and Windows startup launch, plus direct SoundCloud playlist URL import.",
+    title: "Auto-Install yt-dlp & FFmpeg, Tray & Discord RPC Fixes",
+    desc: "YouTube Music playback and MP3/FLAC/OGG track export now auto-install yt-dlp and FFmpeg. Fixed VK sign-in closing the app with tray mode enabled, refreshed Discord RPC icon, and added Mini Player to tray menu.",
   },
   {
-    title: "SoundCloud-Only Profiles & Cover Loading Fixes",
-    desc: "Profile auth now uses SoundCloud exclusively with a clear onboarding screen. Fixed remote avatar bleed, track cover fallback loading, and bounded cover cache memory.",
+    title: "Mini Player Queue & Settings, Profile Polish & UI Fixes",
+    desc: "Added built-in settings and queue view to Mini Player with proper hover-reveal controls. Added explicit Identity save button, hover descriptions, Username Vault privacy lock, and profile anthem autoplay toggle.",
   },
 ];
 

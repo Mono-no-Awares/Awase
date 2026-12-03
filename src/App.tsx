@@ -311,18 +311,45 @@ export const App: React.FC = () => {
     api.saveUiPrefs(json).catch(() => {});
   }, [preferences]);
 
+  const notifiedUpdateTagRef = useRef<string | null>(null);
+  const autoSyncedScRef = useRef(false);
+
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const check = () => {
       api
         .checkForUpdates()
         .then((res) => {
           setUpdateInfo(res);
-          if (res.hasUpdate) setUpdateModalOpen(true);
+          if (res.hasUpdate && notifiedUpdateTagRef.current !== res.latestVersion) {
+            notifiedUpdateTagRef.current = res.latestVersion;
+            setUpdateModalOpen(true);
+          }
         })
         .catch(() => {});
-    }, 1200);
-    return () => window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(check, 1200);
+    const interval = window.setInterval(check, 60_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
   }, []);
+
+  useEffect(() => {
+    const scConnected = statuses.some((s) => s.source === "soundcloud" && s.connected);
+    if (!scConnected || autoSyncedScRef.current) return;
+    autoSyncedScRef.current = true;
+    const t = window.setTimeout(() => {
+      api
+        .syncSoundcloudLibrary()
+        .then(() => api.getLibraryTracks())
+        .then((fresh) => {
+          setTracks(fresh);
+        })
+        .catch(() => {});
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, [statuses]);
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -536,7 +563,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.4.6") {
+        if (seenVer !== "0.4.7") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -1423,17 +1450,32 @@ export const App: React.FC = () => {
     } catch {}
   }, []);
 
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen("tray-open-mini-player", () => {
+      void toggleMiniPlayer(true);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, [toggleMiniPlayer]);
+
   if (miniPlayer) {
     return (
       <MiniPlayer
         language={preferences.language}
         currentTrack={currentTrack}
+        queue={queue}
+        queueIndex={currentTrack ? Math.max(0, queue.findIndex((t) => t.id === currentTrack.id)) : 0}
         telemetry={telemetry}
         coverPalette={activePalette}
         onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={() => void handleNext()}
         onToggleLike={handleToggleLike}
+        onPlayTrack={handlePlayTrack}
         onExpand={() => void toggleMiniPlayer(false)}
       />
     );
@@ -1722,6 +1764,7 @@ export const App: React.FC = () => {
               coverPalette={activePalette}
               remoteTarget={profileTarget}
               ownProfileNonce={ownProfileNonce}
+              anthemAutoplay={preferences.profileAnthemAutoplay !== false}
               onOpenLeaderboard={() => setActiveView("leaderboard")}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
@@ -2468,11 +2511,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.4.6"
+        version="0.4.7"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.6" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.7" }));
         }}
       />
       <UpdateModal

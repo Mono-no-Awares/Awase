@@ -603,6 +603,14 @@ pub fn set_mini_player_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(),
 }
 
 #[tauri::command]
+pub fn set_mini_player_size(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_size(tauri::LogicalSize::new(width.max(240.0), height.max(68.0)));
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn is_foreground_fullscreen() -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -1753,6 +1761,8 @@ struct UserBackup {
     #[serde(default)]
     tracks: Vec<Track>,
     playlists: Vec<(Playlist, Vec<Track>)>,
+    #[serde(default)]
+    listening_history: Vec<crate::db::ListeningHistoryEntry>,
 }
 
 #[tauri::command]
@@ -1793,6 +1803,8 @@ pub fn export_user_backup(state: State<'_, AppState>, file_path: String) -> Resu
         playlists.push((pl, pl_tracks));
     }
 
+    let listening_history = state.db.get_listening_history()?;
+
     let backup = UserBackup {
         ui_prefs,
         volume,
@@ -1812,6 +1824,7 @@ pub fn export_user_backup(state: State<'_, AppState>, file_path: String) -> Resu
         credentials,
         tracks,
         playlists,
+        listening_history,
     };
 
     let json = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
@@ -1924,6 +1937,10 @@ pub fn import_user_backup(
         for t in pl_tracks {
             let _ = state.db.add_track_to_playlist(&pl.id, &t);
         }
+    }
+
+    if !backup.listening_history.is_empty() {
+        let _ = state.db.import_listening_history(&backup.listening_history);
     }
 
     Ok(backup.ui_prefs)
@@ -2706,6 +2723,12 @@ pub async fn export_track_audio(
     }
     let dest_str = dest_buf.to_string_lossy().to_string();
 
+    let ffmpeg_bin = if fmt != "original" && src_ext != target_ext && target_ext != "wav" {
+        Some(providers::ensure_ffmpeg(&state.http).await?)
+    } else {
+        None
+    };
+
     tokio::task::spawn_blocking(move || -> Result<(), String> {
         if fmt == "original" || src_ext == target_ext {
             std::fs::copy(&src_path, &dest_buf).map_err(|e| e.to_string())?;
@@ -2714,22 +2737,15 @@ pub async fn export_track_audio(
         if target_ext == "wav" {
             return write_wav_from_audio(&src_path, &dest_buf);
         }
-        let mut cmd = std::process::Command::new("ffmpeg");
+        let ffmpeg_exe = ffmpeg_bin.unwrap_or_else(|| PathBuf::from("ffmpeg"));
+        let mut cmd = std::process::Command::new(&ffmpeg_exe);
         cmd.arg("-y").arg("-i").arg(&src_path).arg(&dest_buf);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
-        let status = cmd.status().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                format!(
-                    "Converting .{src_ext} to .{target_ext} requires ffmpeg in PATH (use WAV or Original instead)"
-                )
-            } else {
-                e.to_string()
-            }
-        })?;
+        let status = cmd.status().map_err(|e| e.to_string())?;
         if !status.success() {
             return Err(format!("ffmpeg exited with status {}", status));
         }

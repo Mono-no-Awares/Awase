@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const DEFAULT_DISCORD_APP_ID: &str = "1575483583013982429";
 const AWASE_ICON_URL: &str =
-    "https://raw.githubusercontent.com/Mono-no-Awares/Awase/main/src-tauri/icons/icon.png?v=0.4.1";
+    "https://raw.githubusercontent.com/Mono-no-Awares/Awase/main/src-tauri/icons/icon.png?v=0.4.7";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -385,6 +385,7 @@ pub fn update_presence(opts: DiscordPresencePayload) {
             .filter(|u| u.starts_with("https://") && u.len() < 512)
         {
             act["assets"]["large_image"] = json!(url);
+            act["assets"]["small_image"] = json!(AWASE_ICON_URL);
         } else {
             act["assets"]["large_image"] = json!(AWASE_ICON_URL);
         }

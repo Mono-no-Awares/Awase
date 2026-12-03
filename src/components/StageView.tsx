@@ -107,10 +107,10 @@ export const StageView: React.FC<StageViewProps> = ({
               >
                 {currentTrack ? `${t.nowPlaying} · ${activeMeta.name}` : "Awase"}
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight truncate">
+              <h1 className="font-display text-lg sm:text-2xl lg:text-3xl font-bold text-white tracking-tight leading-snug line-clamp-2">
                 {currentTrack ? currentTrack.title : t.welcomeTitle}
               </h1>
-              <p className="text-sm text-slate-200 mt-1 truncate">
+              <p className="text-xs sm:text-sm text-slate-200 mt-1 leading-relaxed line-clamp-2">
                 {currentTrack ? currentTrack.artist : t.welcomeSubtitle}
               </p>
             </div>
@@ -177,7 +177,11 @@ export const StageView: React.FC<StageViewProps> = ({
           {SOURCE_ORDER.map((sourceId) => {
             const meta = SOURCE_META[sourceId];
             const status = statuses.find((s) => s.source === sourceId);
-            const count = tracks.filter((tItem) => tItem.source === sourceId).length;
+            const count = tracks.filter((tItem) =>
+              sourceId === "local"
+                ? tItem.source === "local"
+                : tItem.source === sourceId && tItem.liked
+            ).length;
             const connected = status?.connected ?? false;
             const subtitle =
               count > 0

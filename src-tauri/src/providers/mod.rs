@@ -155,3 +155,176 @@ pub async fn download_to_cache(
     }
     Ok(target)
 }
+
+fn awase_bin_dir() -> Result<PathBuf, String> {
+    let local_app = std::env::var("LOCALAPPDATA")
+        .or_else(|_| std::env::var("USERPROFILE").map(|p| format!("{}\\AppData\\Local", p)))
+        .map_err(|_| "LOCALAPPDATA not set".to_string())?;
+    let dir = PathBuf::from(local_app).join("Awase").join("bin");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn command_works(program: &Path, arg: &str) -> bool {
+    let mut cmd = std::process::Command::new(program);
+    cmd.arg(arg);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    cmd.output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+fn build_tool_download_client(fallback: &Client) -> Client {
+    let mut builder = Client::builder()
+        .user_agent("Awase-Player/0.4")
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(300));
+    if crate::dpi_bypass::get_mode() == crate::dpi_bypass::MODE_PROXY {
+        let u = crate::dpi_bypass::get_proxy_url();
+        if !u.is_empty() {
+            if let Ok(p) = reqwest::Proxy::all(&u) {
+                builder = builder.proxy(p);
+            }
+        }
+    } else if crate::dpi_bypass::get_mode() == crate::dpi_bypass::MODE_DPI {
+        let port = crate::dpi_bypass::get_local_port();
+        if port > 0 {
+            if let Ok(p) = reqwest::Proxy::all(format!("socks5h://127.0.0.1:{}", port)) {
+                builder = builder.proxy(p);
+            }
+        }
+    }
+    builder.build().unwrap_or_else(|_| fallback.clone())
+}
+
+pub async fn ensure_ytdlp(client: &Client) -> Result<PathBuf, String> {
+    let bin_dir = awase_bin_dir()?;
+    let target = bin_dir.join("yt-dlp.exe");
+    if target.exists() && std::fs::metadata(&target).map(|m| m.len() > 100_000).unwrap_or(false) {
+        return Ok(target);
+    }
+    if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+        let legacy = PathBuf::from(local_app)
+            .join("Programs")
+            .join("AwaseBuildTools")
+            .join("yt-dlp")
+            .join("yt-dlp.exe");
+        if legacy.exists() {
+            return Ok(legacy);
+        }
+    }
+    let path_bin = PathBuf::from("yt-dlp");
+    if command_works(&path_bin, "--version") {
+        return Ok(path_bin);
+    }
+
+    let dl_client = build_tool_download_client(client);
+    let resp = dl_client
+        .get("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe")
+        .send()
+        .await
+        .map_err(|e| format!("Failed to download yt-dlp: {}", e))?;
+    if !resp.status().is_success() {
+        return Err(format!("Failed to download yt-dlp: HTTP {}", resp.status()));
+    }
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed to read yt-dlp binary: {}", e))?;
+    if bytes.len() < 100_000 {
+        return Err("Downloaded yt-dlp binary is invalid".to_string());
+    }
+    let tmp = bin_dir.join(format!("yt-dlp.exe.{}.part", std::process::id()));
+    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+    let _ = std::fs::rename(&tmp, &target);
+    if !target.exists() {
+        std::fs::write(&target, &bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(target)
+}
+
+pub async fn ensure_ffmpeg(client: &Client) -> Result<PathBuf, String> {
+    let bin_dir = awase_bin_dir()?;
+    let target = bin_dir.join("ffmpeg.exe");
+    if target.exists() && std::fs::metadata(&target).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+        return Ok(target);
+    }
+    let path_bin = PathBuf::from("ffmpeg");
+    if command_works(&path_bin, "-version") {
+        return Ok(path_bin);
+    }
+
+    let dl_client = build_tool_download_client(client);
+    let resp = dl_client
+        .get("https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip")
+        .send()
+        .await
+        .map_err(|e| format!("Failed to download ffmpeg: {}", e))?;
+    if !resp.status().is_success() {
+        return Err(format!("Failed to download ffmpeg: HTTP {}", resp.status()));
+    }
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed to read ffmpeg archive: {}", e))?;
+    if bytes.len() < 5_000_000 {
+        return Err("Downloaded ffmpeg archive is invalid".to_string());
+    }
+
+    let zip_path = bin_dir.join(format!("ffmpeg.{}.zip", std::process::id()));
+    let extract_dir = bin_dir.join(format!("ffmpeg_tmp_{}", std::process::id()));
+    std::fs::write(&zip_path, &bytes).map_err(|e| e.to_string())?;
+
+    let zp = zip_path.clone();
+    let ed = extract_dir.clone();
+    let tgt = target.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let _ = std::fs::remove_dir_all(&ed);
+        std::fs::create_dir_all(&ed).map_err(|e| e.to_string())?;
+        let mut tar_cmd = std::process::Command::new("tar");
+        tar_cmd.args(["-xf"]).arg(&zp).arg("-C").arg(&ed);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            tar_cmd.creation_flags(0x08000000);
+        }
+        let tar_ok = tar_cmd.status().map(|s| s.success()).unwrap_or(false);
+        if !tar_ok {
+            let mut ps = std::process::Command::new("powershell");
+            ps.args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+                    zp.to_string_lossy().replace('\'', "''"),
+                    ed.to_string_lossy().replace('\'', "''")
+                ),
+            ]);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                ps.creation_flags(0x08000000);
+            }
+            let ps_status = ps.status().map_err(|e| format!("Failed to extract ffmpeg: {}", e))?;
+            if !ps_status.success() {
+                return Err("Failed to extract ffmpeg archive".to_string());
+            }
+        }
+        let found = walkdir::WalkDir::new(&ed)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case("ffmpeg.exe"))
+            .map(|e| e.into_path())
+            .ok_or_else(|| "ffmpeg.exe not found in archive".to_string())?;
+        std::fs::copy(&found, &tgt).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_dir_all(&ed);
+        let _ = std::fs::remove_file(&zp);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    Ok(target)
+}

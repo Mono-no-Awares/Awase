@@ -958,7 +958,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-white">
                     {preferences.language === "ru"
-                      ? "Раздел «Статистика» (Stats)"
+                      ? "Раздел «Статистика»"
                       : "Stats & Galaxy Map"}
                   </div>
                   <div className="text-[11px] text-slate-400">
@@ -984,6 +984,41 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   <span
                     className={`w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${
                       preferences.wrappedEnabled !== false ? "translate-x-4" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-white">
+                    {preferences.language === "ru"
+                      ? "Автовоспроизведение гимна профиля"
+                      : "Auto-play profile anthem"}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {preferences.language === "ru"
+                      ? "Автоматически запускать закреплённый трек при открытии чужого профиля"
+                      : "Automatically play pinned anthem track when opening someone's profile"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={preferences.profileAnthemAutoplay !== false}
+                  onClick={() =>
+                    onUpdatePreferences({
+                      ...preferences,
+                      profileAnthemAutoplay: preferences.profileAnthemAutoplay === false,
+                    })
+                  }
+                  className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 flex items-center shrink-0 cursor-pointer ${
+                    preferences.profileAnthemAutoplay !== false ? "bg-cyanpulse" : "bg-white/[0.18]"
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${
+                      preferences.profileAnthemAutoplay !== false ? "translate-x-4" : "translate-x-0"
                     }`}
                   />
                 </button>
@@ -1816,7 +1851,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.4.6"}
+                v{updateInfo?.currentVersion ?? "0.4.7"}
               </span>
               {updateInfo && (
                 <span

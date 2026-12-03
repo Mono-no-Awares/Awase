@@ -305,6 +305,24 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                               <span>aura monster</span>
                             </span>
                           )}
+                          {p.badges?.includes("og") && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[9.5px] font-bold text-amber-200 shrink-0">
+                              <svg
+                                width="9"
+                                height="9"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M6 3h12l4 6-10 12L2 9l4-6z" fill="currentColor" fillOpacity="0.2" />
+                              </svg>
+                              <span>OG</span>
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] font-mono text-slate-400 truncate">
                           {p.handle ? `@${p.handle}` : `UID #${p.uid}`}

@@ -138,7 +138,7 @@ export const TRANSLATIONS: Record<
     searchPlaceholder: "Поиск треков, артистов или @ник / #uid...",
     welcomeTitle: "Вся твоя музыка в одном потоке",
     welcomeSubtitle:
-      "Локальные файлы, Яндекс Музыка, Spotify и SoundCloud в едином проигрывателе.",
+      "Локальные файлы, SoundCloud, Яндекс Музыка, VK и YouTube Music в одном окне.",
     nowPlaying: "Сейчас играет",
     addFolder: "Добавить папку",
     connectServices: "Подключить сервисы",

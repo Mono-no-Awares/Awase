@@ -466,20 +466,6 @@ fn verify_decodable(path: &PathBuf) -> bool {
     .unwrap_or(false)
 }
 
-fn find_ytdlp() -> Option<PathBuf> {
-    if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-        let p = PathBuf::from(local_app)
-            .join("Programs")
-            .join("AwaseBuildTools")
-            .join("yt-dlp")
-            .join("yt-dlp.exe");
-        if p.exists() {
-            return Some(p);
-        }
-    }
-    Some(PathBuf::from("yt-dlp"))
-}
-
 pub async fn resolve_and_download(
     client: &Client,
     cache_dir: &PathBuf,
@@ -514,7 +500,7 @@ pub async fn resolve_and_download(
 
     let safe = sanitize_cache_key(cache_key);
     let target = cache_dir.join(format!("{}.m4a", safe));
-    let ytdlp = find_ytdlp().ok_or_else(|| "yt-dlp not found".to_string())?;
+    let ytdlp = crate::providers::ensure_ytdlp(client).await?;
     let watch_url = format!("https://music.youtube.com/watch?v={}", video_id);
     let target_clone = target.clone();
     let cd = cache_dir.clone();

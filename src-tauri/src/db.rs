@@ -879,4 +879,78 @@ impl Database {
         }
         Ok(set)
     }
+
+    pub fn get_listening_history(&self) -> Result<Vec<ListeningHistoryEntry>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn
+            .prepare(
+                "SELECT track_id, title, artist, cover_url, source, listened_ms, played_at
+                 FROM listening_history
+                 ORDER BY played_at ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(ListeningHistoryEntry {
+                    track_id: row.get(0)?,
+                    title: row.get(1)?,
+                    artist: row.get(2)?,
+                    cover_url: row.get(3)?,
+                    source: row.get(4)?,
+                    listened_ms: row.get(5)?,
+                    played_at: row.get(6)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for item in rows.flatten() {
+            out.push(item);
+        }
+        Ok(out)
+    }
+
+    pub fn import_listening_history(&self, entries: &[ListeningHistoryEntry]) -> Result<(), String> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        for e in entries {
+            let exists: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM listening_history WHERE track_id = ?1 AND played_at = ?2)",
+                    params![e.track_id, e.played_at],
+                    |r| r.get(0),
+                )
+                .unwrap_or(false);
+            if !exists {
+                tx.execute(
+                    "INSERT INTO listening_history (track_id, title, artist, cover_url, source, listened_ms, played_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        e.track_id,
+                        e.title,
+                        e.artist,
+                        e.cover_url,
+                        e.source,
+                        e.listened_ms,
+                        e.played_at
+                    ],
+                )
+                .map_err(|err| err.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ListeningHistoryEntry {
+    pub track_id: String,
+    pub title: String,
+    pub artist: String,
+    pub cover_url: Option<String>,
+    pub source: String,
+    pub listened_ms: i64,
+    pub played_at: i64,
 }

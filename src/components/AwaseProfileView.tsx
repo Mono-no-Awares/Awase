@@ -49,7 +49,7 @@ interface PrivacySettings {
   showLikedTracks: boolean;
   showConnectedSources: boolean;
   showStats: boolean;
-  showBio: boolean;
+  hideClaimedHandles: boolean;
 }
 
 interface ProfileCustomization {
@@ -92,6 +92,7 @@ interface RemoteProfileData {
   likedByMe?: boolean;
   badges?: string[];
   ownedBadges?: string[];
+  privacy?: Partial<PrivacySettings>;
   createdAt?: number;
 }
 
@@ -104,7 +105,7 @@ const DEFAULT_PRIVACY: PrivacySettings = {
   showLikedTracks: true,
   showConnectedSources: false,
   showStats: false,
-  showBio: true,
+  hideClaimedHandles: false,
 };
 
 const DEFAULT_CUSTOMIZATION: ProfileCustomization = {
@@ -433,6 +434,7 @@ interface AwaseProfileViewProps {
   remoteTarget?: { uid: number; nonce: number } | null;
   ownProfileNonce?: number;
   onOpenLeaderboard?: () => void;
+  anthemAutoplay?: boolean;
 }
 
 function cssAlpha(rgbOrVar: string, alpha: number): string {
@@ -460,6 +462,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   onOpenLeaderboard,
   remoteTarget,
   ownProfileNonce,
+  anthemAutoplay = true,
 }) => {
   const isRu = language === "ru";
   const scConnected = statuses.some((s) => s.source === "soundcloud" && s.connected);
@@ -496,6 +499,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [copiedSlotHandle, setCopiedSlotHandle] = useState<string | null>(null);
   const [slotBusy, setSlotBusy] = useState(false);
   const [slotError, setSlotError] = useState<string | null>(null);
+  const [identitySaved, setIdentitySaved] = useState(false);
   const handlesBtnRef = useRef<HTMLButtonElement | null>(null);
   const handlesPopRef = useRef<HTMLDivElement | null>(null);
   const [likeBusy, setLikeBusy] = useState(false);
@@ -1042,7 +1046,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             setHandleCheck("invalid");
           } else if (parsed?.available) {
             setHandleCheck("available");
-            updateCustom({ customHandle: raw });
           } else {
             setHandleCheck("taken");
           }
@@ -1067,11 +1070,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     const remoteCust = viewingRemote.customization;
     const feat = remoteCust?.featuredTrack;
     const key = `${viewingRemote.uid}:${feat?.id ?? ""}`;
-    if (remoteCust?.autoPlayFeatured !== false && feat && autoPlayedRef.current !== key) {
+    if (anthemAutoplay && remoteCust?.autoPlayFeatured !== false && feat && autoPlayedRef.current !== key) {
       autoPlayedRef.current = key;
       onPlayTrack(feat, viewingRemote.likedTracks.length > 0 ? [feat, ...viewingRemote.likedTracks.filter((x) => x.id !== feat.id)] : [feat]);
     }
-  }, [viewingRemote, onPlayTrack]);
+  }, [viewingRemote, onPlayTrack, anthemAutoplay]);
 
   const pickCompressedImage = async (kind: "avatar" | "banner") => {
     try {
@@ -1150,17 +1153,24 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const heroHandle = viewingRemote
     ? viewingRemote.handle
     : custom.customHandle.trim() || scProfile?.permalink || null;
-  const heroHandles = viewingRemote
-    ? viewingRemote.handles && viewingRemote.handles.length > 0
-      ? viewingRemote.handles
-      : heroHandle
-        ? [heroHandle]
-        : []
-    : ownHandles.length > 0
-      ? ownHandles
-      : heroHandle
-        ? [heroHandle]
-        : [];
+  const hideExtraHandles = viewingRemote
+    ? Boolean(viewingRemote.privacy?.hideClaimedHandles)
+    : Boolean(privacy.hideClaimedHandles);
+  const heroHandles = hideExtraHandles
+    ? heroHandle
+      ? [heroHandle]
+      : []
+    : viewingRemote
+      ? viewingRemote.handles && viewingRemote.handles.length > 0
+        ? viewingRemote.handles
+        : heroHandle
+          ? [heroHandle]
+          : []
+      : ownHandles.length > 0
+        ? ownHandles
+        : heroHandle
+          ? [heroHandle]
+          : [];
   const heroUid = viewingRemote ? viewingRemote.uid : uid;
   const ownActiveBadges = useMemo(() => {
     const ownedPool = ownOwnedBadges.length > 0 ? ownOwnedBadges : ownBadges;
@@ -1710,6 +1720,33 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         </span>
                       );
                     }
+                    if (badge === "og") {
+                      return (
+                        <span
+                          key={badge}
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-gradient-to-r from-amber-400/22 via-yellow-400/15 to-orange-400/20 border border-amber-300/50 text-[11px] font-bold tracking-wider text-amber-200 shadow-[0_0_14px_rgba(245,158,11,0.28)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        >
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-amber-300 shrink-0"
+                            aria-hidden="true"
+                          >
+                            <path d="M6 3h12l4 6-10 12L2 9l4-6z" fill="currentColor" fillOpacity="0.2" />
+                            <path d="M2 9h20" />
+                          </svg>
+                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[110px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
+                            OG · Top 100
+                          </span>
+                        </span>
+                      );
+                    }
                     return null;
                   })}
                 </div>
@@ -1771,22 +1808,62 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             left: handlesPos.left,
                             top: handlesPos.top,
                             transform: handlesPos.openUp ? "translateY(-100%)" : undefined,
-                            boxShadow: `0 24px 60px rgba(0,0,0,0.88), 0 0 36px -12px rgba(${accentRgb}, 0.22)`,
+                            boxShadow: `0 28px 70px rgba(0,0,0,0.92), 0 0 44px -10px rgba(${accentRgb}, 0.35), inset 0 1px 0 rgba(255,255,255,0.12)`,
                           }}
-                          className="awase-menu-pop w-[240px] p-2 rounded-2xl bg-[#0A0B10]/95 backdrop-blur-2xl border border-white/[0.12] z-[95] space-y-1"
+                          className="awase-menu-pop w-[280px] p-3 rounded-2xl bg-[#08090E]/96 backdrop-blur-2xl border border-white/[0.14] z-[95] space-y-2.5 overflow-hidden"
                         >
-                          <div className="px-2.5 pt-1 pb-1.5 flex items-center justify-between border-b border-white/[0.06]">
-                            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/50">
-                              {isRu ? "Коллекция юзов" : "Username Vault"}
-                            </span>
+                          <div
+                            style={{
+                              background: `linear-gradient(135deg, rgba(${accentRgb}, 0.16), transparent 70%)`,
+                            }}
+                            className="px-2.5 py-2 rounded-xl border border-white/[0.08] flex items-center justify-between"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                style={{
+                                  backgroundColor: `rgba(${accentRgb}, 0.2)`,
+                                  color: accentHex,
+                                }}
+                                className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 2l2.9 5.9L21 9l-4.5 4.4 1.1 6.4L12 16.8 6.4 19.8l1.1-6.4L3 9l6.1-1.1L12 2z" />
+                                </svg>
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white leading-tight">
+                                  Username Vault
+                                </div>
+                                <div className="text-[10px] text-white/45 truncate">
+                                  {isRu ? "Нажмите, чтобы скопировать" : "Click any handle to copy"}
+                                </div>
+                              </div>
+                            </div>
                             <span
-                              style={{ color: accentHex }}
-                              className="text-[10.5px] font-mono font-semibold tabular-nums"
+                              style={{
+                                color: accentHex,
+                                backgroundColor: `rgba(${accentRgb}, 0.14)`,
+                                borderColor: `rgba(${accentRgb}, 0.3)`,
+                              }}
+                              className="px-2 py-0.5 rounded-full border text-[10.5px] font-mono font-semibold tabular-nums shrink-0"
                             >
-                              {heroHandles.length}/5
+                              {hideExtraHandles ? "1/5" : `${heroHandles.length}/5`}
                             </span>
                           </div>
-                          <div className="space-y-0.5 pt-0.5">
+                          {hideExtraHandles && (
+                            <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/[0.08] text-[11px] text-white/55 flex items-center gap-2">
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-white/45">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                              </svg>
+                              <span>
+                                {isRu
+                                  ? "Пользователь скрыл свои юзернеймы"
+                                  : "User hid their claimed usernames"}
+                              </span>
+                            </div>
+                          )}
+                          <div className="space-y-1">
                             {heroHandles.map((h, idx) => {
                               const isMain = heroHandle
                                 ? h.toLowerCase() === heroHandle.toLowerCase()
@@ -1804,14 +1881,19 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                                   style={
                                     isMain
                                       ? {
-                                          background: `linear-gradient(90deg, rgba(${accentRgb}, 0.14), transparent)`,
+                                          background: `linear-gradient(90deg, rgba(${accentRgb}, 0.18), rgba(${accentRgb}, 0.04))`,
+                                          borderColor: `rgba(${accentRgb}, 0.32)`,
                                         }
                                       : undefined
                                   }
-                                  className="w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                                  className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl border text-left transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                                    isMain
+                                      ? "hover:brightness-110"
+                                      : "bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.07]"
+                                  }`}
                                 >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <span className="text-[10px] font-mono text-white/30 tabular-nums w-4 shrink-0">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <span className="text-[10px] font-mono text-white/35 tabular-nums w-4 shrink-0">
                                       0{idx + 1}
                                     </span>
                                     <span className="text-xs font-mono font-medium text-white truncate">
@@ -1819,21 +1901,25 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                                     </span>
                                   </div>
                                   {isCopied ? (
-                                    <span className="text-[10px] font-medium text-emerald-300 shrink-0">
-                                      {isRu ? "Скопир." : "Copied"}
+                                    <span className="text-[10px] font-semibold text-emerald-300 shrink-0">
+                                      {isRu ? "Скопировано" : "Copied"}
                                     </span>
                                   ) : isMain ? (
                                     <span
                                       style={{
-                                        backgroundColor: `rgba(${accentRgb}, 0.2)`,
+                                        backgroundColor: `rgba(${accentRgb}, 0.22)`,
                                         color: accentHex,
-                                        borderColor: `rgba(${accentRgb}, 0.4)`,
+                                        borderColor: `rgba(${accentRgb}, 0.45)`,
                                       }}
-                                      className="px-1.5 py-0.5 rounded-full border text-[9.5px] font-semibold shrink-0"
+                                      className="px-1.5 py-0.5 rounded-md border text-[9px] font-bold uppercase tracking-wider shrink-0"
                                     >
-                                      {isRu ? "Осн." : "Main"}
+                                      {isRu ? "ОСН" : "MAIN"}
                                     </span>
-                                  ) : null}
+                                  ) : (
+                                    <span className="text-[10px] text-white/30 shrink-0">
+                                      {isRu ? "Копир." : "Copy"}
+                                    </span>
+                                  )}
                                 </button>
                               );
                             })}
@@ -1952,21 +2038,6 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCustom(DEFAULT_CUSTOMIZATION);
-                setPrivacy(DEFAULT_PRIVACY);
-                setNameDraft("");
-                setHandleDraft("");
-                setBioDraft("");
-                localStorage.removeItem(STORAGE_CUSTOM_KEY);
-                localStorage.removeItem(STORAGE_PRIVACY_KEY);
-              }}
-              className="px-3 py-1.5 rounded-[8px] text-xs font-medium text-white opacity-60 hover:opacity-100 hover:text-[#ff4d4f] hover:bg-[#ff4d4f]/10 transition-all cursor-pointer"
-            >
-              {isRu ? "Сбросить всё" : "Reset All"}
-            </button>
           </div>
 
           {settingsTab === "visual" && (
@@ -2113,9 +2184,14 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 </div>
 
                 <div>
-                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-1">
                     {isRu ? "Настройки фона" : "Background Adjustments"}
                   </div>
+                  <p className="text-[11px] text-white/40 mb-2.5">
+                    {isRu
+                      ? "Регулировка размытия и затемнения обложки/баннера для лучшей читаемости."
+                      : "Adjust blur and dimming of your banner for crisp text readability."}
+                  </p>
                   <div className="grid grid-cols-2 gap-4">
                     <label className="space-y-2">
                       <div className="flex justify-between text-xs text-slate-400">
@@ -2157,9 +2233,14 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
 
               <div className="space-y-5">
                 <div>
-                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-1">
                     {isRu ? "Визуализатор баннера" : "Banner Visualizer"}
                   </div>
+                  <p className="text-[11px] text-white/40 mb-2">
+                    {isRu
+                      ? "Живая графика на фоне баннера, реагирующая на музыку."
+                      : "Live audio-reactive graphics rendered behind your profile banner."}
+                  </p>
                   <div className="grid grid-cols-4 gap-1 p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
                     {(
                       [
@@ -2186,10 +2267,17 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 </div>
 
                 <div>
-                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
-                    {isRu ? "Акцент профиля" : "Profile Accent"}
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45">
+                      {isRu ? "Акцент профиля" : "Profile Accent"}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2.5 py-0.5">
+                  <p className="text-[11px] text-white/40 mb-2.5">
+                    {isRu
+                      ? "Цвет свечения баннера, рамки аватара, кнопок и значков."
+                      : "Glow color for your banner, avatar ring, buttons, and badges."}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 py-0.5">
                     {(Object.keys(ACCENT_MAP) as ProfileAccentId[]).map((key) => {
                       const a = ACCENT_MAP[key];
                       const active = custom.accentColor === key;
@@ -2199,6 +2287,34 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           : key === "gradient"
                             ? `linear-gradient(135deg, ${custom.accentGradientFrom}, ${custom.accentGradientTo}, #ec4899)`
                             : a.hex;
+                      if (key === "auto" || key === "gradient") {
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => updateCustom({ accentColor: key })}
+                            style={
+                              active
+                                ? {
+                                    borderColor: key === "auto" ? "rgba(255,255,255,0.75)" : accentHex,
+                                    backgroundColor: "rgba(255,255,255,0.12)",
+                                  }
+                                : undefined
+                            }
+                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-[11px] font-medium transition-all cursor-pointer shrink-0 ${
+                              active
+                                ? "text-white"
+                                : "bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.14] text-slate-200"
+                            }`}
+                          >
+                            <span
+                              className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/25"
+                              style={{ background: swatchBg }}
+                            />
+                            <span>{isRu ? a.labelRu : a.labelEn}</span>
+                          </button>
+                        );
+                      }
                       return (
                         <button
                           key={key}
@@ -2208,7 +2324,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           style={{
                             background: swatchBg,
                             boxShadow: active
-                              ? `0 0 0 2px #0B0C10, 0 0 0 4px ${key === "auto" ? "rgba(255,255,255,0.85)" : accentHex}`
+                              ? `0 0 0 2px #0B0C10, 0 0 0 4px ${accentHex}`
                               : "inset 0 0 0 1px rgba(255,255,255,0.12)",
                           }}
                           className={`group relative w-7 h-7 rounded-full transition-transform cursor-pointer shrink-0 transform-gpu ${
@@ -2263,12 +2379,20 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 </div>
 
                 <div>
-                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-2">
+                  <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/45 mb-1">
                     {isRu ? "Стиль и эффекты" : "Avatar Style & Effects"}
                   </div>
+                  <p className="text-[11px] text-white/40 mb-2.5">
+                    {isRu
+                      ? "Наведите на любую кнопку ниже, чтобы увидеть подсказку."
+                      : "Hover any control below to see what it changes."}
+                  </p>
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-2.5">
-                      <div className="grid grid-cols-2 p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
+                      <div className="group/tip relative grid grid-cols-2 p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
+                        <span className="pointer-events-none opacity-0 group-hover/tip:opacity-100 transition-opacity absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090A0F]/95 border border-white/15 text-[10.5px] text-white whitespace-nowrap z-30 shadow-xl">
+                          {isRu ? "Форма рамки аватара: круг или скруглённый квадрат" : "Avatar frame shape: Circle or Squircle"}
+                        </span>
                         {(["circle", "squircle"] as const).map((sh) => (
                           <button
                             key={sh}
@@ -2285,7 +2409,10 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         ))}
                       </div>
 
-                      <div className="grid grid-cols-3 p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
+                      <div className="group/tip relative grid grid-cols-3 p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
+                        <span className="pointer-events-none opacity-0 group-hover/tip:opacity-100 transition-opacity absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090A0F]/95 border border-white/15 text-[10.5px] text-white whitespace-nowrap z-30 shadow-xl">
+                          {isRu ? "Высота шапки баннера профиля (S / M / L)" : "Profile banner height (S / M / L)"}
+                        </span>
                         {(
                           [
                             { id: "compact", ru: "S", en: "S" },
@@ -2313,8 +2440,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       <button
                         type="button"
                         onClick={() => updateCustom({ avatarRing: !custom.avatarRing })}
-                        className="flex items-center justify-between px-3 py-2 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-xs text-slate-200 cursor-pointer transition-colors"
+                        className="group/tip relative flex items-center justify-between px-3 py-2 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-xs text-slate-200 cursor-pointer transition-colors"
                       >
+                        <span className="pointer-events-none opacity-0 group-hover/tip:opacity-100 transition-opacity absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090A0F]/95 border border-white/15 text-[10.5px] text-white whitespace-nowrap z-30 shadow-xl">
+                          {isRu ? "Пульсирующее свечение вокруг аватара в такт басу" : "Audio-reactive glow ring around your avatar"}
+                        </span>
                         <span>{isRu ? "Аудио-кольцо" : "Audio Ring"}</span>
                         <span
                           style={custom.avatarRing ? { background: accentGradientCss } : undefined}
@@ -2333,8 +2463,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       <button
                         type="button"
                         onClick={() => updateCustom({ parallaxEnabled: !custom.parallaxEnabled })}
-                        className="flex items-center justify-between px-3 py-2 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-xs text-slate-200 cursor-pointer transition-colors"
+                        className="group/tip relative flex items-center justify-between px-3 py-2 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-xs text-slate-200 cursor-pointer transition-colors"
                       >
+                        <span className="pointer-events-none opacity-0 group-hover/tip:opacity-100 transition-opacity absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#090A0F]/95 border border-white/15 text-[10.5px] text-white whitespace-nowrap z-30 shadow-xl">
+                          {isRu ? "Плавное 3D-смещение баннера при движении мыши" : "Subtle 3D banner shift on mouse movement"}
+                        </span>
                         <span>{isRu ? "Параллакс" : "Parallax"}</span>
                         <span
                           style={custom.parallaxEnabled ? { background: accentGradientCss } : undefined}
@@ -2363,6 +2496,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
               style={{ "--accent": accentHex } as React.CSSProperties}
             >
               <div className="space-y-4">
+                <p className="text-[11px] text-white/40">
+                  {isRu
+                    ? "Настройте отображаемое имя, описание о себе и коллекцию @юзернеймов (до 5 слотов). Нажмите «Сохранить», чтобы применить имя и био."
+                    : "Customize your display name, bio, and up to 5 @username slots. Click Save to apply name and bio changes."}
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
@@ -2380,7 +2518,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       onChange={(e) => {
                         const v = sanitizeInput(e.target.value, 24);
                         setNameDraft(v);
-                        updateCustom({ customName: v.trim() });
+                        setIdentitySaved(false);
                       }}
                       placeholder={ownDisplayName}
                       className="w-full px-3 py-2 rounded-[10px] bg-white/[0.03] border border-white/[0.08] text-[13px] text-white placeholder:text-white/25 transition-all focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
@@ -2493,19 +2631,23 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           <span className="font-mono">@{h}</span>
                           {isPrimary ? (
                             <span
-                              style={{ color: accentHex }}
-                              className="text-[10px] font-semibold px-1"
+                              style={{
+                                color: accentHex,
+                                backgroundColor: `rgba(${accentRgb}, 0.16)`,
+                                borderColor: `rgba(${accentRgb}, 0.35)`,
+                              }}
+                              className="px-2 py-0.5 rounded-full border text-[10px] font-semibold"
                             >
-                              {isRu ? "Осн." : "Main"}
+                              {isRu ? "Основной" : "Main"}
                             </span>
                           ) : (
                             <button
                               type="button"
                               disabled={slotBusy}
                               onClick={() => void handleSlotAction("set_primary", h)}
-                              className="px-1.5 py-0.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-[10px] font-medium text-white transition-colors cursor-pointer disabled:opacity-40"
+                              className="px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.18] border border-white/[0.12] text-[10px] font-semibold text-white/90 hover:text-white transition-all active:scale-95 cursor-pointer disabled:opacity-40"
                             >
-                              {isRu ? "Осн." : "Set Main"}
+                              {isRu ? "Сделать осн." : "Set Main"}
                             </button>
                           )}
                           <button
@@ -2539,11 +2681,45 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                     onChange={(e) => {
                       const v = sanitizeInput(e.target.value, 120);
                       setBioDraft(v);
-                      updateCustom({ customBio: v.trim() });
+                      setIdentitySaved(false);
                     }}
                     placeholder={isRu ? "Расскажите о своём вайбе..." : "About your vibe..."}
                     className="w-full min-h-[76px] resize-none px-3 py-2 rounded-[10px] bg-white/[0.03] border border-white/[0.08] text-[13px] text-white placeholder:text-white/25 transition-all focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)] awase-scroll-thin"
                   />
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <span className="text-[11px] text-white/40">
+                    {identitySaved
+                      ? isRu
+                        ? "Изменения сохранены и отправляются в профиль"
+                        : "Changes saved and syncing to profile"
+                      : nameDraft.trim() !== custom.customName || bioDraft.trim() !== custom.customBio
+                        ? isRu
+                          ? "Есть несохранённые изменения"
+                          : "You have unsaved changes"
+                        : ""}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={
+                      nameDraft.trim() === custom.customName &&
+                      bioDraft.trim() === custom.customBio
+                    }
+                    onClick={() => {
+                      updateCustom({
+                        customName: nameDraft.trim(),
+                        customBio: bioDraft.trim(),
+                      });
+                      setIdentitySaved(true);
+                      window.setTimeout(() => setIdentitySaved(false), 2500);
+                    }}
+                    style={{ background: accentGradientCss, color: "#050507" }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all duration-150 hover:brightness-110 active:scale-95 disabled:opacity-40 cursor-pointer shrink-0"
+                  >
+                    <IconCheck size={13} />
+                    <span>{isRu ? "Сохранить изменения" : "Save Changes"}</span>
+                  </button>
                 </div>
               </div>
 
@@ -2638,6 +2814,27 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       previewCls:
                         "bg-gradient-to-r from-emerald-400/20 via-green-400/15 to-teal-400/20 border-emerald-300/45",
                     },
+                    og: {
+                      label: "OG · Top 100",
+                      icon: (
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="text-amber-300"
+                        >
+                          <path d="M6 3h12l4 6-10 12L2 9l4-6z" fill="currentColor" fillOpacity="0.2" />
+                          <path d="M2 9h20" />
+                        </svg>
+                      ),
+                      previewCls:
+                        "bg-gradient-to-r from-amber-400/22 via-yellow-400/15 to-orange-400/20 border-amber-300/50",
+                    },
                   };
                   return (
                     <div className="space-y-2">
@@ -2708,10 +2905,17 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
               style={{ "--accent": accentHex } as React.CSSProperties}
             >
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/50">
-                    {isRu ? "Трек профиля (гимн)" : "Profile Anthem Track"}
-                  </span>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-white/50">
+                      {isRu ? "Трек профиля (гимн)" : "Profile Anthem Track"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/45">
+                    {isRu
+                      ? "Закрепить можно только ваши лайкнутые треки. Выбранный трек будет играть при открытии вашего профиля."
+                      : "You can only pin tracks from your own Liked Songs. Visitors will hear it when opening your profile."}
+                  </p>
                 </div>
 
                 {custom.featuredTrack && (
@@ -2878,22 +3082,45 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             <div key="settings-privacy" className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-[awaseViewEnter_220ms_cubic-bezier(0.22,1,0.36,1)_both]">
               {(
                 [
-                  { key: "showLikedTracks", ru: "Показывать лайкнутые треки", en: "Show liked tracks" },
-                  { key: "showConnectedSources", ru: "Показывать подключённые сервисы", en: "Show connected services" },
-                  { key: "showBio", ru: "Показывать Bio", en: "Show bio" },
+                  {
+                    key: "showLikedTracks",
+                    ru: "Показывать лайкнутые треки",
+                    en: "Show liked tracks",
+                    descRu: "Гости профиля и веб-страницы увидят ваши лайки",
+                    descEn: "Visitors can browse your liked tracks in profile and web view",
+                  },
+                  {
+                    key: "showConnectedSources",
+                    ru: "Показывать подключённые сервисы",
+                    en: "Show connected services",
+                    descRu: "Отображать значки ваших подключённых музыкальных платформ",
+                    descEn: "Display badges for your connected music platforms",
+                  },
+                  {
+                    key: "hideClaimedHandles",
+                    ru: "Скрывать занятые юзернеймы",
+                    en: "Hide claimed usernames",
+                    descRu: "Показывать только основной @юзернейм вместо всей коллекции",
+                    descEn: "Show only your primary @handle instead of your full Username Vault",
+                  },
                 ] as const
               ).map((item) => {
-                const enabled = privacy[item.key];
+                const enabled = Boolean(privacy[item.key]);
                 return (
                   <button
                     key={item.key}
                     type="button"
                     onClick={() => updatePrivacy({ [item.key]: !enabled })}
-                    className="flex items-center justify-between p-3.5 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-left cursor-pointer transition-colors"
+                    className="flex items-center justify-between gap-3 p-3.5 rounded-[12px] bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] text-left cursor-pointer transition-colors"
                   >
-                    <span className="text-xs font-medium text-slate-200 pr-3">
-                      {isRu ? item.ru : item.en}
-                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-200">
+                        {isRu ? item.ru : item.en}
+                      </div>
+                      <div className="text-[11px] text-white/40 mt-0.5 leading-snug">
+                        {isRu ? item.descRu : item.descEn}
+                      </div>
+                    </div>
                     <span
                       style={enabled ? { background: accentGradientCss } : undefined}
                       className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${

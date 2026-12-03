@@ -122,6 +122,7 @@ export interface AppPreferences {
   shareCardEnabled?: boolean;
   showVolumePercent?: boolean;
   wrappedEnabled?: boolean;
+  profileAnthemAutoplay?: boolean;
   cacheAutoCleanDays?: number;
   closeToTray?: boolean;
   lastSeenVersion?: string;

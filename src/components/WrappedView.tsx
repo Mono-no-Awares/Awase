@@ -135,7 +135,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             <span>
               {showGalaxy
                 ? isRu
-                  ? "Назад к Stats"
+                  ? "Вернуться к статистике"
                   : "Back to Stats"
                 : isRu
                   ? "Карта галактики"

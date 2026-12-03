@@ -377,8 +377,8 @@ export const MixesView: React.FC<MixesViewProps> = ({
             <div className="min-w-0">
               <div className="font-display text-base font-semibold text-white">
                 {language === "ru"
-                  ? "Подключите Spotify, Яндекс Музыку или SoundCloud"
-                  : "Connect Spotify, Yandex Music, or SoundCloud"}
+                  ? "Подключите Яндекс Музыку или SoundCloud"
+                  : "Connect Yandex Music or SoundCloud"}
               </div>
               <div className="text-xs text-slate-400 mt-1">
                 {language === "ru"

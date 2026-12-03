@@ -12,11 +12,14 @@
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square&logo=tauri&logoColor=white)
 ![React](https://img.shields.io/badge/React-18%20%2B%20TS-38bdf8?style=flat-square&logo=react&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078d4?style=flat-square&logo=windows&logoColor=white)
+![Status](https://img.shields.io/badge/Status-Public%20Beta-a855f7?style=flat-square)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-crimson?style=flat-square)
 
-[Quick Start](#quick-start-windows) · [Sources](#supported-sources) · [Features](#features) · [Architecture](#architecture) · [Build from Source](#build-from-source) · [Beta Testers](#beta-testers--credits)
+[Quick Start](#quick-start-windows) · [Sources](#supported-sources) · [Features](#features) · [Report a Bug](#report-a-bug) · [Build from Source](#build-from-source) · [Beta Testers](#beta-testers--credits)
 
 </div>
+
+> **Public Beta:** Awase is actively evolving in **Beta**. Some rough edges or provider-side changes may occur — the built-in auto-updater checks for new releases automatically, and you can report any issue in seconds using the [bug report guide](#report-a-bug) below.
 
 ---
 
@@ -62,10 +65,10 @@
 - **Low-Latency Caching & Prefetch** — Instant playback for cached tracks without redundant network requests, deduplicated in-flight downloads, 2-track lookahead prefetch, and optional automatic cleanup of non-favorite cache.
 - **Resonance Visualizers & Kinetic Lyrics** — Cover-reactive **Aura**, **Silk**, **Orbital**, and WebGL **Liquid Aurora** backgrounds with `F11` fullscreen mode, word-by-word **Kinetic Lyrics Stage**, and one-click **Share Card** PNG export.
 - **Dynamic Island, Edge Glow & Mini Player** — Top-centered floating island with live spectrum bars, bass-reactive Edge Glow, and an Always-on-Top **Mini Player** window.
-- **Awase Profiles, Badges & Leaderboard** — SoundCloud-verified profiles with an interactive avatar/banner cropper, up to 5 equippable hover badges, live listening status, profile search (`@username` / `#uid`), web share links (`awase://` deep links), and a global listening leaderboard.
+- **Awase Profiles, Badges & Leaderboard** — SoundCloud-verified profiles with an interactive avatar/banner cropper, up to 5 equippable hover badges (including the **OG** badge for the first 100 users), live listening status, profile search (`@username` / `#uid`), web share links (`awase://` deep links), and a global listening leaderboard.
 - **Awase Wrapped & Galaxy Map** — Listening statistics (`This Week` / `All Time`) plus an interactive constellation map of your library where you can pan, zoom, and click any star to play.
 - **OLED Neutral Dark Theme** — Deep obsidian `#050507` interface with **Cover-Adaptive** accent colors, live font previews, and motion presets (`Fluid`, `Snappy`, `Silk`).
-- **Desktop Integration & Updates** — Native **Discord Rich Presence** (`latest-wins` worker), minimize-to-tray on close, Windows startup launch toggle, built-in **Auto-Updater**, and full `.json` settings backup/restore.
+- **Desktop Integration & Updates** — Native **Discord Rich Presence**, minimize-to-tray on close, Windows startup launch toggle, automatic background update checks, auto-installed `yt-dlp` / `ffmpeg` when needed, and full `.json` settings + listening stats backup/restore.
 
 ---
 
@@ -116,6 +119,19 @@ The standalone executable and NSIS installer will be generated in `src-tauri/tar
 - All local credentials, tokens, playlists, and cached audio stay **strictly on your machine** (`%APPDATA%\dev.mononoawares.awase\`).
 - Awase contains no third-party analytics, ads, or tracking SDKs.
 - **Awase Profiles** are completely optional: when signed in with SoundCloud, only public profile fields (display name, avatar/banner, equipped badges), listening counters, and current track presence are synced with the Awase Profile API.
+
+---
+
+## Report a Bug
+
+Found a bug or something acting weird in the Beta? Reporting it takes less than a minute:
+
+1. Open **[GitHub Issues → New Issue](https://github.com/Mono-no-Awares/Awase/issues/new)**.
+2. Write a short, clear title (for example: `SoundCloud track fails to play` or `Mini Player UI glitch`).
+3. Include in the description:
+   - **Awase version** (shown at the bottom of **Settings**, e.g. `v0.4.7`) and **Windows version** (`Windows 10` / `Windows 11`).
+   - **What happened** vs **what you expected**.
+   - **Steps to reproduce** (1 → 2 → 3) and a screenshot or error message if possible.
 
 ---
 

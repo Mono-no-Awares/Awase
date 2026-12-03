@@ -688,8 +688,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
             <div className="text-xs text-slate-400">
               {language === "ru"
-                ? "Нажмите сюда, чтобы подключить Яндекс Музыку, Spotify, SoundCloud или добавить локальную папку."
-                : "Click here to connect Yandex Music, Spotify, SoundCloud, or add a local music folder."}
+                ? "Нажмите сюда, чтобы подключить Яндекс Музыку, SoundCloud, VK, YouTube Music или добавить локальную папку."
+                : "Click here to connect Yandex Music, SoundCloud, VK, YouTube Music, or add a local music folder."}
             </div>
           </div>
           <span className="px-4 py-2 rounded-full bg-white text-[#050507] text-xs font-semibold shrink-0 group-hover:brightness-95 transition-all">

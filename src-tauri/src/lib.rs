@@ -12,9 +12,9 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::Arc;
 use parking_lot::Mutex;
 use sysinfo::System;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{LogicalSize, Manager, Size, WindowEvent};
+use tauri::{Emitter, LogicalSize, Manager, Size, WindowEvent};
 
 use crate::audio_engine::AudioEngine;
 use crate::commands::AppState;
@@ -222,9 +222,15 @@ pub fn run() {
             }
 
             let show_item = MenuItem::with_id(app, "show", "Open Awase", true, None::<&str>)?;
+            let mini_item = MenuItem::with_id(app, "mini", "Open Mini Player", true, None::<&str>)?;
+            let sep1 = PredefinedMenuItem::separator(app)?;
             let restart_item = MenuItem::with_id(app, "restart", "Restart Awase", true, None::<&str>)?;
+            let sep2 = PredefinedMenuItem::separator(app)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Awase", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&show_item, &restart_item, &quit_item])?;
+            let tray_menu = Menu::with_items(
+                app,
+                &[&show_item, &mini_item, &sep1, &restart_item, &sep2, &quit_item],
+            )?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
@@ -236,6 +242,14 @@ pub fn run() {
                             let _ = w.show();
                             let _ = w.set_focus();
                         }
+                    }
+                    "mini" => {
+                        if let Some(w) = app_handle.get_webview_window("main") {
+                            let _ = w.unminimize();
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                        let _ = app_handle.emit("tray-open-mini-player", ());
                     }
                     "restart" => {
                         #[cfg(windows)]
@@ -281,6 +295,9 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    return;
+                }
                 let state = window.app_handle().state::<AppState>();
                 if state
                     .close_to_tray
@@ -331,6 +348,7 @@ pub fn run() {
             commands::set_mini_player_mode,
             commands::set_mini_player_dock,
             commands::set_mini_player_ignore_cursor,
+            commands::set_mini_player_size,
             commands::is_foreground_fullscreen,
             commands::poll_fullscreen_arrow_keys,
             commands::get_audio_devices,

@@ -65,6 +65,8 @@ export const api = {
     invoke<void>("set_mini_player_dock", { docked, expanded }),
   setMiniPlayerIgnoreCursor: (ignore: boolean) =>
     invoke<void>("set_mini_player_ignore_cursor", { ignore }),
+  setMiniPlayerSize: (width: number, height: number) =>
+    invoke<void>("set_mini_player_size", { width, height }),
   isForegroundFullscreen: () => invoke<boolean>("is_foreground_fullscreen"),
   pollFullscreenArrowKeys: () => invoke<number>("poll_fullscreen_arrow_keys"),
   getAudioDevices: () => invoke<AudioDevice[]>("get_audio_devices"),

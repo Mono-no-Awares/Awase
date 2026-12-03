@@ -11,31 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Жёсткая оптимизация RAM и ускорение на слабом железе",
-    desc: "Обложки теперь отдаются напрямую по локальному протоколу awase-cover без base64-дублирования, а в списках и очереди используются компактные миниатюры — в 16–25 раз меньше пикселей в памяти.",
+    title: "Оптимизация RAM (~100–150 МБ) и плавность на слабом железе",
+    desc: "Обложки грузятся напрямую через локальный протокол awase-cover без base64-дублирования, списки и очередь используют компактные миниатюры, а очередь и Lyrics выгружаются из DOM при закрытии. При смене вкладок и уходе в трей память WebView2 автоматически сжимается, а скрытые анимации ставятся на паузу.",
   },
   {
-    title: "Виртуализация очереди и фикс скачков памяти",
-    desc: "Очередь воспроизведения виртуализирована и выгружается при закрытии: прослушивание профилей и плейлистов на 900+ треков больше не раздувает оперативку при переключении треков.",
+    title: "Стабильная синхронизация профилей (Украина / Cloudflare) и Discord RPC",
+    desc: "Исправлена маршрутизация запросов профиля на Cloudflare Worker (убрана гонка POST-запросов, добавлено авто-запоминание быстрого маршрута). Иконка Awase в Discord Rich Presence обновлена на ровную круглую версию без обрезанных углов.",
   },
   {
-    title: "Авто-очистка WebView2 и пауза фоновых анимаций",
-    desc: "При сворачивании в трей, закрытии Lyrics/Очереди и переходе между экранами память всего дерева процессов автоматически сжимается, а WebGL-аура, визуализатор и 3D-карта полностью ставятся на паузу при скрытии окна.",
+    title: "Фиксы миксов SoundCloud и адаптивного цвета в Резонансе",
+    desc: "Резонанс теперь корректно извлекает цвета обложек SoundCloud через awase-cover, миксы SoundCloud больше не падают с 401/пустым списком при протухшем OAuth, а в разделе «Твои миксы» показываются только персональные подборки вместо глобальных Trending.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Deep RAM Optimization & Weak-Hardware Performance",
-    desc: "Covers now stream directly through the local awase-cover protocol without base64 duplication, and track lists/queues use compact thumbnails for 16–25x lower image memory usage.",
+    title: "Deep RAM Optimization (~100–150 MB) & Weak-Hardware Smoothness",
+    desc: "Covers stream directly via the local awase-cover protocol without base64 duplication, track lists and queues use compact thumbnails, and closed Queue/Lyrics views are unmounted from the DOM. Process-tree memory trims automatically on view switches and tray minimize, and hidden animations pause completely.",
   },
   {
-    title: "Virtualized Queue & Large-Profile Memory Fix",
-    desc: "The playback queue is now virtualized and unmounted when closed: playing from 900+ track profiles or playlists no longer spikes RAM when advancing to the next track.",
+    title: "Reliable Profile Sync (Ukraine / Cloudflare) & New Discord RPC Icon",
+    desc: "Fixed profile API routing through Cloudflare Worker (removed duplicate POST races and added automatic fast-route memory). Updated the Discord Rich Presence icon to a clean round-friendly Awase badge.",
   },
   {
-    title: "WebView2 Process-Tree Trim & Idle Canvas Pause",
-    desc: "Minimizing to tray, closing Lyrics/Queue, or switching views automatically trims the entire process tree working set, while WebGL aurora, visualizers, and Galaxy Map pause completely when hidden.",
+    title: "SoundCloud Mixes & Resonance Cover Palette Fixes",
+    desc: "Resonance now extracts adaptive cover colors reliably via awase-cover, SoundCloud mixes handle expired OAuth gracefully without 401 or empty lists, and Your Mixes shows only personalized mixes instead of global Trending charts.",
   },
 ];
 

@@ -135,17 +135,12 @@ Found a bug or something acting weird in the Beta? Reporting it takes less than 
 
 ---
 
-## Contributors
-
-- **[Estate Agalarov](https://github.com/wantedbygod)**
-
----
-
 ## Beta Testers & Credits
 
 Special thanks to everyone who helped test builds, hunt down bugs, and polish Awase:
 
 - **[StrongDeep](https://github.com/StrongDeep01)**
+- **[Estate Agalarov](https://github.com/wantedbygod)**
 - **redrawe**
 - **warcry**
 - **lollita**

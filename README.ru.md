@@ -112,17 +112,12 @@ npm run tauri build
 
 ---
 
-## Контрибьюторы
-
-- **[Estate Agalarov](https://github.com/wantedbygod)**
-
----
-
 ## Благодарности и бета-тестирование
 
 Спасибо всем, кто помогал тестировать сборки, находить баги и улучшать Awase:
 
 - **[StrongDeep](https://github.com/StrongDeep01)**
+- **[Estate Agalarov](https://github.com/wantedbygod)**
 - **redrawe**
 - **warcry**
 - **lollita**

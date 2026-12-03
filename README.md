@@ -4,15 +4,17 @@
 
 # Awase
 
-**Fast, low-RAM Windows desktop music player in Rust — unifying Local Lossless, Yandex Music, Spotify, SoundCloud, YouTube Music & VK Music.**
+**Fast, low-RAM Windows desktop music player in Rust — unifying Local Lossless, SoundCloud, Yandex Music, VK Music, YouTube Music & Spotify playlists.**
 
-**English** | [Русский](README.ru.md) 
+**English** | [Русский](README.ru.md)
 
 ![Rust](https://img.shields.io/badge/Rust-1.80+-f97316?style=flat-square&logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square&logo=tauri&logoColor=white)
 ![React](https://img.shields.io/badge/React-18%20%2B%20TS-38bdf8?style=flat-square&logo=react&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078d4?style=flat-square&logo=windows&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-crimson?style=flat-square)
+
+[Quick Start](#quick-start-windows) · [Sources](#supported-sources) · [Features](#features) · [Architecture](#architecture) · [Build from Source](#build-from-source) · [Beta Testers](#beta-testers--credits)
 
 </div>
 
@@ -28,19 +30,42 @@
 
 ---
 
+## Quick Start (Windows)
+
+1. Download the latest `Awase_*_x64-setup.exe` from [GitHub Releases](https://github.com/Mono-no-Awares/Awase/releases).
+2. Run the installer — it installs per-user without requiring administrator privileges.
+3. Open **Sources / Settings** inside Awase to:
+   - Add local music folders (`FLAC`, `WAV`, `MP3`, `M4A`, `AAC`, `OGG`).
+   - Connect **SoundCloud**, **Yandex Music**, **VK Music**, or **YouTube Music** (or import any public **Spotify** / **SoundCloud** playlist by URL).
+4. Optional: connect **SoundCloud** in the **Profile** tab to unlock your **Awase Profile**, public share link, badges, and global **Leaderboard**.
+
+> **Tip:** Press `F11` for fullscreen **Resonance** mode, or open the **Mini Player** for a compact always-on-top widget.
+
+---
+
+## Supported Sources
+
+| Source | What's Supported | Notes |
+| :--- | :--- | :--- |
+| **Local Lossless** | `FLAC`, `WAV`, `MP3`, `M4A`, `AAC`, `OGG` with embedded covers & tags | Instant folder scan via `lofty`, zero network calls |
+| **SoundCloud** | Likes, playlists, mixes, search, playlist URL import, HLS/fMP4 -> AAC | Built-in RU ISP bypass (`Always` by default) & OAuth sign-in |
+| **Yandex Music** | Likes, playlists, **My Wave** (persistent history), **Your Mixes** | Stream quality selector (`320 kbps` High / `192 kbps` Fast) |
+| **Spotify** | Free public playlist URL & `.csv` / `.json` importer | Auto-matches tracks across your connected platforms or SoundCloud (no Spotify login needed; VPN may be required in Russia) |
+| **VK Music** | Likes, playlists, search & streaming | Direct integration |
+| **YouTube Music** | Search, playlists & audio streaming | Direct integration |
+
+---
+
 ## Features
 
-- **Unified Library** — Combine local lossless folders (`FLAC`, `WAV`, `MP3`, `M4A`, `AAC`, `OGG` with embedded cover art) alongside **Yandex Music**, **Spotify**, and **SoundCloud** in a single high-FPS virtualized library.
-- **Native Rust Audio Engine, 5-Band EQ & Real-Time DSP** — Powered by `rodio` + `symphonia` + `rustfft` with real-time 32-band FFT spectrum telemetry, 5-band parametric/shelf equalizer (`60Hz` – `14kHz`) with 8 presets, **Slowed + Reverb**, **Nightcore**, **8D Audio**, and smooth **Crossfade** (`0–8s`).
-- **Resonance Visualizers** — Cover-color-reactive **Aura**, **Silk**, **Orbital**, and WebGL **Liquid Aurora** shader backgrounds with integrated playback controls and `F11` fullscreen mode.
-- **Kinetic Lyrics & Share Card** — Synced word-by-word lyrics with a **Kinetic Lyrics Stage** music-video mode and one-click **Share Card** PNG export.
-- **Dynamic Island + Edge Glow** — Top-centered Always-on-Top floating island with live spectrum bars, hover-reveal controls, and bass-reactive Edge Glow.
-- **Awase Wrapped & Interactive Galaxy Map** — Listening stats (`This Week` / `All Time`) plus an interactive constellation map of your library where you can pan, zoom, and click any star to play.
-- **Spotify Premium SDK & Native SoundCloud HLS/fMP4** — Direct Spotify Premium playback via official Web Playback SDK (`>100` track playlists, likes & `.csv`/`.json` import), plus native Rust MPEG-TS & fMP4-to-ADTS-AAC demuxing and built-in RU ISP bypass for SoundCloud streams.
-- **Awase Violet & Cover-Adaptive OLED Theme** — Pure OLED obsidian interface (`#050507`) with the signature **Awase Violet** accent theme by default (or optional **Cover-Adaptive** mode), live font previews, and motion presets (`Fluid`, `Snappy`, `Silk`).
-- **Your Mixes & SoundCloud OAuth** — Dedicated **Your Mixes** showcase pulling personalized mixes from **Spotify** (Made For You), **Yandex Music**, and **SoundCloud** (Mixed for You via built-in OAuth sign-in).
-- **Discord Rich Presence & System Tray** — Native Windows Named Pipe IPC (`Listening to ...`) with track title, artist, cover art, and live progress bar (configurable in System Settings). Closing the window minimizes smoothly to the Windows system tray.
-- **Full Settings Backup** — Export and import your UI preferences, EQ curve, local folders, playlists, and connected tokens as a single `.json` file.
+- **Native Rust Audio Engine, 5-Band EQ & Real-Time DSP** — Powered by `rodio` + `symphonia` + `rustfft` with 32-band FFT spectrum telemetry, a 5-band parametric/shelf equalizer (`60Hz` – `14kHz`, 8 presets), **Slowed + Reverb**, **Nightcore**, and smooth **Crossfade** (`0–8s`).
+- **Low-Latency Caching & Prefetch** — Instant playback for cached tracks without redundant network requests, deduplicated in-flight downloads, 2-track lookahead prefetch, and optional automatic cleanup of non-favorite cache.
+- **Resonance Visualizers & Kinetic Lyrics** — Cover-reactive **Aura**, **Silk**, **Orbital**, and WebGL **Liquid Aurora** backgrounds with `F11` fullscreen mode, word-by-word **Kinetic Lyrics Stage**, and one-click **Share Card** PNG export.
+- **Dynamic Island, Edge Glow & Mini Player** — Top-centered floating island with live spectrum bars, bass-reactive Edge Glow, and an Always-on-Top **Mini Player** window.
+- **Awase Profiles, Badges & Leaderboard** — SoundCloud-verified profiles with an interactive avatar/banner cropper, up to 5 equippable hover badges, live listening status, profile search (`@username` / `#uid`), web share links (`awase://` deep links), and a global listening leaderboard.
+- **Awase Wrapped & Galaxy Map** — Listening statistics (`This Week` / `All Time`) plus an interactive constellation map of your library where you can pan, zoom, and click any star to play.
+- **OLED Neutral Dark Theme** — Deep obsidian `#050507` interface with **Cover-Adaptive** accent colors, live font previews, and motion presets (`Fluid`, `Snappy`, `Silk`).
+- **Desktop Integration & Updates** — Native **Discord Rich Presence** (`latest-wins` worker), minimize-to-tray on close, Windows startup launch toggle, built-in **Auto-Updater**, and full `.json` settings backup/restore.
 
 ---
 
@@ -48,28 +73,22 @@
 
 | Module | Responsibility | Stack | Files |
 | :--- | :--- | :--- | :--- |
-| **Audio Engine** | Real-time decoding, 5-band biquad EQ, FFT spectrum analysis, and WASAPI device routing. | Rust (`rodio`, `cpal`, `rustfft`) | `src-tauri/src/audio_engine.rs` |
-| **Providers** | Native API clients, HLS/MPEG-TS/fMP4 demuxing, Spotify embed/CSV/JSON importer, and local tag scanner. | Rust (`reqwest`, `lofty`, `roxmltree`) | `src-tauri/src/providers/*`, `src-tauri/src/local_scanner.rs` |
-| **Core & IPC** | SQLite persistence, Windows system tray, Discord Rich Presence IPC, and Tauri commands. | Rust (`rusqlite`, `tauri`) | `src-tauri/src/db.rs`, `src-tauri/src/discord_rpc.rs`, `src-tauri/src/commands.rs` |
-| **Desktop UI** | Virtualized library, Resonance visualizers, Queue drawer, custom EQ faders, and Theme customizer. | React, TypeScript, Tailwind CSS | `src/App.tsx`, `src/components/*` |
+| **Audio Engine** | Real-time decoding, 5-band biquad EQ, DSP effects, FFT spectrum analysis, and WASAPI routing. | Rust (`rodio`, `cpal`, `rustfft`) | `src-tauri/src/audio_engine.rs` |
+| **Providers** | Native API clients, HLS/MPEG-TS/fMP4 demuxing, cross-platform Spotify importer, and local tag scanner. | Rust (`reqwest`, `lofty`, `roxmltree`) | `src-tauri/src/providers/*`, `src-tauri/src/local_scanner.rs` |
+| **Core & IPC** | SQLite store, Windows tray & autostart, Discord Rich Presence IPC, deep links, and Tauri commands. | Rust (`rusqlite`, `tauri`) | `src-tauri/src/db.rs`, `src-tauri/src/discord_rpc.rs`, `src-tauri/src/commands.rs` |
+| **Desktop UI** | Virtualized library, Resonance visualizers, Mini Player, Profiles, Image Cropper, and EQ controls. | React, TypeScript, Tailwind CSS | `src/App.tsx`, `src/components/*` |
 
 ```mermaid
 flowchart LR
   UI["React + Tailwind UI"] <-->|"Tauri IPC"| CMD["Tauri Commands"]
   CMD -->|"Track & Playlist Store"| DB["SQLite (awase.db)"]
-  CMD -->|"Resolve & Cache"| PROV["Providers (Yandex / Spotify / SoundCloud / Local)"]
-  PROV -->|"Audio File"| ENG["Rust Audio Engine (rodio + Biquad EQ + FFT)"]
+  CMD -->|"Resolve & Cache"| PROV["Providers (Local / SoundCloud / Yandex / VK / YT / Spotify Importer)"]
+  PROV -->|"Audio File"| ENG["Rust Audio Engine (rodio + Biquad EQ + DSP + FFT)"]
   ENG -->|"WASAPI"| OUT["Audio Output Device"]
   ENG -->|"32-band Spectrum"| UI
   CMD -->|"Named Pipe"| RPC["Discord Rich Presence"]
+  CMD -->|"Optional Sync"| API["Awase Profiles API"]
 ```
-
----
-
-## Installation (Windows)
-
-1. Download the latest `Awase_*_x64-setup.exe` from [Releases](https://github.com/Mono-no-Awares/Awase/releases).
-2. Run the installer (per-user install, no administrator privileges required).
 
 ---
 
@@ -94,14 +113,20 @@ The standalone executable and NSIS installer will be generated in `src-tauri/tar
 
 ## Privacy & Security
 
-- All credentials, tokens, playlists, and cached audio stay **100% locally** on your machine (`%APPDATA%\dev.mononoawares.awase\`).
-- Awase does not include analytics, telemetry, or third-party tracking.
+- All local credentials, tokens, playlists, and cached audio stay **strictly on your machine** (`%APPDATA%\dev.mononoawares.awase\`).
+- Awase contains no third-party analytics, ads, or tracking SDKs.
+- **Awase Profiles** are completely optional: when signed in with SoundCloud, only public profile fields (display name, avatar/banner, equipped badges), listening counters, and current track presence are synced with the Awase Profile API.
 
 ---
 
-## Contributors
+## Beta Testers & Credits
 
-- **[StrongDeep01](https://github.com/StrongDeep01)** — QA & Beta Testing (SoundCloud, Yandex My Wave, Lyrics, Discord RPC)
+Special thanks to everyone who helped test builds, hunt down bugs, and polish Awase:
+
+- **[StrongDeep](https://github.com/StrongDeep01)**
+- **redrawe**
+- **Estate Agalarov**
+- **warcry**
 
 ---
 

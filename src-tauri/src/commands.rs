@@ -3105,6 +3105,108 @@ pub async fn open_soundcloud_auth(
     connect_soundcloud_token(state, token, None).await
 }
 
+async fn verify_sc_oauth_valid(http: &reqwest::Client, oauth: &str) -> Option<bool> {
+    let client = crate::providers::bypass_client(http);
+    let resp = client
+        .get("https://api-v2.soundcloud.com/me")
+        .header("Authorization", format!("OAuth {}", oauth))
+        .timeout(std::time::Duration::from_secs(4))
+        .send()
+        .await
+        .ok()?;
+    let code = resp.status().as_u16();
+    if resp.status().is_success() {
+        Some(true)
+    } else if code == 401 || code == 403 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+#[tauri::command]
+pub async fn ensure_soundcloud_session(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let old_token = match state
+        .db
+        .get_credentials(SourceKind::SoundCloud)?
+        .and_then(|c| c.0)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        Some(t) => t,
+        None => return Ok("not_connected".to_string()),
+    };
+
+    match verify_sc_oauth_valid(&state.http, &old_token).await {
+        Some(true) => return Ok("valid".to_string()),
+        None => return Ok("network_error".to_string()),
+        Some(false) => {}
+    }
+
+    if app.get_webview_window("sc-auth").is_some() {
+        return Ok("valid".to_string());
+    }
+    if let Some(existing) = app.get_webview_window("sc-silent-auth") {
+        let _ = existing.close();
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    }
+
+    let parsed_url: Url = "https://soundcloud.com"
+        .parse()
+        .map_err(|e: url::ParseError| e.to_string())?;
+    let win = tauri::WebviewWindowBuilder::new(
+        &app,
+        "sc-silent-auth",
+        tauri::WebviewUrl::External(parsed_url.clone()),
+    )
+    .title("SoundCloud Refresh")
+    .inner_size(640.0, 480.0)
+    .visible(false)
+    .skip_taskbar(true)
+    .focused(false)
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    let mut refreshed_token: Option<String> = None;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(5500);
+    while std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+        let all_cookies = win
+            .cookies()
+            .or_else(|_| win.cookies_for_url(parsed_url.clone()))
+            .unwrap_or_default();
+        if let Some(tok_cookie) = all_cookies.into_iter().find(|c| {
+            let d = c.domain().unwrap_or("");
+            (d.is_empty() || d.contains("soundcloud.com"))
+                && c.name() == "oauth_token"
+                && !c.value().trim().is_empty()
+        }) {
+            let candidate = tok_cookie.value().trim().to_string();
+            if candidate != old_token {
+                if verify_sc_oauth_valid(&state.http, &candidate).await == Some(true) {
+                    refreshed_token = Some(candidate);
+                    break;
+                }
+            }
+        }
+    }
+
+    let _ = win.close();
+    crate::trim_process_tree_memory();
+
+    if let Some(new_tok) = refreshed_token {
+        state
+            .db
+            .save_credentials(SourceKind::SoundCloud, Some(&new_tok), None, None, None)?;
+        return Ok("refreshed".to_string());
+    }
+
+    Ok("needs_relogin".to_string())
+}
+
 #[tauri::command]
 pub async fn sync_vk_library(state: State<'_, AppState>) -> Result<usize, String> {
     let token = state

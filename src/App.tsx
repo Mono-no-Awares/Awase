@@ -216,6 +216,8 @@ export const App: React.FC = () => {
   const [waveLoading, setWaveLoading] = useState(false);
   const [scRetryTrack, setScRetryTrack] = useState<Track | null>(null);
   const [scAutoTuning, setScAutoTuning] = useState(false);
+  const [scReloginNeeded, setScReloginNeeded] = useState(false);
+  const [scReloginBusy, setScReloginBusy] = useState(false);
   const [profileTarget, setProfileTarget] = useState<{ uid: number; nonce: number } | null>(null);
   const [ownProfileNonce, setOwnProfileNonce] = useState(0);
   const [eqState, setEqState] = useState<EqualizerState>({
@@ -609,6 +611,14 @@ export const App: React.FC = () => {
 
     Promise.all([
       refreshLibrary(),
+      api
+        .ensureSoundcloudSession()
+        .then((res) => {
+          if (res === "needs_relogin") {
+            setScReloginNeeded(true);
+          }
+        })
+        .catch(() => {}),
       new Promise((resolve) => window.setTimeout(resolve, 950)),
     ]).finally(() => {
       setBooting(false);
@@ -2387,6 +2397,62 @@ export const App: React.FC = () => {
         onToggleLike={handleToggleLike}
         onShareCard={preferences.shareCardEnabled !== false ? handleShareCard : undefined}
       />
+
+      {scReloginNeeded && !booting && (
+        <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#101217]/95 border border-orange-400/35 backdrop-blur-xl text-xs text-white shadow-[0_18px_50px_rgba(0,0,0,0.75)] awase-view-enter">
+          <span className="w-2 h-2 rounded-full bg-orange-400 shrink-0" />
+          <div className="min-w-0">
+            <div className="font-semibold text-white leading-tight">
+              {preferences.language === "ru"
+                ? "Сессия SoundCloud истекла"
+                : "SoundCloud session expired"}
+            </div>
+            <div className="text-[11px] text-slate-400 leading-tight mt-0.5">
+              {preferences.language === "ru"
+                ? "Войдите заново, чтобы работали миксы и профиль"
+                : "Sign in again to keep mixes and profile sync working"}
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={scReloginBusy}
+            onClick={async () => {
+              setScReloginBusy(true);
+              try {
+                await api.openSoundcloudAuth();
+                await api.syncSoundcloudLibrary().catch(() => {});
+                await refreshLibrary();
+                setScReloginNeeded(false);
+                notify(
+                  preferences.language === "ru"
+                    ? "Сессия SoundCloud обновлена"
+                    : "SoundCloud session refreshed"
+                );
+              } catch (err) {
+                notify(String(err), "error");
+              } finally {
+                setScReloginBusy(false);
+              }
+            }}
+            className="px-3.5 py-1.5 rounded-xl bg-white text-[#050507] font-semibold hover:bg-white/90 transition-all active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            {scReloginBusy
+              ? preferences.language === "ru"
+                ? "Вход..."
+                : "Signing in..."
+              : preferences.language === "ru"
+                ? "Войти заново"
+                : "Sign in again"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setScReloginNeeded(false)}
+            className="px-1.5 py-1 text-slate-400 hover:text-white transition-colors cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {scRetryTrack && (
         <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[60] flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#101217]/95 border border-cyanpulse/40 backdrop-blur-xl text-xs text-white shadow-2xl awase-view-enter">

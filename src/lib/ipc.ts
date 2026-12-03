@@ -99,6 +99,7 @@ export const api = {
       profileHandle: profileHandle ?? null,
     }),
   openSoundcloudAuth: () => invoke<SourceStatus>("open_soundcloud_auth"),
+  ensureSoundcloudSession: () => invoke<string>("ensure_soundcloud_session"),
   syncSoundcloudLibrary: () => invoke<number>("sync_soundcloud_library"),
   getSoundcloudProfile: () => invoke<SoundCloudProfile>("get_soundcloud_profile"),
   getProfileAuthToken: () =>

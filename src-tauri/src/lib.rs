@@ -486,6 +486,7 @@ pub fn run() {
             commands::import_spotify_file,
             commands::connect_soundcloud_token,
             commands::open_soundcloud_auth,
+            commands::ensure_soundcloud_session,
             commands::sync_soundcloud_library,
             commands::get_soundcloud_profile,
             commands::get_profile_auth_token,

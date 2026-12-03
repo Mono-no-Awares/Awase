@@ -1590,6 +1590,7 @@ pub async fn fetch_playlist_tracks(
 
     let mut json_opt: Option<Value> = None;
     let mut last_status = 0u16;
+    let has_oauth = oauth_token.filter(|s| !s.is_empty()).is_some();
     for url in urls {
         let mut req = client.get(&url).query(&[("client_id", client_id)]);
         if let Some(tok) = oauth_token.filter(|s| !s.is_empty()) {
@@ -1602,7 +1603,20 @@ pub async fn fetch_playlist_tracks(
                     break;
                 }
             } else {
-                last_status = resp.status().as_u16();
+                let code = resp.status().as_u16();
+                last_status = code;
+                if has_oauth && (code == 401 || code == 403) {
+                    if let Ok(resp2) = client.get(&url).query(&[("client_id", client_id)]).send().await {
+                        if resp2.status().is_success() {
+                            if let Ok(j) = resp2.json::<Value>().await {
+                                json_opt = Some(j);
+                                break;
+                            }
+                        } else {
+                            last_status = resp2.status().as_u16();
+                        }
+                    }
+                }
             }
         }
     }

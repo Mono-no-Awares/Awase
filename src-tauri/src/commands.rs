@@ -3120,7 +3120,41 @@ pub async fn open_remote_playlist(
             let sc_oauth = sc_creds.as_ref().and_then(|c| c.0.clone());
             let cached = sc_creds.and_then(|c| c.1);
             let cid = soundcloud::resolve_client_id(&state.http, cached.as_deref()).await?;
-            soundcloud::fetch_playlist_tracks(&state.http, &cid, &playlist_id, sc_oauth.as_deref()).await
+            match soundcloud::fetch_playlist_tracks(
+                &state.http,
+                &cid,
+                &playlist_id,
+                sc_oauth.as_deref(),
+            )
+            .await
+            {
+                Ok(tracks) => Ok(tracks),
+                Err(_) => {
+                    let fresh_cid = soundcloud::resolve_client_id(&state.http, None).await?;
+                    let _ = state.db.save_credentials(
+                        SourceKind::SoundCloud,
+                        None,
+                        Some(&fresh_cid),
+                        None,
+                        None,
+                    );
+                    match soundcloud::fetch_playlist_tracks(
+                        &state.http,
+                        &fresh_cid,
+                        &playlist_id,
+                        sc_oauth.as_deref(),
+                    )
+                    .await
+                    {
+                        Ok(tracks) => Ok(tracks),
+                        Err(_) if sc_oauth.is_some() => {
+                            soundcloud::fetch_playlist_tracks(&state.http, &fresh_cid, &playlist_id, None)
+                                .await
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+            }
         }
         SourceKind::YouTube => youtube::fetch_playlist_tracks(&state.http, &playlist_id).await,
         SourceKind::Vk => {

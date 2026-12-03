@@ -1590,6 +1590,7 @@ pub async fn fetch_playlist_tracks(
 
     let mut json_opt: Option<Value> = None;
     let mut last_status = 0u16;
+    let mut effective_oauth = oauth_token;
     let has_oauth = oauth_token.filter(|s| !s.is_empty()).is_some();
     for url in urls {
         let mut req = client.get(&url).query(&[("client_id", client_id)]);
@@ -1609,6 +1610,7 @@ pub async fn fetch_playlist_tracks(
                     if let Ok(resp2) = client.get(&url).query(&[("client_id", client_id)]).send().await {
                         if resp2.status().is_success() {
                             if let Ok(j) = resp2.json::<Value>().await {
+                                effective_oauth = None;
                                 json_opt = Some(j);
                                 break;
                             }
@@ -1622,7 +1624,7 @@ pub async fn fetch_playlist_tracks(
     }
 
     let json = json_opt.ok_or_else(|| format!("SoundCloud playlist HTTP {}", last_status))?;
-    Ok(extract_playlist_tracks(client, client_id, oauth_token, &json).await)
+    Ok(extract_playlist_tracks(client, client_id, effective_oauth, &json).await)
 }
 
 async fn extract_playlist_tracks(
@@ -1633,7 +1635,11 @@ async fn extract_playlist_tracks(
 ) -> Vec<Track> {
     let mut out = Vec::new();
     let mut missing_ids = Vec::new();
-    if let Some(items) = json.get("tracks").and_then(|t| t.as_array()) {
+    if let Some(items) = json
+        .get("tracks")
+        .or_else(|| json.get("collection"))
+        .and_then(|t| t.as_array())
+    {
         for item in items {
             if let Some(tr) = parse_track(item, false) {
                 out.push(tr);
@@ -1643,15 +1649,31 @@ async fn extract_playlist_tracks(
         }
     }
     if !missing_ids.is_empty() {
+        let mut active_oauth = oauth_token;
         for chunk in missing_ids.chunks(50) {
             let ids_param = chunk.join(",");
             let mut req = client
                 .get("https://api-v2.soundcloud.com/tracks")
                 .query(&[("ids", ids_param.as_str()), ("client_id", client_id)]);
-            if let Some(tok) = oauth_token.filter(|s| !s.is_empty()) {
+            if let Some(tok) = active_oauth.filter(|s| !s.is_empty()) {
                 req = req.header("Authorization", format!("OAuth {}", tok));
             }
-            if let Ok(resp) = req.send().await {
+            let mut resp_opt = req.send().await.ok();
+            if let Some(ref r) = resp_opt {
+                if !r.status().is_success()
+                    && active_oauth.filter(|s| !s.is_empty()).is_some()
+                    && (r.status().as_u16() == 401 || r.status().as_u16() == 403)
+                {
+                    active_oauth = None;
+                    resp_opt = client
+                        .get("https://api-v2.soundcloud.com/tracks")
+                        .query(&[("ids", ids_param.as_str()), ("client_id", client_id)])
+                        .send()
+                        .await
+                        .ok();
+                }
+            }
+            if let Some(resp) = resp_opt {
                 if resp.status().is_success() {
                     if let Ok(arr) = resp.json::<Vec<Value>>().await {
                         for item in arr {

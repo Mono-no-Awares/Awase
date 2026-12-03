@@ -3213,8 +3213,8 @@ pub async fn open_remote_playlist(
             )
             .await
             {
-                Ok(tracks) => Ok(tracks),
-                Err(_) => {
+                Ok(tracks) if !tracks.is_empty() => Ok(tracks),
+                _ => {
                     let fresh_cid = soundcloud::resolve_client_id(&state.http, None).await?;
                     let _ = state.db.save_credentials(
                         SourceKind::SoundCloud,
@@ -3231,12 +3231,12 @@ pub async fn open_remote_playlist(
                     )
                     .await
                     {
-                        Ok(tracks) => Ok(tracks),
-                        Err(_) if sc_oauth.is_some() => {
+                        Ok(tracks) if !tracks.is_empty() => Ok(tracks),
+                        _ if sc_oauth.is_some() => {
                             soundcloud::fetch_playlist_tracks(&state.http, &fresh_cid, &playlist_id, None)
                                 .await
                         }
-                        Err(e) => Err(e),
+                        other => other,
                     }
                 }
             }

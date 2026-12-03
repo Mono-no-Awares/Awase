@@ -347,15 +347,15 @@ pub fn update_presence(opts: DiscordPresencePayload) {
             }
         };
 
-        let app_ver = format!("Awase v{}", env!("CARGO_PKG_VERSION"));
         let large_text = if opts.rpc_style == "audiophile" && !album_str.is_empty() {
-            format!("{} · {} · {}", album_str, pretty_source(&opts.source), app_ver)
+            format!("{} · {}", album_str, pretty_source(&opts.source))
         } else if !album_str.is_empty() {
-            format!("{} · {}", album_str, app_ver)
+            album_str.to_string()
         } else {
-            app_ver
+            "Awase Player".to_string()
         };
 
+        let app_ver = format!("Awase v{}", env!("CARGO_PKG_VERSION"));
         let mut act = json!({
             "type": 2,
             "details": track_title,
@@ -364,12 +364,12 @@ pub fn update_presence(opts: DiscordPresencePayload) {
                 "large_text": truncate_str(&large_text, 120),
                 "small_text": if opts.is_playing {
                     if opts.rpc_show_source {
-                        format!("Awase · {}", pretty_source(&opts.source))
+                        format!("{} · {}", app_ver, pretty_source(&opts.source))
                     } else {
-                        "Playing in Awase".to_string()
+                        app_ver
                     }
                 } else {
-                    "Paused".to_string()
+                    format!("{} · Paused", app_ver)
                 }
             }
         });

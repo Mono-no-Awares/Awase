@@ -59,13 +59,6 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       return false;
     }
   });
-  const [showSpectrum, setShowSpectrum] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("awase_mini_show_spectrum") !== "0";
-    } catch {
-      return true;
-    }
-  });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const vizRef = useRef({
     spectrum: telemetry.spectrum,
@@ -238,22 +231,20 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
         </div>
 
         <div className="relative flex items-center shrink-0">
-          {showSpectrum && (
-            <div
-              data-tauri-drag-region
-              className={`flex items-center px-1 transition-all duration-200 ${
-                hovered || !telemetry.isPlaying || settingsOpen
-                  ? "opacity-0 scale-90 pointer-events-none w-0 px-0 overflow-hidden"
-                  : "opacity-100 scale-100"
-              }`}
-            >
-              <canvas ref={canvasRef} className="w-[72px] h-[26px] block pointer-events-none" />
-            </div>
-          )}
+          <div
+            data-tauri-drag-region
+            className={`flex items-center px-1 transition-all duration-200 ${
+              hovered || !telemetry.isPlaying || settingsOpen
+                ? "opacity-0 scale-90 pointer-events-none w-0 px-0 overflow-hidden"
+                : "opacity-100 scale-100"
+            }`}
+          >
+            <canvas ref={canvasRef} className="w-[72px] h-[26px] block pointer-events-none" />
+          </div>
 
           <div
             className={`flex items-center gap-0.5 transition-all duration-200 ${
-              hovered || !telemetry.isPlaying || settingsOpen || !showSpectrum
+              hovered || !telemetry.isPlaying || settingsOpen
                 ? "opacity-100 scale-100"
                 : "opacity-0 scale-90 pointer-events-none w-0 overflow-hidden"
             }`}
@@ -373,30 +364,6 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
             </div>
             <span className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${showQueue ? "bg-cyanpulse" : "bg-white/20"}`}>
               <span className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${showQueue ? "translate-x-3.5" : "translate-x-0"}`} />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const next = !showSpectrum;
-              setShowSpectrum(next);
-              try {
-                localStorage.setItem("awase_mini_show_spectrum", next ? "1" : "0");
-              } catch {}
-            }}
-            className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.07] text-left cursor-pointer"
-          >
-            <div>
-              <div className="text-xs font-medium text-white">
-                {isRu ? "Живой спектр" : "Live Spectrum"}
-              </div>
-              <div className="text-[10.5px] text-white/45">
-                {isRu ? "Анимация частот при воспроизведении" : "Animated frequency bars during playback"}
-              </div>
-            </div>
-            <span className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${showSpectrum ? "bg-cyanpulse" : "bg-white/20"}`}>
-              <span className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${showSpectrum ? "translate-x-3.5" : "translate-x-0"}`} />
             </span>
           </button>
         </div>

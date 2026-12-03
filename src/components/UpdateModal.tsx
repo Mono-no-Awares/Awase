@@ -232,7 +232,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           </div>
 
           {updateInfo.releaseNotes && (
-            <div className="pt-2.5 border-t border-white/[0.07] max-h-[160px] overflow-y-auto awase-scroll pr-1">
+            <div className="pt-2.5 border-t border-white/[0.07] max-h-[280px] overflow-y-auto awase-scroll pr-1">
               {renderReleaseNotes(updateInfo.releaseNotes)}
             </div>
           )}

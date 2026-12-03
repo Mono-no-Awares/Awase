@@ -1859,7 +1859,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                               <span>
                                 {isRu
                                   ? "Пользователь скрыл свои юзернеймы"
-                                  : "User hid their claimed usernames"}
+                                  : "This user has hidden their claimed usernames"}
                               </span>
                             </div>
                           )}

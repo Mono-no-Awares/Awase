@@ -1,3 +1,5 @@
+import { getProxyCoverUrl, resolveCoverUrl } from "./coverUrl";
+
 export interface CoverPalette {
   primary: string;
   secondary: string;
@@ -40,9 +42,12 @@ export async function extractCoverPalette(
     };
   }
 
+  const initialSrc = resolveCoverUrl(coverUrl, true) ?? coverUrl;
+
   return new Promise((resolve) => {
     const img = new Image();
-    if (!coverUrl.startsWith("data:")) {
+    let triedProxy = initialSrc.startsWith("http://awase-cover.localhost");
+    if (!initialSrc.startsWith("data:")) {
       img.crossOrigin = "anonymous";
     }
     const timer = window.setTimeout(() => {
@@ -51,7 +56,7 @@ export async function extractCoverPalette(
         secondary: fallbackSecondary,
         glow: `${fallbackPrimary}55`,
       });
-    }, 1400);
+    }, 3500);
 
     img.onload = () => {
       window.clearTimeout(timer);
@@ -134,6 +139,12 @@ export async function extractCoverPalette(
     };
 
     img.onerror = () => {
+      if (!triedProxy && coverUrl.startsWith("http")) {
+        triedProxy = true;
+        img.crossOrigin = "anonymous";
+        img.src = getProxyCoverUrl(coverUrl);
+        return;
+      }
       window.clearTimeout(timer);
       resolve({
         primary: fallbackPrimary,
@@ -142,6 +153,6 @@ export async function extractCoverPalette(
       });
     };
 
-    img.src = coverUrl;
+    img.src = initialSrc;
   });
 }

@@ -1837,7 +1837,6 @@ pub async fn fetch_mixed_selections(
     let client = &crate::providers::bypass_client(client);
     let mut mixed_for = Vec::new();
     let mut personal = Vec::new();
-    let mut fallback = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let is_mixed_for = |s: &str| {
         let l = s.to_lowercase();
@@ -1901,8 +1900,6 @@ pub async fn fetch_mixed_selections(
                                     mixed_for.push(pl);
                                 } else if sel_personal || is_personal_str(item_urn) || is_personal_str(&pl.name) {
                                     personal.push(pl);
-                                } else {
-                                    fallback.push(pl);
                                 }
                             }
                         }
@@ -1913,8 +1910,6 @@ pub async fn fetch_mixed_selections(
                             mixed_for.push(pl);
                         } else if sel_personal || is_personal_str(&pl.name) {
                             personal.push(pl);
-                        } else {
-                            fallback.push(pl);
                         }
                     }
                 }
@@ -1930,6 +1925,6 @@ pub async fn fetch_mixed_selections(
     } else if !personal.is_empty() {
         Ok(personal)
     } else {
-        Ok(fallback)
+        Ok(Vec::new())
     }
 }

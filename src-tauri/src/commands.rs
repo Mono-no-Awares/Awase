@@ -3304,11 +3304,6 @@ pub async fn get_official_mixes(
                         )
                         .await
                         .unwrap_or_default();
-                        if res.is_empty() && sc_oauth.is_some() {
-                            res = soundcloud::fetch_mixed_selections(&http_sc, &fresh_cid, None)
-                                .await
-                                .unwrap_or_default();
-                        }
                     }
                 }
                 (res, new_cid)

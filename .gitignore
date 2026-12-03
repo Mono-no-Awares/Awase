@@ -18,3 +18,4 @@ Thumbs.db
 *.sqlite
 *backup*.json
 .wrangler
+cloudflare-worker/

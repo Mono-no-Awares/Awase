@@ -11,31 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Кастомизация бейджей (до 5 в профиле) и новый бейдж 𝄞",
-    desc: "Теперь доступные бейджи можно снимать и надевать во вкладке «Профиль», а в баннере отображаются компактные иконки с плавным выдвижением названия при наведении. Добавлен редкий чёрный бейдж «в розыске у бога».",
+    title: "Кроп аватара и баннера + новый бейдж aura monster",
+    desc: "Перед загрузкой аватара и баннера теперь открывается интерактивная обрезка с перетаскиванием и зумом. Добавлен зелёный бейдж aura monster, а ник по умолчанию в новых профилях — Awase Listener.",
   },
   {
-    title: "Отдельная вкладка «Трек профиля»",
-    desc: "Настройка трека-гимна вынесена в отдельную вкладку настроек профиля, чтобы редактирование имени, слотов юзернеймов, bio и бейджей было ещё удобнее.",
+    title: "Трей, автозапуск и импорт плейлистов SoundCloud",
+    desc: "В настройках появились тумблеры сворачивания в трей при закрытии и автозапуска с Windows, а также импорт любых плейлистов SoundCloud по ссылке.",
   },
   {
-    title: "Слоты юзернеймов и стабильность",
-    desc: "Сохранена коллекция до 5 @юзернеймов на аккаунт, исправлена прокрутка списка треков при открытых настройках профиля.",
+    title: "Профили только через SoundCloud и фиксы обложек",
+    desc: "Авторизация профилей привязана только к SoundCloud с понятным онбордингом. Исправлено отображение чужих аватарок, обложек треков и снижено потребление памяти кэшем.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Equippable Profile Badges (up to 5) & New 𝄞 Badge",
-    desc: "Equip or unequip your unlocked badges in the Identity tab. Profile headers now display compact icon badges that smoothly reveal their title on hover, including the new black 'в розыске у бога' badge.",
+    title: "Avatar & Banner Cropper + New aura monster Badge",
+    desc: "Crop and zoom avatars and banners interactively before saving. Added the green aura monster badge and set default profile display name to Awase Listener.",
   },
   {
-    title: "Dedicated Profile Track Tab",
-    desc: "Moved Profile Anthem Track selection to its own tab so Identity stays clean for name, Username Slots, bio, and badges.",
+    title: "Tray Close Toggle, Windows Autostart & SoundCloud Playlist Import",
+    desc: "Added Settings toggles for minimize-to-tray on close and Windows startup launch, plus direct SoundCloud playlist URL import.",
   },
   {
-    title: "Username Vault & Scroll Fixes",
-    desc: "Keep up to 5 @handles per account and enjoy rock-solid track list scrolling while Profile Settings are open.",
+    title: "SoundCloud-Only Profiles & Cover Loading Fixes",
+    desc: "Profile auth now uses SoundCloud exclusively with a clear onboarding screen. Fixed remote avatar bleed, track cover fallback loading, and bounded cover cache memory.",
   },
 ];
 

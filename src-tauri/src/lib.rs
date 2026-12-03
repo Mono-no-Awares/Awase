@@ -8,7 +8,7 @@ mod lyrics;
 mod models;
 mod providers;
 
-use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::Arc;
 use parking_lot::Mutex;
 use sysinfo::System;
@@ -176,6 +176,13 @@ pub fn run() {
                 }
             }
             let http = providers::build_http_client();
+            let close_to_tray = AtomicBool::new(
+                db.get_setting("close_to_tray")
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    != Some("0"),
+            );
 
             app.manage(AppState {
                 db,
@@ -184,6 +191,7 @@ pub fn run() {
                 cache_dir,
                 sys: Mutex::new(System::new()),
                 play_seq: AtomicU64::new(0),
+                close_to_tray,
                 saved_window_rect: Mutex::new(None),
             });
 
@@ -273,8 +281,17 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let _ = window.hide();
-                api.prevent_close();
+                let state = window.app_handle().state::<AppState>();
+                if state
+                    .close_to_tray
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                {
+                    let _ = window.hide();
+                    api.prevent_close();
+                } else {
+                    state.engine.stop();
+                    window.app_handle().exit(0);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -374,6 +391,10 @@ pub fn run() {
             commands::search_playlists_all_sources,
             commands::open_remote_playlist,
             commands::get_official_mixes,
+            commands::import_soundcloud_playlist_url,
+            commands::set_close_to_tray,
+            commands::get_autostart_enabled,
+            commands::set_autostart_enabled,
         ])
         .run(tauri::generate_context!())
         .expect("error while running awase");

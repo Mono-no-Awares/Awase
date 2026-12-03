@@ -206,6 +206,8 @@ export const App: React.FC = () => {
   const [activeMixId, setActiveMixId] = useState<string | null>(null);
   const [mixesLoading, setMixesLoading] = useState(false);
   const [statuses, setStatuses] = useState<SourceStatus[]>([]);
+  const scConnectedRef = useRef(false);
+  scConnectedRef.current = statuses.some((s) => s.source === "soundcloud" && s.connected);
   const [folders, setFolders] = useState<LocalFolder[]>([]);
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [selectedDevice, setSelectedDevice] = useState("");
@@ -430,6 +432,7 @@ export const App: React.FC = () => {
         const fresh = await api.takeUnreportedPlayMs();
         if (fresh > 0) pendingMs += fresh;
       } catch {}
+      if (!scConnectedRef.current) return;
       if (pendingMs < 10000) return;
       const baseUrl = getProfileApiUrl();
       if (!baseUrl) return;
@@ -533,7 +536,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.4.5") {
+        if (seenVer !== "0.4.6") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -2012,6 +2015,18 @@ export const App: React.FC = () => {
                   setBusySource(null);
                 }
               }}
+              onImportSoundcloudUrl={async (url) => {
+                setBusySource("soundcloud");
+                try {
+                  const n = await api.importSoundcloudPlaylistUrl(url);
+                  notify(`Imported ${n} SoundCloud tracks`);
+                  await refreshLibrary();
+                } catch (e) {
+                  notify(String(e), "error");
+                } finally {
+                  setBusySource(null);
+                }
+              }}
               onImportSpotifyFile={async () => {
                 try {
                   const selected = await open({
@@ -2453,11 +2468,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.4.5"
+        version="0.4.6"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.5" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.6" }));
         }}
       />
       <UpdateModal

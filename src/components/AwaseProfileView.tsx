@@ -28,6 +28,8 @@ import {
   SourceIcon,
 } from "./AwaseIcons";
 import { TrackList } from "./TrackList";
+import { CoverArt } from "./CoverArt";
+import { ImageCropModal } from "./ImageCropModal";
 
 type BannerPresetId = "aurora" | "sunset" | "obsidian" | "cyber" | "ocean" | "crimson";
 type AvatarShape = "circle" | "squircle";
@@ -253,56 +255,6 @@ function loadStoredCloudUid(): number | null {
   }
 }
 
-async function compressDataUrl(
-  rawUrl: string,
-  targetW: number,
-  targetH: number,
-  quality: number,
-  cropSquare: boolean
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      let w = targetW;
-      let h = targetH;
-      let sx = 0;
-      let sy = 0;
-      let sw = img.width;
-      let sh = img.height;
-
-      if (cropSquare) {
-        const side = Math.min(img.width, img.height);
-        sx = (img.width - side) / 2;
-        sy = (img.height - side) / 2;
-        sw = side;
-        sh = side;
-      } else {
-        const ratio = Math.min(targetW / img.width, targetH / img.height, 1);
-        w = Math.max(1, Math.round(img.width * ratio));
-        h = Math.max(1, Math.round(img.height * ratio));
-      }
-
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        reject(new Error("Canvas unavailable"));
-        return;
-      }
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-      const webp = canvas.toDataURL("image/webp", quality);
-      if (webp.startsWith("data:image/webp")) {
-        resolve(webp);
-      } else {
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      }
-    };
-    img.onerror = () => reject(new Error("Failed to decode image"));
-    img.src = rawUrl;
-  });
-}
-
 const ProfileBannerVisualizer: React.FC<{
   mode: VisualizerMode;
   spectrum: number[];
@@ -505,6 +457,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   onAddToPlaylist,
   onOpenArtist,
   onOpenSources,
+  onOpenLeaderboard,
   remoteTarget,
   ownProfileNonce,
 }) => {
@@ -555,7 +508,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"visual" | "identity" | "track" | "privacy">("visual");
   const [viewingRemote, setViewingRemote] = useState<RemoteProfileData | null>(null);
-  const [lookupBusy, setLookupBusy] = useState(false);
+  const [activeRemoteUid, setActiveRemoteUid] = useState<number | null>(remoteTarget?.uid ?? null);
+  const [lookupBusy, setLookupBusy] = useState(Boolean(remoteTarget));
+  const [remoteError, setRemoteError] = useState<string | null>(null);
   const [parallaxOffset, setParallaxOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [avatarTilt, setAvatarTilt] = useState<{
     rx: number;
@@ -572,6 +527,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [handleDraft, setHandleDraft] = useState(custom.customHandle);
   const [bioDraft, setBioDraft] = useState(custom.customBio);
   const [trackPickQuery, setTrackPickQuery] = useState("");
+  const [cropDraft, setCropDraft] = useState<{ kind: "avatar" | "banner"; rawDataUrl: string } | null>(null);
   const lastPayloadRef = useRef<string>("");
   const autoPlayedRef = useRef<string | null>(null);
 
@@ -611,18 +567,14 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
 
   const localLikedTracks = useMemo(() => tracks.filter((t) => t.liked), [tracks]);
 
-  const ownDisplayName =
-    custom.customName.trim() ||
-    scProfile?.username ||
-    statuses.find((s) => s.connected && s.accountLabel)?.accountLabel ||
-    "Awase Listener";
+  const ownDisplayName = custom.customName.trim() || "Awase Listener";
 
   const ownAvatarUrl = custom.customAvatar ?? scProfile?.avatarUrl ?? null;
   const ownBio = custom.customBio.trim() || scProfile?.description || "";
 
   useEffect(() => {
     const PROFILE_API_URL = getProfileApiUrl();
-    if (!PROFILE_API_URL) return;
+    if (!PROFILE_API_URL || !scConnected) return;
     let cancelled = false;
     let retryTimer: number | null = null;
 
@@ -827,6 +779,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     updatePrivacy,
     syncRetryNonce,
     isRu,
+    scConnected,
   ]);
 
   const fetchRemoteProfile = useCallback(
@@ -834,8 +787,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
       const target = rawTarget.trim().replace(/^[@#]/, "");
       if (!target) {
         setViewingRemote(null);
+        setRemoteError(null);
         return;
       }
+      setViewingRemote(null);
+      setRemoteError(null);
       setLookupBusy(true);
       try {
         const [status, text] = await api.profileApiRequest(
@@ -875,7 +831,14 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         setSettingsOpen(false);
         setActiveTab("likes");
         setLikesQuery("");
-      } catch {
+      } catch (err) {
+        setRemoteError(
+          err instanceof Error
+            ? err.message
+            : isRu
+              ? "Не удалось загрузить профиль"
+              : "Failed to load profile"
+        );
       } finally {
         setLookupBusy(false);
       }
@@ -885,13 +848,20 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
 
   useEffect(() => {
     if (!remoteTarget) return;
+    setActiveRemoteUid(remoteTarget.uid);
+    setViewingRemote(null);
+    setRemoteError(null);
+    setLookupBusy(true);
     setShowJoinDate(false);
     void fetchRemoteProfile(String(remoteTarget.uid));
   }, [remoteTarget, fetchRemoteProfile]);
 
   useEffect(() => {
     if (!ownProfileNonce) return;
+    setActiveRemoteUid(null);
     setViewingRemote(null);
+    setRemoteError(null);
+    setLookupBusy(false);
     setSettingsOpen(false);
     setShowJoinDate(false);
     setLikesQuery("");
@@ -1111,13 +1081,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
       });
       if (typeof picked !== "string") return;
       const rawDataUrl = await api.readImageDataUrl(picked);
-      if (kind === "avatar") {
-        const compressed = await compressDataUrl(rawDataUrl, 160, 160, 0.76, true);
-        updateCustom({ customAvatar: compressed });
-      } else {
-        const compressed = await compressDataUrl(rawDataUrl, 720, 240, 0.7, false);
-        updateCustom({ bannerType: "custom", bannerImage: compressed });
-      }
+      setCropDraft({ kind, rawDataUrl });
     } catch (err) {
       setSyncError(String(err));
     }
@@ -1218,6 +1182,133 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     ? `translate3d(${parallaxOffset.x}px, ${parallaxOffset.y}px, 0) scale(1.09)`
     : "scale(1.06)";
 
+  if (activeRemoteUid !== null && !viewingRemote) {
+    return (
+      <div className="relative max-w-5xl mx-auto space-y-5 pb-8 awase-view-enter">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveRemoteUid(null);
+              setViewingRemote(null);
+              setRemoteError(null);
+              setLookupBusy(false);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.1] text-xs font-medium text-white cursor-pointer transition-all duration-200 ease-out active:scale-95"
+          >
+            <span>← {isRu ? "Мой профиль" : "My Profile"}</span>
+          </button>
+        </div>
+
+        <div className="rounded-3xl border border-white/[0.08] bg-[#07070A]/90 p-12 flex flex-col items-center justify-center text-center gap-4">
+          {lookupBusy ? (
+            <>
+              <div className="w-9 h-9 rounded-full border-2 border-white/15 border-t-white/80 animate-spin" />
+              <div className="text-sm font-medium text-white/80">
+                {isRu ? `Загрузка профиля #${activeRemoteUid}...` : `Loading profile #${activeRemoteUid}...`}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="text-sm font-semibold text-rose-200">
+                {remoteError || (isRu ? "Не удалось загрузить профиль" : "Failed to load profile")}
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchRemoteProfile(String(activeRemoteUid))}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white cursor-pointer transition-all"
+              >
+                <IconRefresh size={13} />
+                <span>{isRu ? "Повторить" : "Retry"}</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!viewingRemote && !scConnected) {
+    return (
+      <div className="relative max-w-3xl mx-auto py-8 pb-12 awase-view-enter">
+        <div className="relative overflow-hidden rounded-3xl border border-white/[0.09] bg-[#07070A] p-8 sm:p-10 shadow-2xl">
+          <div
+            className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-25"
+            style={{ background: "radial-gradient(circle, #ff5500 0%, transparent 70%)" }}
+          />
+          <div
+            className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full blur-3xl opacity-20"
+            style={{ background: "radial-gradient(circle, rgb(var(--awase-accent-rgb)) 0%, transparent 70%)" }}
+          />
+
+          <div className="relative z-10 flex flex-col items-center text-center space-y-6">
+            <div className="w-16 h-16 rounded-2xl bg-[#ff5500]/15 border border-[#ff5500]/35 flex items-center justify-center shadow-[0_0_32px_rgba(255,85,0,0.22)]">
+              <SourceIcon source="soundcloud" size={32} />
+            </div>
+
+            <div className="space-y-2 max-w-lg">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-white">
+                {isRu ? "Привяжите SoundCloud для профиля Awase" : "Link SoundCloud for Awase Profile"}
+              </h1>
+              <p className="text-[13.5px] leading-relaxed text-white/65">
+                {isRu
+                  ? "Профиль, кастомизация баннера, значки, таблица лидеров и синхронизация лайков работают только через аккаунт SoundCloud. Остальные сервисы (Яндекс Музыка, VK, YouTube, Spotify) на профиль не влияют."
+                  : "Your Awase profile, banner customization, badges, leaderboard rank, and likes sync work exclusively with a linked SoundCloud account. Other services (Yandex, VK, YouTube, Spotify) do not affect profiles."}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full text-left">
+              {[
+                {
+                  num: "01",
+                  title: isRu ? "Подключите SoundCloud" : "Connect SoundCloud",
+                  desc: isRu ? "В разделе «Источники»" : "In the Sources tab",
+                },
+                {
+                  num: "02",
+                  title: isRu ? "Профиль создастся сам" : "Auto profile setup",
+                  desc: isRu ? "Появится UID и ранг" : "Get your UID and rank",
+                },
+                {
+                  num: "03",
+                  title: isRu ? "Настройте под себя" : "Customize it",
+                  desc: isRu ? "Ники, баннер, значки, гимн" : "Handles, banner, badges, anthem",
+                },
+              ].map((step) => (
+                <div
+                  key={step.num}
+                  className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 space-y-1"
+                >
+                  <div className="text-[11px] font-mono font-bold text-[#ff7733]">{step.num}</div>
+                  <div className="text-xs font-semibold text-white">{step.title}</div>
+                  <div className="text-[11.5px] text-white/45">{step.desc}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={onOpenSources}
+                className="inline-flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-[#ff5500] hover:bg-[#ff661a] text-sm font-semibold text-white shadow-[0_10px_30px_rgba(255,85,0,0.32)] transition-all duration-200 active:scale-[0.97] cursor-pointer"
+              >
+                <SourceIcon source="soundcloud" size={18} />
+                <span>{isRu ? "Подключить SoundCloud" : "Connect SoundCloud"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenLeaderboard}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-sm font-medium text-white/85 transition-all duration-200 active:scale-[0.97] cursor-pointer"
+              >
+                <span>{isRu ? "Таблица лидеров" : "Leaderboard"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative max-w-5xl mx-auto space-y-5 pb-8 awase-view-enter">
       {viewingRemote && (
@@ -1225,7 +1316,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setViewingRemote(null)}
+              onClick={() => {
+                setActiveRemoteUid(null);
+                setViewingRemote(null);
+                setRemoteError(null);
+                setLookupBusy(false);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.1] text-xs font-medium text-white cursor-pointer transition-all duration-200 ease-out active:scale-95"
             >
               <span>← {isRu ? "Мой профиль" : "My Profile"}</span>
@@ -1399,7 +1495,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   type="button"
                   onClick={() => {
                     const slug = heroHandle || String(heroUid);
-                    const url = `https://awase.duckdns.org/u/${encodeURIComponent(slug)}`;
+                    const url = `${getProfileApiUrl()}/u/${encodeURIComponent(slug)}`;
                     navigator.clipboard
                       ?.writeText(url)
                       .then(() => {
@@ -1492,13 +1588,16 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   <div
                     className={`relative w-24 h-24 ${avatarShapeClass} overflow-hidden bg-[#101014] flex items-center justify-center`}
                   >
-                    {heroAvatar ? (
-                      <img src={heroAvatar} alt={heroName} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-2xl font-bold text-white/80">
-                        {heroName.slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
+                    <CoverArt
+                      url={heroAvatar}
+                      alt={heroName}
+                      className="w-full h-full object-cover"
+                      fallback={
+                        <span className="text-2xl font-bold text-white/80">
+                          {heroName.slice(0, 1).toUpperCase()}
+                        </span>
+                      }
+                    />
                     <div
                       className="pointer-events-none absolute inset-0 transition-opacity duration-200"
                       style={{
@@ -1581,6 +1680,32 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           </span>
                           <span className="max-w-0 opacity-0 group-hover/badge:max-w-[170px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
                             в розыске у бога
+                          </span>
+                        </span>
+                      );
+                    }
+                    if (badge === "aura_monster") {
+                      return (
+                        <span
+                          key={badge}
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-gradient-to-r from-emerald-400/20 via-green-400/15 to-teal-400/20 border border-emerald-300/45 text-[11px] font-semibold tracking-wide text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.24)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        >
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.1"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-emerald-300 shrink-0"
+                            aria-hidden="true"
+                          >
+                            <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" fill="currentColor" fillOpacity="0.18" />
+                          </svg>
+                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[150px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
+                            aura monster
                           </span>
                         </span>
                       );
@@ -1741,11 +1866,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 className="flex items-center gap-3 max-w-[300px] shrink-0 transition-all duration-200 ease-out hover:border-white/[0.12] transform-gpu"
               >
                 <div className="w-[42px] h-[42px] rounded-[10px] overflow-hidden bg-white/[0.06] ring-1 ring-white/[0.05] shrink-0 flex items-center justify-center transform-gpu">
-                  {featured.coverUrl ? (
-                    <img src={featured.coverUrl} alt={featured.title} className="w-full h-full object-cover" />
-                  ) : (
-                    <SourceIcon source={featured.source} size={18} />
-                  )}
+                  <CoverArt
+                    url={featured.coverUrl}
+                    alt={featured.title}
+                    className="w-full h-full object-cover"
+                    fallback={<SourceIcon source={featured.source} size={18} />}
+                  />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-medium text-white/45">
@@ -2492,6 +2618,26 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       icon: <span className="text-sm leading-none text-white">𝄞</span>,
                       previewCls: "bg-[#09090D] border-white/25",
                     },
+                    aura_monster: {
+                      label: "aura monster",
+                      icon: (
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="text-emerald-300"
+                        >
+                          <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" fill="currentColor" fillOpacity="0.18" />
+                        </svg>
+                      ),
+                      previewCls:
+                        "bg-gradient-to-r from-emerald-400/20 via-green-400/15 to-teal-400/20 border-emerald-300/45",
+                    },
                   };
                   return (
                     <div className="space-y-2">
@@ -2574,15 +2720,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                     style={{ borderColor: cssAlpha(accentRgb, 0.45) }}
                   >
                     <div className="w-9 h-9 rounded-[6px] overflow-hidden bg-white/[0.06] shrink-0 flex items-center justify-center">
-                      {custom.featuredTrack.coverUrl ? (
-                        <img
-                          src={custom.featuredTrack.coverUrl}
-                          alt={custom.featuredTrack.title}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-white/40 text-sm">♪</span>
-                      )}
+                      <CoverArt
+                        url={custom.featuredTrack.coverUrl}
+                        alt={custom.featuredTrack.title}
+                        className="w-full h-full object-cover"
+                        fallback={<span className="text-white/40 text-sm">♪</span>}
+                      />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-[11px] font-medium uppercase tracking-wider text-white/40">
@@ -2689,15 +2832,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                               }}
                               className="relative w-9 h-9 rounded-[6px] overflow-hidden bg-white/[0.05] border border-white/[0.06] shrink-0 flex items-center justify-center"
                             >
-                              {tr.coverUrl ? (
-                                <img
-                                  src={tr.coverUrl}
-                                  alt={tr.title}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <span className="text-white/30 text-sm">♪</span>
-                              )}
+                              <CoverArt
+                                url={tr.coverUrl}
+                                alt={tr.title}
+                                className="w-full h-full object-cover"
+                                fallback={<span className="text-white/30 text-sm">♪</span>}
+                              />
                               <span
                                 className={`absolute inset-0 bg-black/55 flex items-center justify-center text-white transition-opacity ${
                                   previewing ? "opacity-100" : "opacity-0 group-hover:opacity-100"
@@ -2955,6 +3095,25 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           </div>
         )}
       </section>
+
+      {cropDraft && (
+        <ImageCropModal
+          kind={cropDraft.kind}
+          rawDataUrl={cropDraft.rawDataUrl}
+          avatarShape={custom.avatarShape}
+          isRu={isRu}
+          accentHex={accentHex}
+          onCancel={() => setCropDraft(null)}
+          onApply={(cropped) => {
+            if (cropDraft.kind === "avatar") {
+              updateCustom({ customAvatar: cropped });
+            } else {
+              updateCustom({ bannerType: "custom", bannerImage: cropped });
+            }
+            setCropDraft(null);
+          }}
+        />
+      )}
     </div>
   );
 };

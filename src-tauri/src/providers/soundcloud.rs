@@ -1608,6 +1608,15 @@ pub async fn fetch_playlist_tracks(
     }
 
     let json = json_opt.ok_or_else(|| format!("SoundCloud playlist HTTP {}", last_status))?;
+    Ok(extract_playlist_tracks(client, client_id, oauth_token, &json).await)
+}
+
+async fn extract_playlist_tracks(
+    client: &Client,
+    client_id: &str,
+    oauth_token: Option<&str>,
+    json: &Value,
+) -> Vec<Track> {
     let mut out = Vec::new();
     let mut missing_ids = Vec::new();
     if let Some(items) = json.get("tracks").and_then(|t| t.as_array()) {
@@ -1641,7 +1650,89 @@ pub async fn fetch_playlist_tracks(
             }
         }
     }
-    Ok(out)
+    out
+}
+
+pub async fn import_playlist_by_url(
+    client: &Client,
+    client_id: &str,
+    url: &str,
+    oauth_token: Option<&str>,
+) -> Result<(Playlist, Vec<Track>), String> {
+    let clean_url = url.trim();
+    if clean_url.is_empty() || !clean_url.contains("soundcloud.com") {
+        return Err("Invalid SoundCloud playlist URL".to_string());
+    }
+    let client = &crate::providers::bypass_client(client);
+    let send_resolve = |cid: &str, tok: Option<&str>| {
+        let mut req = client
+            .get(format!("{}/resolve", SC_API))
+            .query(&[("url", clean_url), ("client_id", cid)]);
+        if let Some(t) = tok.filter(|s| !s.is_empty()) {
+            req = req.header("Authorization", format!("OAuth {}", t));
+        }
+        req.send()
+    };
+
+    let mut active_cid = client_id.to_string();
+    let mut active_tok = oauth_token;
+    let mut resp = send_resolve(&active_cid, active_tok)
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
+        if let Ok(fresh_cid) = resolve_client_id(client, None).await {
+            active_cid = fresh_cid;
+        }
+        let retry_tok = send_resolve(&active_cid, active_tok).await;
+        if let Ok(r) = retry_tok {
+            if r.status().is_success() {
+                resp = r;
+            } else {
+                active_tok = None;
+                resp = send_resolve(&active_cid, None)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+        } else {
+            active_tok = None;
+            resp = send_resolve(&active_cid, None)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    if !resp.status().is_success() {
+        return Err(format!("SoundCloud resolve HTTP {}", resp.status()));
+    }
+    let json = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+    let kind = json.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+    if kind != "playlist" && kind != "system-playlist" && json.get("tracks").is_none() {
+        return Err("URL is not a SoundCloud playlist".to_string());
+    }
+    let tracks = extract_playlist_tracks(client, &active_cid, active_tok, &json).await;
+    if tracks.is_empty() {
+        return Err("No playable tracks found in this playlist".to_string());
+    }
+    let mut pl = parse_sc_playlist_item(&json).unwrap_or_else(|| Playlist {
+        id: format!(
+            "sc_pl_{}",
+            json.get("id").and_then(|v| v.as_i64()).unwrap_or(0)
+        ),
+        name: json
+            .get("title")
+            .and_then(|v| v.as_str())
+            .unwrap_or("SoundCloud Playlist")
+            .to_string(),
+        source: SourceKind::SoundCloud,
+        track_count: tracks.len(),
+        cover_url: tracks.first().and_then(|t| t.cover_url.clone()),
+        description: None,
+        preview_covers: Vec::new(),
+    });
+    pl.track_count = tracks.len();
+    if pl.cover_url.is_none() {
+        pl.cover_url = tracks.first().and_then(|t| t.cover_url.clone());
+    }
+    Ok((pl, tracks))
 }
 
 fn parse_sc_playlist_item(item: &Value) -> Option<crate::models::Playlist> {

@@ -1,7 +1,7 @@
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use parking_lot::Mutex;
 use sysinfo::{Pid, ProcessesToUpdate, System};
@@ -25,6 +25,7 @@ pub struct AppState {
     pub cache_dir: PathBuf,
     pub sys: Mutex<System>,
     pub play_seq: AtomicU64,
+    pub close_to_tray: AtomicBool,
     pub saved_window_rect: Mutex<Option<(i32, i32, u32, u32, bool)>>,
 }
 
@@ -1617,16 +1618,44 @@ pub async fn profile_api_request(
         return Ok((status, String::from_utf8_lossy(&full_buf).into_owned()));
     }
 
-    let (status, _, bytes) = send_raw(
+    let res = send_raw(
         crate::providers::bypass_client(&state.http),
-        url,
-        method,
-        token,
-        body,
+        url.clone(),
+        method.clone(),
+        token.clone(),
+        body.clone(),
         None,
     )
-    .await?;
-    Ok((status, String::from_utf8_lossy(&bytes).into_owned()))
+    .await;
+    match res {
+        Ok((status, _, bytes)) => Ok((status, String::from_utf8_lossy(&bytes).into_owned())),
+        Err(first_err) => {
+            let alt_url = if let Some(rest) = url.strip_prefix("https://awase.duckdns.org") {
+                Some(format!("https://awase-profiles.awase-music.workers.dev{}", rest))
+            } else if let Some(rest) =
+                url.strip_prefix("https://awase-profiles.awase-music.workers.dev")
+            {
+                Some(format!("https://awase.duckdns.org{}", rest))
+            } else {
+                None
+            };
+            if let Some(fallback) = alt_url {
+                if let Ok((status, _, bytes)) = send_raw(
+                    crate::providers::bypass_client(&state.http),
+                    fallback,
+                    method,
+                    token,
+                    body,
+                    None,
+                )
+                .await
+                {
+                    return Ok((status, String::from_utf8_lossy(&bytes).into_owned()));
+                }
+            }
+            Err(first_err)
+        }
+    }
 }
 
 #[tauri::command]
@@ -1634,29 +1663,10 @@ pub async fn get_profile_auth_tokens(
     state: State<'_, AppState>,
 ) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
-    for (kind, name) in [
-        (SourceKind::SoundCloud, "soundcloud"),
-        (SourceKind::Yandex, "yandex"),
-        (SourceKind::Vk, "vk"),
-    ] {
-        if let Ok(Some((Some(tok), _, _, _))) = state.db.get_credentials(kind) {
-            let clean = tok.trim().to_string();
-            if clean.is_empty() {
-                continue;
-            }
-            if kind == SourceKind::Vk {
-                if let Some(cookie) = clean.strip_prefix("cookie:") {
-                    if let Some((web_token, _)) =
-                        vk::exchange_cookie_for_web_token(&state.http, cookie).await
-                    {
-                        if !web_token.trim().is_empty() {
-                            out.push((name.to_string(), web_token));
-                        }
-                    }
-                    continue;
-                }
-            }
-            out.push((name.to_string(), clean));
+    if let Ok(Some((Some(tok), _, _, _))) = state.db.get_credentials(SourceKind::SoundCloud) {
+        let clean = tok.trim().to_string();
+        if !clean.is_empty() {
+            out.push(("soundcloud".to_string(), clean));
         }
     }
     Ok(out)
@@ -2108,10 +2118,31 @@ pub async fn fetch_cover_cached(
     let bytes = if file_path.exists() {
         std::fs::read(&file_path).map_err(|e| e.to_string())?
     } else {
-        let fetched = soundcloud::fetch_stream_bytes(&state.http, &url).await?;
-        if fetched.len() < 128 {
-            return Err("Empty cover image".to_string());
+        let mut fetched_opt = soundcloud::fetch_stream_bytes(&state.http, &url).await.ok();
+        if fetched_opt.as_ref().map(|b| b.len() < 128).unwrap_or(true) && url.contains("-t500x500") {
+            let fallback_url = url.replace("-t500x500", "-large");
+            fetched_opt = soundcloud::fetch_stream_bytes(&state.http, &fallback_url).await.ok();
         }
+        let fetched = match fetched_opt {
+            Some(b) if b.len() >= 128 => b,
+            _ => {
+                let resp = state
+                    .http
+                    .get(&url)
+                    .timeout(std::time::Duration::from_secs(10))
+                    .send()
+                    .await
+                    .map_err(|e| e.to_string())?;
+                if !resp.status().is_success() {
+                    return Err(format!("Cover HTTP {}", resp.status()));
+                }
+                let b = resp.bytes().await.map_err(|e| e.to_string())?.to_vec();
+                if b.len() < 128 {
+                    return Err("Empty cover image".to_string());
+                }
+                b
+            }
+        };
         let _ = std::fs::write(&file_path, &fetched);
         fetched
     };
@@ -3136,4 +3167,109 @@ pub async fn get_official_mixes(
         i += 1;
     }
     Ok(out)
+}
+
+#[tauri::command]
+pub async fn import_soundcloud_playlist_url(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<usize, String> {
+    let sc_creds = state.db.get_credentials(SourceKind::SoundCloud)?;
+    let sc_oauth = sc_creds.as_ref().and_then(|c| c.0.clone());
+    let cached = sc_creds.and_then(|c| c.1);
+    let cid = soundcloud::resolve_client_id(&state.http, cached.as_deref()).await?;
+    let (pl, tracks) =
+        soundcloud::import_playlist_by_url(&state.http, &cid, &url, sc_oauth.as_deref()).await?;
+    let count = tracks.len();
+    let local_pl = Playlist {
+        id: format!("local_sc_{}", pl.id.strip_prefix("sc_pl_").unwrap_or(&pl.id)),
+        name: pl.name,
+        source: SourceKind::Local,
+        track_count: count,
+        cover_url: pl.cover_url,
+        description: Some("Imported from SoundCloud".to_string()),
+        preview_covers: Vec::new(),
+    };
+    state.db.upsert_tracks(&tracks)?;
+    state.db.upsert_playlist(&local_pl)?;
+    for t in &tracks {
+        let _ = state.db.add_track_to_playlist(&local_pl.id, t);
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+pub fn set_close_to_tray(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    state.close_to_tray.store(enabled, Ordering::Relaxed);
+    state
+        .db
+        .save_setting("close_to_tray", if enabled { "1" } else { "0" })
+}
+
+#[tauri::command]
+pub fn get_autostart_enabled() -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let out = Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "Awase",
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| e.to_string())?;
+        return Ok(out.status.success());
+    }
+    #[cfg(not(windows))]
+    Ok(false)
+}
+
+#[tauri::command]
+pub fn set_autostart_enabled(enabled: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        if enabled {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let exe_val = format!("\"{}\"", exe.to_string_lossy());
+            let out = Command::new("reg")
+                .args([
+                    "add",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                    "/v",
+                    "Awase",
+                    "/t",
+                    "REG_SZ",
+                    "/d",
+                    &exe_val,
+                    "/f",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+            }
+        } else {
+            let _ = Command::new("reg")
+                .args([
+                    "delete",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                    "/v",
+                    "Awase",
+                    "/f",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+        }
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = enabled;
+        Ok(())
+    }
 }

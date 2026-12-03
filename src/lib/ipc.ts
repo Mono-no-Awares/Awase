@@ -202,4 +202,9 @@ export const api = {
   openRemotePlaylist: (source: SourceKind, playlistId: string) =>
     invoke<Track[]>("open_remote_playlist", { source, playlistId }),
   getOfficialMixes: () => invoke<Playlist[]>("get_official_mixes"),
+  importSoundcloudPlaylistUrl: (url: string) =>
+    invoke<number>("import_soundcloud_playlist_url", { url }),
+  setCloseToTray: (enabled: boolean) => invoke<void>("set_close_to_tray", { enabled }),
+  getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
+  setAutostartEnabled: (enabled: boolean) => invoke<void>("set_autostart_enabled", { enabled }),
 };

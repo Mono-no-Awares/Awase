@@ -123,6 +123,7 @@ export interface AppPreferences {
   showVolumePercent?: boolean;
   wrappedEnabled?: boolean;
   cacheAutoCleanDays?: number;
+  closeToTray?: boolean;
   lastSeenVersion?: string;
   discordRpc: boolean;
   discordAppId: string;

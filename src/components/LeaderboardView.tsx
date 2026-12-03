@@ -3,6 +3,7 @@ import type { AppLanguage } from "../types";
 import { api } from "../lib/ipc";
 import { getProfileApiUrl } from "../lib/profileApi";
 import { IconRefresh } from "./AwaseIcons";
+import { CoverArt } from "./CoverArt";
 
 const STORAGE_CLOUD_JWT_KEY = "awase_profile_jwt_v1";
 const STORAGE_CLOUD_UID_KEY = "awase_profile_uid_v1";
@@ -186,17 +187,16 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
                       #{entry.rank}
                     </span>
                     <div className="w-16 h-16 rounded-2xl overflow-hidden bg-white/[0.06] border border-white/[0.1] mb-3 flex items-center justify-center group-hover:scale-105 transition-transform">
-                      {entry.avatarUrl ? (
-                        <img
-                          src={entry.avatarUrl}
-                          alt={entry.displayName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-xl font-bold text-white/80">
-                          {entry.displayName.slice(0, 1).toUpperCase()}
-                        </span>
-                      )}
+                      <CoverArt
+                        url={entry.avatarUrl}
+                        alt={entry.displayName}
+                        className="w-full h-full object-cover"
+                        fallback={
+                          <span className="text-xl font-bold text-white/80">
+                            {entry.displayName.slice(0, 1).toUpperCase()}
+                          </span>
+                        }
+                      />
                     </div>
                     <div className="text-sm font-semibold text-white truncate max-w-full">
                       {entry.displayName}
@@ -232,17 +232,16 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
                       #{entry.rank}
                     </span>
                     <div className="w-10 h-10 rounded-xl overflow-hidden bg-white/[0.06] border border-white/[0.08] shrink-0 flex items-center justify-center">
-                      {entry.avatarUrl ? (
-                        <img
-                          src={entry.avatarUrl}
-                          alt={entry.displayName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-xs font-bold text-white/75">
-                          {entry.displayName.slice(0, 1).toUpperCase()}
-                        </span>
-                      )}
+                      <CoverArt
+                        url={entry.avatarUrl}
+                        alt={entry.displayName}
+                        className="w-full h-full object-cover"
+                        fallback={
+                          <span className="text-xs font-bold text-white/75">
+                            {entry.displayName.slice(0, 1).toUpperCase()}
+                          </span>
+                        }
+                      />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">

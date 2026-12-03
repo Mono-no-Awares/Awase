@@ -13,6 +13,7 @@ import {
   IconWinMax,
   IconWinMin,
 } from "./AwaseIcons";
+import { CoverArt } from "./CoverArt";
 
 interface ProfileSearchHit {
   uid: number;
@@ -255,13 +256,16 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-8 h-8 rounded-lg overflow-hidden bg-white/[0.07] border border-white/[0.1] shrink-0 flex items-center justify-center">
-                        {p.avatarUrl ? (
-                          <img src={p.avatarUrl} alt={p.displayName} className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="text-xs font-bold text-white/80">
-                            {p.displayName.slice(0, 1).toUpperCase()}
-                          </span>
-                        )}
+                        <CoverArt
+                          url={p.avatarUrl}
+                          alt={p.displayName}
+                          className="w-full h-full object-cover"
+                          fallback={
+                            <span className="text-xs font-bold text-white/80">
+                              {p.displayName.slice(0, 1).toUpperCase()}
+                            </span>
+                          }
+                        />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0">
@@ -281,6 +285,24 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                           {p.badges?.includes("god_wanted") && (
                             <span className="px-1.5 py-0.5 rounded-full bg-[#09090D] border border-white/25 text-[10px] font-semibold text-white shrink-0">
                               𝄞
+                            </span>
+                          )}
+                          {p.badges?.includes("aura_monster") && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-300/40 text-[9.5px] font-semibold text-emerald-200 shrink-0">
+                              <svg
+                                width="9"
+                                height="9"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.3"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" fill="currentColor" fillOpacity="0.2" />
+                              </svg>
+                              <span>aura monster</span>
                             </span>
                           )}
                         </div>

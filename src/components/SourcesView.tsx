@@ -54,6 +54,7 @@ interface SourcesViewProps {
   onSyncYandex: () => void;
   onImportSpotifyUrl: (url: string) => void;
   onImportSpotifyFile: () => void;
+  onImportSoundcloudUrl?: (url: string) => void;
   onConnectSoundcloud?: (token: string, handle?: string) => void;
   onSyncSoundcloud: () => void;
   onConnectYoutube?: () => void;
@@ -90,6 +91,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   onSyncYandex,
   onImportSpotifyUrl,
   onImportSpotifyFile,
+  onImportSoundcloudUrl,
   onSyncSoundcloud,
   onConnectYoutube,
   onConnectVkWebview,
@@ -135,10 +137,13 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [updateErr, setUpdateErr] = useState<string | null>(null);
   const [wipeModalOpen, setWipeModalOpen] = useState(false);
   const [wipeBusy, setWipeBusy] = useState(false);
+  const [autostartEnabled, setAutostartEnabled] = useState(false);
+  const [scPlaylistInput, setScPlaylistInput] = useState("");
 
   useEffect(() => {
     api.getCacheStats().then(setCacheStats).catch(() => {});
     api.checkForUpdates().then(setUpdateInfo).catch(() => {});
+    api.getAutostartEnabled().then(setAutostartEnabled).catch(() => {});
   }, []);
 
   const [settingsTab, setSettingsTab] = useState<
@@ -611,6 +616,56 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
               </button>
             </div>
           </div>
+
+          {onImportSoundcloudUrl && (
+            <div className="awase-card rounded-2xl p-4 space-y-3 border border-[#ff5500]/25 bg-[#ff5500]/[0.04]">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-[#ff5500]/20 flex items-center justify-center shrink-0">
+                  <SourceIcon source="soundcloud" size={18} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-white">
+                    {preferences.language === "ru"
+                      ? "Импорт плейлистов SoundCloud"
+                      : "Import SoundCloud Playlists"}
+                  </div>
+                  <div className="text-xs text-slate-300 leading-snug">
+                    {preferences.language === "ru"
+                      ? "Вставь ссылку на любой плейлист или сет SoundCloud — Awase загрузит все треки в твою библиотеку."
+                      : "Paste any SoundCloud playlist or set URL — Awase imports all tracks into your library."}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={scPlaylistInput}
+                  onChange={(e) => setScPlaylistInput(e.target.value)}
+                  placeholder="https://soundcloud.com/.../sets/..."
+                  className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl bg-[#0B0C10] border border-white/[0.14] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#ff5500]/60"
+                />
+                <button
+                  type="button"
+                  disabled={busySource === "soundcloud" || !scPlaylistInput.trim()}
+                  onClick={() => {
+                    if (scPlaylistInput.trim()) {
+                      onImportSoundcloudUrl(scPlaylistInput.trim());
+                      setScPlaylistInput("");
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#ff5500] text-white text-xs font-semibold hover:brightness-110 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                >
+                  {busySource === "soundcloud"
+                    ? preferences.language === "ru"
+                      ? "Импорт..."
+                      : "Importing..."
+                    : preferences.language === "ru"
+                      ? "Импортировать"
+                      : "Import"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1129,7 +1184,75 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
           </div>
 
           <div className="space-y-3.5 pt-2 border-t border-white/[0.08]">
-              <div className="pb-1 flex flex-wrap items-center justify-between gap-3">
+              <div className="pb-1 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-white">
+                    {preferences.language === "ru"
+                      ? "Сворачивать в трей при закрытии"
+                      : "Minimize to tray on close"}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    {preferences.language === "ru"
+                      ? "Если выключено, крестик полностью закрывает приложение"
+                      : "When off, closing the window exits Awase completely"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={preferences.closeToTray ?? true}
+                  onClick={() => {
+                    const next = !(preferences.closeToTray ?? true);
+                    api.setCloseToTray(next).catch(() => {});
+                    onUpdatePreferences({ ...preferences, closeToTray: next });
+                  }}
+                  className={`relative w-10 h-5 rounded-full transition-colors shrink-0 cursor-pointer ${
+                    (preferences.closeToTray ?? true) ? "bg-cyanpulse" : "bg-white/[0.12]"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                      (preferences.closeToTray ?? true) ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-white/[0.08] pb-1 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-white">
+                    {preferences.language === "ru"
+                      ? "Автозапуск с Windows"
+                      : "Launch on Windows startup"}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    {preferences.language === "ru"
+                      ? "Автоматически запускать Awase при входе в систему"
+                      : "Automatically start Awase when you sign in to Windows"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autostartEnabled}
+                  onClick={() => {
+                    const next = !autostartEnabled;
+                    setAutostartEnabled(next);
+                    api.setAutostartEnabled(next).catch(() => setAutostartEnabled(!next));
+                  }}
+                  className={`relative w-10 h-5 rounded-full transition-colors shrink-0 cursor-pointer ${
+                    autostartEnabled ? "bg-cyanpulse" : "bg-white/[0.12]"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                      autostartEnabled ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-white/[0.08] pb-1 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-white">
                     {preferences.language === "ru" ? "Резервная копия Awase" : "Awase Configuration Backup"}
@@ -1693,7 +1816,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300">
-                v{updateInfo?.currentVersion ?? "0.4.5"}
+                v{updateInfo?.currentVersion ?? "0.4.6"}
               </span>
               {updateInfo && (
                 <span

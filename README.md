@@ -28,8 +28,16 @@
 | Resonance — Aura | Fullscreen Lyrics |
 | :---: | :---: |
 | ![Awase Resonance — Aura](assets/resonance-aura-v2.png) | ![Awase Fullscreen Lyrics](assets/lyrics-v2.png) |
-| **Home** | **Your Mixes** |
-| ![Awase Home](assets/home-v2.png) | ![Awase Your Mixes](assets/mixes-v2.png) |
+| **Unified Library** | **Your Mixes** |
+| ![Awase Library](assets/library-v2.png) | ![Awase Your Mixes](assets/mixes-v2.png) |
+
+<div align="center">
+
+**Awase Profiles & Badges**
+
+![Awase Profiles](assets/profile-v2.png)
+
+</div>
 
 ---
 
@@ -141,7 +149,7 @@ Special thanks to everyone who helped test builds, hunt down bugs, and polish Aw
 
 - **[StrongDeep](https://github.com/StrongDeep01)**
 - **[Estate Agalarov](https://github.com/wantedbygod)**
-- **redrawe**
+- **[redrawe](https://github.com/rrawe)**
 - **warcry**
 - **lollita**
 

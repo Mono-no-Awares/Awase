@@ -28,8 +28,16 @@
 | Резонанс — Аура | Полноэкранный Lyrics |
 | :---: | :---: |
 | ![Awase Резонанс — Аура](assets/resonance-aura-v2.png) | ![Awase Полноэкранный Lyrics](assets/lyrics-v2.png) |
-| **Главная** | **Твои миксы** |
-| ![Awase Главная](assets/home-v2.png) | ![Awase Твои миксы](assets/mixes-v2.png) |
+| **Единая библиотека** | **Твои миксы** |
+| ![Awase Библиотека](assets/library-v2.png) | ![Awase Твои миксы](assets/mixes-v2.png) |
+
+<div align="center">
+
+**Профили Awase и бейджи**
+
+![Awase Профили](assets/profile-v2.png)
+
+</div>
 
 ---
 
@@ -118,7 +126,7 @@ npm run tauri build
 
 - **[StrongDeep](https://github.com/StrongDeep01)**
 - **[Estate Agalarov](https://github.com/wantedbygod)**
-- **redrawe**
+- **[redrawe](https://github.com/rrawe)**
 - **warcry**
 - **lollita**
 

@@ -11,31 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Новый бейдж OG (Top 100), автопроверка обновлений и бэкап статистики",
-    desc: "Первые 100 пользователей Awase (UID <= 100) получают золотой бейдж OG. Добавлена фоновая проверка обновлений каждую минуту и сохранение локальной статистики прослушиваний в экспорт/импорт настроек.",
+    title: "Бейджи без фона, OG · First 100 и диплинк-профили",
+    desc: "Все бейджи профиля теперь выполнены в едином минималистичном стиле с цветной обводкой без заливки, а OG получил подпись First 100. Ссылки /u/ теперь сразу открывают профиль прямо в приложении Awase.",
   },
   {
-    title: "Автоустановка yt-dlp / FFmpeg, фиксы трея и Discord RPC",
-    desc: "YouTube Music и экспорт треков в MP3/FLAC/OGG теперь автоматически скачивают yt-dlp и FFmpeg. Исправлен баг закрытия приложения при входе в VK, обновлён логотип в Discord RPC и добавлен Мини-плеер в меню трея.",
+    title: "Фиксы текстов, Недавних треков, Миксов и Sources",
+    desc: "Исправлены ложные срабатывания «текст не найден» (добавлен авто-повтор), убраны случайные треки и кнопка See all в блоке Недавних на Home, исправлен счётчик треков в Sources и загрузка миксов SoundCloud.",
   },
   {
-    title: "Прокачанный Мини-плеер, Профиль и UI",
-    desc: "В Мини-плеере появились встроенные настройки и очередь треков, восстановлено скрытие кнопок при отведении курсора. В профиле: кнопка сохранения имени и био, подсказки настроек, приватность коллекции юзернеймов и отключение автоплея гимна.",
+    title: "Трек профиля из лайков SC, приватность и Discord RPC",
+    desc: "В гимн профиля теперь попадают только лайкнутые треки SoundCloud, убран тумблер скрытия сервисов, а при наведении на обложку в Discord RPC отображается версия Awase.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "New OG Badge (Top 100), 1-Min Auto-Update Check & Stats Backup",
-    desc: "First 100 Awase users (UID <= 100) automatically receive the gold OG badge. Added lightweight 1-minute background update checks and local listening history in Settings export/import.",
+    title: "Border-Only Badges, OG · First 100 & Deep-Link Profiles",
+    desc: "All profile badges now share a clean border-only style without background fill, and OG displays First 100. Share links (/u/) now launch directly into the Awase desktop app.",
   },
   {
-    title: "Auto-Install yt-dlp & FFmpeg, Tray & Discord RPC Fixes",
-    desc: "YouTube Music playback and MP3/FLAC/OGG track export now auto-install yt-dlp and FFmpeg. Fixed VK sign-in closing the app with tray mode enabled, refreshed Discord RPC icon, and added Mini Player to tray menu.",
+    title: "Lyrics Retry, Clean Recent Tracks, Mixes & Source Counts",
+    desc: "Added automatic silent retry for lyrics fetching, removed random fallback tracks and See All from Home Recent Tracks, fixed sidebar source track counts, and added SoundCloud mixes fallback.",
   },
   {
-    title: "Mini Player Queue & Settings, Profile Polish & UI Fixes",
-    desc: "Added built-in settings and queue view to Mini Player with proper hover-reveal controls. Added explicit Identity save button, hover descriptions, Username Vault privacy lock, and profile anthem autoplay toggle.",
+    title: "Liked-Only SC Profile Anthem, Privacy & Discord RPC Version",
+    desc: "Profile Anthem picker now shows only liked SoundCloud tracks, connected services are always visible, and Discord RPC cover hover now displays the Awase version.",
   },
 ];
 

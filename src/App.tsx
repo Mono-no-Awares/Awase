@@ -353,7 +353,6 @@ export const App: React.FC = () => {
   }, [preferences]);
 
   const notifiedUpdateTagRef = useRef<string | null>(null);
-  const autoSyncedScRef = useRef(false);
 
   useEffect(() => {
     const check = () => {
@@ -375,22 +374,6 @@ export const App: React.FC = () => {
       window.clearInterval(interval);
     };
   }, []);
-
-  useEffect(() => {
-    const scConnected = statuses.some((s) => s.source === "soundcloud" && s.connected);
-    if (!scConnected || autoSyncedScRef.current) return;
-    autoSyncedScRef.current = true;
-    const t = window.setTimeout(() => {
-      api
-        .syncSoundcloudLibrary()
-        .then(() => api.getLibraryTracks())
-        .then((fresh) => {
-          setTracks(fresh);
-        })
-        .catch(() => {});
-    }, 2500);
-    return () => window.clearTimeout(t);
-  }, [statuses]);
 
   const toggleFullscreen = useCallback(async () => {
     try {

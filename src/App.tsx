@@ -1415,7 +1415,7 @@ export const App: React.FC = () => {
     if (selectedPlaylistId) return playlistTracks;
     if (sourceFilter === "all") return tracks;
     if (sourceFilter === "liked") return tracks.filter((item) => item.liked);
-    if (sourceFilter === "local" || sourceFilter === "spotify" || sourceFilter === "youtube") {
+    if (sourceFilter === "local" || sourceFilter === "spotify") {
       return tracks.filter((item) => item.source === sourceFilter);
     }
     return tracks.filter((item) => item.source === sourceFilter && item.liked);

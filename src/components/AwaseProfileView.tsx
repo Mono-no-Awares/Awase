@@ -399,11 +399,31 @@ const ProfileBannerVisualizer: React.FC<{
       }
 
       ctx.restore();
-      raf = requestAnimationFrame(draw);
+      if (!document.hidden) {
+        raf = requestAnimationFrame(draw);
+      } else {
+        raf = 0;
+      }
     };
 
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    const onVis = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        raf = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    if (!document.hidden) {
+      raf = requestAnimationFrame(draw);
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [mode, accentRgb, accentRgb2]);
 
   if (mode === "off") return null;
@@ -512,6 +532,26 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"visual" | "identity" | "track" | "privacy">("visual");
   const [viewingRemote, setViewingRemote] = useState<RemoteProfileData | null>(null);
+  const prevRemoteRef = useRef<RemoteProfileData | null>(null);
+
+  useEffect(() => {
+    if (prevRemoteRef.current && !viewingRemote) {
+      const t = window.setTimeout(() => {
+        api.trimMemory().catch(() => {});
+      }, 350);
+      prevRemoteRef.current = viewingRemote;
+      return () => window.clearTimeout(t);
+    }
+    prevRemoteRef.current = viewingRemote;
+  }, [viewingRemote]);
+
+  useEffect(() => {
+    return () => {
+      window.setTimeout(() => {
+        api.trimMemory().catch(() => {});
+      }, 350);
+    };
+  }, []);
   const [activeRemoteUid, setActiveRemoteUid] = useState<number | null>(remoteTarget?.uid ?? null);
   const [lookupBusy, setLookupBusy] = useState(Boolean(remoteTarget));
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -810,11 +850,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         if (!data?.profile) {
           throw new Error(isRu ? "Не удалось прочитать профиль" : "Invalid profile response");
         }
+        const likedIdSet = new Set(localLikedTracks.map((lt) => lt.id));
         const normTrack = (tr: Track): Track => ({
           ...tr,
           album: tr.album ?? "",
           durationMs: tr.durationMs ?? 0,
-          liked: localLikedTracks.some((lt) => lt.id === tr.id),
+          liked: likedIdSet.has(tr.id),
           addedAt: tr.addedAt ?? 0,
         });
         const normalizedProfile: RemoteProfileData = {

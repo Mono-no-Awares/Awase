@@ -1,6 +1,6 @@
 [package]
 name = "awase"
-version = "0.4.8"
+version = "0.4.9"
 description = "Unified Rust audio player harmonizing Local Lossless, Yandex Music, Spotify & SoundCloud"
 authors = ["Mono-no-Awares <mononoawares.dev@gmail.com>"]
 license = "PolyForm-Noncommercial-1.0.0"
@@ -33,7 +33,6 @@ md-5 = "0.10"
 rand = "0.8"
 url = "2.5"
 roxmltree = "0.20"
-sysinfo = "0.33"
 log = "0.4"
 
 [profile.release]

@@ -175,6 +175,7 @@ export const api = {
   setYandexQuality: (mode: number) => invoke<number>("set_yandex_quality", { mode }),
   prefetchTrack: (track: Track) => invoke<void>("prefetch_track", { track }),
   fetchCoverCached: (url: string) => invoke<string>("fetch_cover_cached", { url }),
+  trimMemory: () => invoke<void>("trim_memory"),
   getTrackLyrics: (track: Track) => invoke<LyricsPayload>("get_track_lyrics", { track }),
   getCacheStats: () => invoke<import("../types").CacheStats>("get_cache_stats"),
   clearCache: () => invoke<import("../types").CacheStats>("clear_cache"),

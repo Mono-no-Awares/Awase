@@ -395,12 +395,30 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
       }
 
       ctx.restore();
-      raf = requestAnimationFrame(draw);
+      if (!document.hidden) {
+        raf = requestAnimationFrame(draw);
+      } else {
+        raf = 0;
+      }
     };
 
-    raf = requestAnimationFrame(draw);
+    const onVis = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        raf = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    if (!document.hidden) {
+      raf = requestAnimationFrame(draw);
+    }
     return () => {
-      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVis);
+      if (raf) cancelAnimationFrame(raf);
       ro.disconnect();
     };
   }, [stars, edges, dust, artistLabels, currentTrack?.id, coverPalette.primary, coverPalette.secondary]);

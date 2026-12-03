@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { AppLanguage, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { formatDuration, SOURCE_META } from "../lib/sources";
+import { CoverArt } from "./CoverArt";
 import { IconPlay, IconQueue, IconWinClose, SourceIcon } from "./AwaseIcons";
 
 interface QueueDrawerProps {
@@ -18,7 +19,7 @@ interface QueueDrawerProps {
   onClearUpcoming: () => void;
 }
 
-export const QueueDrawer: React.FC<QueueDrawerProps> = ({
+export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   open,
   language,
   queue,
@@ -34,8 +35,21 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dropIdx, setDropIdx] = useState<number | null>(null);
+  const [renderBody, setRenderBody] = useState(open);
+  const [winRange, setWinRange] = useState<{ start: number; end: number }>({ start: 0, end: 30 });
   const listRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{ from: number | null; to: number | null }>({ from: null, to: null });
+  const ROW_H = 56;
+
+  useEffect(() => {
+    if (open) {
+      setRenderBody(true);
+      return;
+    }
+    const id = window.setTimeout(() => setRenderBody(false), 360);
+    return () => window.clearTimeout(id);
+  }, [open]);
 
   useEffect(() => {
     if (dragIdx === null) return;
@@ -81,11 +95,56 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
   }, [confirmClear]);
 
   const currentItem = currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null;
-  const indexed = queue.map((track, idx) => ({ track, idx }));
-  const upcomingItems =
-    currentIndex >= 0 && currentIndex < queue.length
+  const upcomingItems = useMemo(() => {
+    if (!renderBody) return [];
+    const indexed = queue.map((track, idx) => ({ track, idx }));
+    return currentIndex >= 0 && currentIndex < queue.length
       ? [...indexed.slice(currentIndex + 1), ...indexed.slice(0, currentIndex)]
       : indexed;
+  }, [queue, currentIndex, renderBody]);
+
+  const virtualize = upcomingItems.length > 40;
+
+  useEffect(() => {
+    if (!renderBody || !virtualize) {
+      setWinRange({ start: 0, end: upcomingItems.length });
+      return;
+    }
+    const scrollEl = scrollRef.current;
+    const listEl = listRef.current;
+    if (!scrollEl || !listEl) return;
+
+    let raf = 0;
+    const recalc = () => {
+      raf = 0;
+      const listRect = listEl.getBoundingClientRect();
+      const scrollRect = scrollEl.getBoundingClientRect();
+      const relTop = Math.max(0, scrollRect.top - listRect.top);
+      const viewH = scrollEl.clientHeight || 600;
+      const start = Math.max(0, Math.floor(relTop / ROW_H) - 8);
+      const end = Math.min(upcomingItems.length, Math.ceil((relTop + viewH) / ROW_H) + 10);
+      setWinRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+    };
+
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(recalc);
+    };
+
+    recalc();
+    scrollEl.addEventListener("scroll", onScroll, { passive: true });
+    const ro = new ResizeObserver(onScroll);
+    ro.observe(scrollEl);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      ro.disconnect();
+      scrollEl.removeEventListener("scroll", onScroll);
+    };
+  }, [renderBody, virtualize, upcomingItems.length]);
+
+  const startIdx = virtualize ? winRange.start : 0;
+  const endIdx = virtualize ? Math.min(upcomingItems.length, winRange.end) : upcomingItems.length;
+  const padTop = virtualize ? startIdx * ROW_H : 0;
+  const padBottom = virtualize ? Math.max(0, (upcomingItems.length - endIdx) * ROW_H) : 0;
 
   return (
     <aside
@@ -122,13 +181,14 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
         </div>
 
         <div
+          ref={scrollRef}
           className="relative z-10 flex-1 overflow-y-auto awase-scroll p-3 pb-6 space-y-4"
           style={{
             WebkitMaskImage: "linear-gradient(to bottom, black 0%, black 92%, transparent 100%)",
             maskImage: "linear-gradient(to bottom, black 0%, black 92%, transparent 100%)",
           }}
         >
-          {queue.length === 0 ? (
+          {!renderBody ? null : queue.length === 0 ? (
             <div className="p-8 text-center flex flex-col items-center gap-2.5">
               <div className="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-slate-400">
                 <IconQueue size={20} />
@@ -150,15 +210,12 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                     }}
                   >
                     <div className="relative w-11 h-11 rounded-xl overflow-hidden bg-[#101217] border border-white/[0.1] shrink-0 flex items-center justify-center">
-                      {currentItem.coverUrl ? (
-                        <img
-                          src={currentItem.coverUrl}
-                          alt={currentItem.title}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <SourceIcon source={SOURCE_META[currentItem.source].id} size={20} />
-                      )}
+                      <CoverArt
+                        url={currentItem.coverUrl}
+                        alt={currentItem.title}
+                        compact
+                        fallback={<SourceIcon source={SOURCE_META[currentItem.source].id} size={20} />}
+                      />
                     </div>
 
                     <div className="min-w-0 flex-1">
@@ -210,8 +267,9 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                       </button>
                     )}
                   </div>
-                  <div ref={listRef} className="space-y-1">
-                    {upcomingItems.map(({ track, idx }) => {
+                  <div ref={listRef}>
+                    {padTop > 0 && <div style={{ height: padTop }} aria-hidden="true" />}
+                    {upcomingItems.slice(startIdx, endIdx).map(({ track, idx }) => {
                       const meta = SOURCE_META[track.source];
                       const isDragOver = dropIdx === idx && dragIdx !== idx;
                       const isDragging = dragIdx === idx;
@@ -219,10 +277,11 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                         <div
                           key={`${track.id}-${idx}`}
                           data-queue-idx={idx}
+                          style={virtualize ? { height: ROW_H } : undefined}
                           onClick={() => {
                             if (dragIdx === null) onSelectIndex(idx);
                           }}
-                          className={`group flex items-center gap-2 p-2 rounded-xl text-xs border transition-all duration-200 cursor-pointer select-none ${
+                          className={`group flex items-center gap-2 px-2 py-1.5 rounded-xl text-xs border transition-all duration-200 cursor-pointer select-none ${
                             isDragging
                               ? "opacity-50 border-white/[0.18] bg-white/[0.08]"
                               : isDragOver
@@ -254,15 +313,12 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                           )}
 
                           <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-[#101217] border border-white/[0.06] shrink-0 flex items-center justify-center">
-                            {track.coverUrl ? (
-                              <img
-                                src={track.coverUrl}
-                                alt={track.title}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <SourceIcon source={meta.id} size={18} />
-                            )}
+                            <CoverArt
+                              url={track.coverUrl}
+                              alt={track.title}
+                              compact
+                              fallback={<SourceIcon source={meta.id} size={18} />}
+                            />
                             <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
                               <IconPlay size={13} />
                             </div>
@@ -296,6 +352,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                         </div>
                       );
                     })}
+                    {padBottom > 0 && <div style={{ height: padBottom }} aria-hidden="true" />}
                   </div>
                 </div>
               )}
@@ -305,4 +362,4 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
       </div>
     </aside>
   );
-};
+});

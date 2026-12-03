@@ -1,96 +1,30 @@
 import React, { useEffect, useState } from "react";
-import { api } from "../lib/ipc";
-
-const MAX_COVER_CACHE = 120;
-const coverDataCache = new Map<string, string>();
-const inFlightCovers = new Map<string, Promise<string>>();
-
-function cacheCover(url: string, dataUrl: string): void {
-  if (coverDataCache.has(url)) {
-    coverDataCache.delete(url);
-  } else if (coverDataCache.size >= MAX_COVER_CACHE) {
-    const oldest = coverDataCache.keys().next().value;
-    if (oldest) coverDataCache.delete(oldest);
-  }
-  coverDataCache.set(url, dataUrl);
-}
-
-function loadSoundcloudCover(url: string): Promise<string> {
-  const cached = coverDataCache.get(url);
-  if (cached) {
-    cacheCover(url, cached);
-    return Promise.resolve(cached);
-  }
-  const existing = inFlightCovers.get(url);
-  if (existing) return existing;
-
-  const p = api
-    .fetchCoverCached(url)
-    .then((dataUrl) => {
-      cacheCover(url, dataUrl);
-      inFlightCovers.delete(url);
-      return dataUrl;
-    })
-    .catch((err) => {
-      inFlightCovers.delete(url);
-      throw err;
-    });
-  inFlightCovers.set(url, p);
-  return p;
-}
+import { getProxyCoverUrl, resolveCoverUrl } from "../lib/coverUrl";
 
 interface CoverArtProps {
   url: string | null | undefined;
   alt?: string;
   className?: string;
   fallback?: React.ReactNode;
+  compact?: boolean;
 }
 
-export const CoverArt: React.FC<CoverArtProps> = ({
+export const CoverArt: React.FC<CoverArtProps> = React.memo(({
   url,
   alt = "",
   className = "w-full h-full object-cover",
   fallback = null,
+  compact = false,
 }) => {
-  const isSc = Boolean(url && url.includes("sndcdn.com"));
-  const [src, setSrc] = useState<string | null>(() => {
-    if (!url) return null;
-    if (isSc) return coverDataCache.get(url) ?? null;
-    return url;
-  });
+  const [src, setSrc] = useState<string | null>(() => resolveCoverUrl(url, compact));
   const [failed, setFailed] = useState(false);
-  const [triedProxy, setTriedProxy] = useState(false);
+  const [triedProxy, setTriedProxy] = useState(() => Boolean(url && url.includes("sndcdn.com")));
 
   useEffect(() => {
     setFailed(false);
-    setTriedProxy(false);
-    if (!url) {
-      setSrc(null);
-      return;
-    }
-    if (!url.includes("sndcdn.com")) {
-      setSrc(url);
-      return;
-    }
-    const cached = coverDataCache.get(url);
-    if (cached) {
-      setSrc(cached);
-      return;
-    }
-    setSrc(null);
-    setTriedProxy(true);
-    let cancelled = false;
-    loadSoundcloudCover(url)
-      .then((dataUrl) => {
-        if (!cancelled) setSrc(dataUrl);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [url]);
+    setTriedProxy(Boolean(url && url.includes("sndcdn.com")));
+    setSrc(resolveCoverUrl(url, compact));
+  }, [url, compact]);
 
   if (!src || failed) {
     return <>{fallback}</>;
@@ -104,13 +38,13 @@ export const CoverArt: React.FC<CoverArtProps> = ({
       loading="lazy"
       decoding="async"
       onError={() => {
-        if (src.includes("-t500x500")) {
+        if (src.includes("-t500x500") && !src.startsWith("http://awase-cover.localhost")) {
           setSrc(src.replace("-t500x500", "-large"));
+        } else if (compact && url && src !== resolveCoverUrl(url, false)) {
+          setSrc(resolveCoverUrl(url, false));
         } else if (!triedProxy && url && url.startsWith("http")) {
           setTriedProxy(true);
-          loadSoundcloudCover(url)
-            .then((dataUrl) => setSrc(dataUrl))
-            .catch(() => setFailed(true));
+          setSrc(getProxyCoverUrl(url));
         } else {
           setFailed(true);
         }
@@ -118,4 +52,4 @@ export const CoverArt: React.FC<CoverArtProps> = ({
       className={className}
     />
   );
-};
+});

@@ -4,7 +4,6 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use parking_lot::Mutex;
-use sysinfo::{Pid, ProcessesToUpdate, System};
 use tauri::{AppHandle, Manager, State};
 use url::Url;
 
@@ -23,7 +22,6 @@ pub struct AppState {
     pub engine: Arc<AudioEngine>,
     pub http: reqwest::Client,
     pub cache_dir: PathBuf,
-    pub sys: Mutex<System>,
     pub play_seq: AtomicU64,
     pub close_to_tray: AtomicBool,
     pub saved_window_rect: Mutex<Option<(i32, i32, u32, u32, bool)>>,
@@ -1708,13 +1706,44 @@ pub fn disconnect_source(state: State<'_, AppState>, source: SourceKind) -> Resu
 }
 
 #[tauri::command]
-pub fn get_process_memory_mb(state: State<'_, AppState>) -> f64 {
-    let pid = Pid::from_u32(std::process::id());
-    let mut sys = state.sys.lock();
-    sys.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-    sys.process(pid)
-        .map(|p| p.memory() as f64 / (1024.0 * 1024.0))
-        .unwrap_or(0.0)
+pub fn get_process_memory_mb() -> f64 {
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct ProcessMemoryCounters {
+            cb: u32,
+            page_fault_count: u32,
+            peak_working_set_size: usize,
+            working_set_size: usize,
+            quota_peak_paged_pool_usage: usize,
+            quota_paged_pool_usage: usize,
+            quota_peak_non_paged_pool_usage: usize,
+            quota_non_paged_pool_usage: usize,
+            pagefile_usage: usize,
+            peak_pagefile_usage: usize,
+        }
+        extern "system" {
+            fn GetCurrentProcess() -> isize;
+            fn K32GetProcessMemoryInfo(
+                process: isize,
+                ppsmemcounters: *mut ProcessMemoryCounters,
+                cb: u32,
+            ) -> i32;
+        }
+        unsafe {
+            let mut pmc = std::mem::zeroed::<ProcessMemoryCounters>();
+            pmc.cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+            if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut pmc, pmc.cb) != 0 {
+                return pmc.working_set_size as f64 / (1024.0 * 1024.0);
+            }
+        }
+    }
+    0.0
+}
+
+#[tauri::command]
+pub fn trim_memory() {
+    crate::trim_process_tree_memory();
 }
 
 #[tauri::command]
@@ -2117,15 +2146,14 @@ pub async fn prefetch_track(state: State<'_, AppState>, track: Track) -> Result<
     Ok(())
 }
 
-#[tauri::command]
-pub async fn fetch_cover_cached(
-    state: State<'_, AppState>,
-    url: String,
-) -> Result<String, String> {
-    use base64::Engine as _;
+pub async fn fetch_cover_bytes(
+    http: &reqwest::Client,
+    cache_dir: &std::path::Path,
+    url: &str,
+) -> Result<(Vec<u8>, &'static str), String> {
     use sha2::{Digest, Sha256};
 
-    let covers_dir = state.cache_dir.join("covers");
+    let covers_dir = cache_dir.join("covers");
     std::fs::create_dir_all(&covers_dir).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
     hasher.update(url.as_bytes());
@@ -2135,17 +2163,16 @@ pub async fn fetch_cover_cached(
     let bytes = if file_path.exists() {
         std::fs::read(&file_path).map_err(|e| e.to_string())?
     } else {
-        let mut fetched_opt = soundcloud::fetch_stream_bytes(&state.http, &url).await.ok();
+        let mut fetched_opt = soundcloud::fetch_stream_bytes(http, url).await.ok();
         if fetched_opt.as_ref().map(|b| b.len() < 128).unwrap_or(true) && url.contains("-t500x500") {
             let fallback_url = url.replace("-t500x500", "-large");
-            fetched_opt = soundcloud::fetch_stream_bytes(&state.http, &fallback_url).await.ok();
+            fetched_opt = soundcloud::fetch_stream_bytes(http, &fallback_url).await.ok();
         }
         let fetched = match fetched_opt {
             Some(b) if b.len() >= 128 => b,
             _ => {
-                let resp = state
-                    .http
-                    .get(&url)
+                let resp = http
+                    .get(url)
                     .timeout(std::time::Duration::from_secs(10))
                     .send()
                     .await
@@ -2171,6 +2198,17 @@ pub async fn fetch_cover_cached(
     } else {
         "image/jpeg"
     };
+    Ok((bytes, mime))
+}
+
+#[tauri::command]
+pub async fn fetch_cover_cached(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<String, String> {
+    use base64::Engine as _;
+
+    let (bytes, mime) = fetch_cover_bytes(&state.http, &state.cache_dir, &url).await?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     Ok(format!("data:{};base64,{}", mime, b64))
 }

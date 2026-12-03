@@ -215,7 +215,7 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
     const uC2 = gl.getUniformLocation(prog, "u_c2");
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1) * 0.65;
       const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -229,8 +229,18 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
 
     let raf = 0;
     let last = performance.now();
+    let lastDraw = 0;
 
     const frame = (now: number) => {
+      if (document.hidden) {
+        raf = 0;
+        return;
+      }
+      if (now - lastDraw < 30) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastDraw = now;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const st = stateRef.current;
@@ -281,10 +291,27 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
       raf = requestAnimationFrame(frame);
     };
 
-    raf = requestAnimationFrame(frame);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        last = performance.now();
+        lastDraw = 0;
+        raf = requestAnimationFrame(frame);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    if (!document.hidden) {
+      raf = requestAnimationFrame(frame);
+    }
 
     return () => {
-      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (raf) cancelAnimationFrame(raf);
       ro.disconnect();
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);

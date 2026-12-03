@@ -87,11 +87,22 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const syncRef = useRef({ pos: telemetry.positionMs, ts: performance.now() });
   const seekHoldUntilRef = useRef(0);
 
+  const [shouldRender, setShouldRender] = useState(open);
+
   useEffect(() => {
-    if (performance.now() < seekHoldUntilRef.current) return;
+    if (open) {
+      setShouldRender(true);
+      return;
+    }
+    const id = window.setTimeout(() => setShouldRender(false), 380);
+    return () => window.clearTimeout(id);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || performance.now() < seekHoldUntilRef.current) return;
     syncRef.current = { pos: telemetry.positionMs, ts: performance.now() };
     setSmoothPosMs(telemetry.positionMs);
-  }, [telemetry.positionMs, currentTrack?.id]);
+  }, [open, telemetry.positionMs, currentTrack?.id]);
 
   const playbackSpeed = dspEffect === 1 ? 0.84 : dspEffect === 2 ? 1.18 : 1.0;
 
@@ -138,18 +149,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
   useEffect(() => {
     const raw = currentTrack?.coverUrl ?? null;
-    setCoverSrc(raw);
     if (raw && raw.includes("sndcdn.com")) {
-      let cancelled = false;
-      api
-        .fetchCoverCached(raw)
-        .then((dataUrl) => {
-          if (!cancelled) setCoverSrc(dataUrl);
-        })
-        .catch(() => {});
-      return () => {
-        cancelled = true;
-      };
+      setCoverSrc(`http://awase-cover.localhost/?url=${encodeURIComponent(raw)}`);
+    } else {
+      setCoverSrc(raw);
     }
   }, [currentTrack?.id, currentTrack?.coverUrl]);
 
@@ -268,6 +271,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const displayPos = scrubMs ?? smoothPosMs;
   const progress = duration > 0 ? Math.min(100, (displayPos / duration) * 100) : 0;
   const meta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
+
+  if (!shouldRender) {
+    return null;
+  }
 
   return (
     <div

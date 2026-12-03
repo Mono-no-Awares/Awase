@@ -12,7 +12,6 @@ import type {
 } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
-import { api } from "../lib/ipc";
 import { formatDuration, SOURCE_META, splitArtistParts } from "../lib/sources";
 import {
   IconCheck,
@@ -153,16 +152,45 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
 
   useEffect(() => {
     let raf = 0;
-    const tick = () => {
-      const target = subBassTargetRef.current;
-      const cur = subBassSmoothRef.current;
-      const next = cur + (target - cur) * 0.18;
-      subBassSmoothRef.current = Math.abs(next) < 0.002 && target === 0 ? 0 : next;
-      setSubBassPulse(subBassSmoothRef.current);
+    let lastTick = 0;
+    const tick = (now: number) => {
+      if (document.hidden) {
+        raf = 0;
+        return;
+      }
+      if (now - lastTick >= 28) {
+        lastTick = now;
+        const target = subBassTargetRef.current;
+        const cur = subBassSmoothRef.current;
+        if (cur !== 0 || target !== 0) {
+          const next = cur + (target - cur) * 0.18;
+          const clamped = Math.abs(next) < 0.002 && target === 0 ? 0 : next;
+          if (Math.abs(clamped - cur) > 0.001 || clamped === 0) {
+            subBassSmoothRef.current = clamped;
+            setSubBassPulse(clamped);
+          }
+        }
+      }
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const onVis = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    if (!document.hidden) {
+      raf = requestAnimationFrame(tick);
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   useEffect(() => {
@@ -182,18 +210,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
 
   useEffect(() => {
     const raw = currentTrack?.coverUrl ?? null;
-    setCoverSrc(raw);
     if (raw && raw.includes("sndcdn.com")) {
-      let cancelled = false;
-      api
-        .fetchCoverCached(raw)
-        .then((dataUrl) => {
-          if (!cancelled) setCoverSrc(dataUrl);
-        })
-        .catch(() => {});
-      return () => {
-        cancelled = true;
-      };
+      setCoverSrc(`http://awase-cover.localhost/?url=${encodeURIComponent(raw)}`);
+    } else {
+      setCoverSrc(raw);
     }
   }, [currentTrack?.id, currentTrack?.coverUrl]);
 

@@ -299,6 +299,21 @@ export const App: React.FC = () => {
   const [eqOpen, setEqOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
 
+  const prevViewStateRef = useRef({ activeView, lyricsOpen, queueOpen, miniPlayer });
+  useEffect(() => {
+    const prev = prevViewStateRef.current;
+    const leftView = prev.activeView !== activeView;
+    const closedLyrics = prev.lyricsOpen && !lyricsOpen;
+    const closedQueue = prev.queueOpen && !queueOpen;
+    const toggledMini = prev.miniPlayer !== miniPlayer;
+    prevViewStateRef.current = { activeView, lyricsOpen, queueOpen, miniPlayer };
+    if (!leftView && !closedLyrics && !closedQueue && !toggledMini) return;
+    const id = window.setTimeout(() => {
+      api.trimMemory().catch(() => {});
+    }, 380);
+    return () => window.clearTimeout(id);
+  }, [activeView, lyricsOpen, queueOpen, miniPlayer]);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Track[] | null>(null);
   const [recentPlayed, setRecentPlayed] = useState<Track[]>([]);
@@ -587,7 +602,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.4.8") {
+        if (seenVer !== "0.4.9") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -609,6 +624,7 @@ export const App: React.FC = () => {
       .catch(() => {});
 
     const checkDeepLink = () => {
+      if (document.hidden) return;
       api
         .takePendingDeepLink()
         .then((raw) => {
@@ -660,7 +676,7 @@ export const App: React.FC = () => {
         ? 33
         : telemetry.isPlaying
           ? 160
-          : 750;
+          : 1000;
     let inFlight = false;
     const timer = window.setInterval(() => {
       if (document.hidden || inFlight) return;
@@ -2537,11 +2553,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.4.8"
+        version="0.4.9"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.8" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.4.9" }));
         }}
       />
       <UpdateModal

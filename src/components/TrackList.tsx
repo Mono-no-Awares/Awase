@@ -291,6 +291,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                   <CoverArt
                     url={track.coverUrl}
                     alt={track.title}
+                    compact
                     fallback={<SourceIcon source={track.source} size={20} />}
                   />
                 </div>

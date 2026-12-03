@@ -74,7 +74,7 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
     }));
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
       canvas.width = Math.floor(rect.width * dpr);
@@ -87,6 +87,10 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
     ro.observe(canvas);
 
     const draw = () => {
+      if (document.hidden) {
+        animId = 0;
+        return;
+      }
       animId = requestAnimationFrame(draw);
       const {
         spectrum: spec,
@@ -408,9 +412,23 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
       }
     };
 
-    animId = requestAnimationFrame(draw);
+    const onVis = () => {
+      if (document.hidden) {
+        if (animId) {
+          cancelAnimationFrame(animId);
+          animId = 0;
+        }
+      } else if (!animId) {
+        animId = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    if (!document.hidden) {
+      animId = requestAnimationFrame(draw);
+    }
     return () => {
-      cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", onVis);
+      if (animId) cancelAnimationFrame(animId);
       ro.disconnect();
     };
   }, []);
@@ -444,7 +462,7 @@ export const MiniSpectrumStrip: React.FC<{
     const bars = new Array(32).fill(0);
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       canvas.width = Math.floor(rect.width * dpr);
@@ -457,6 +475,10 @@ export const MiniSpectrumStrip: React.FC<{
     ro.observe(canvas);
 
     const draw = () => {
+      if (document.hidden) {
+        animId = 0;
+        return;
+      }
       animId = requestAnimationFrame(draw);
       const {
         spectrum: spec,
@@ -513,9 +535,23 @@ export const MiniSpectrumStrip: React.FC<{
       }
     };
 
-    animId = requestAnimationFrame(draw);
+    const onVis = () => {
+      if (document.hidden) {
+        if (animId) {
+          cancelAnimationFrame(animId);
+          animId = 0;
+        }
+      } else if (!animId) {
+        animId = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    if (!document.hidden) {
+      animId = requestAnimationFrame(draw);
+    }
     return () => {
-      cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", onVis);
+      if (animId) cancelAnimationFrame(animId);
       ro.disconnect();
     };
   }, []);

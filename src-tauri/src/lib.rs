@@ -11,7 +11,6 @@ mod providers;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::Arc;
 use parking_lot::Mutex;
-use sysinfo::System;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, LogicalSize, Manager, Size, WindowEvent};
@@ -30,7 +29,82 @@ extern "system" {
     fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
     fn SetForegroundWindow(hwnd: isize) -> i32;
     fn CloseHandle(h_object: isize) -> i32;
+    fn GetCurrentProcess() -> isize;
+    fn SetProcessWorkingSetSize(h_process: isize, dw_minimum_working_set_size: usize, dw_maximum_working_set_size: usize) -> i32;
 }
+
+#[cfg(windows)]
+pub fn trim_process_tree_memory() {
+    #[repr(C)]
+    struct ProcessEntry32W {
+        dw_size: u32,
+        cnt_usage: u32,
+        th32_process_id: u32,
+        th32_default_heap_id: usize,
+        th32_module_id: u32,
+        cnt_threads: u32,
+        th32_parent_process_id: u32,
+        pc_pri_class_base: i32,
+        dw_flags: u32,
+        sz_exe_file: [u16; 260],
+    }
+    extern "system" {
+        fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> isize;
+        fn Process32FirstW(h_snapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
+        fn Process32NextW(h_snapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
+        fn OpenProcess(dw_desired_access: u32, b_inherit_handle: i32, dw_process_id: u32) -> isize;
+    }
+    const TH32CS_SNAPPROCESS: u32 = 0x00000002;
+    const INVALID_HANDLE_VALUE: isize = -1;
+    const PROCESS_SET_QUOTA: u32 = 0x0100;
+    const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
+
+    unsafe {
+        SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE || snap == 0 {
+            return;
+        }
+        let mut pairs: Vec<(u32, u32)> = Vec::new();
+        let mut entry = std::mem::zeroed::<ProcessEntry32W>();
+        entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+        if Process32FirstW(snap, &mut entry) != 0 {
+            loop {
+                pairs.push((entry.th32_process_id, entry.th32_parent_process_id));
+                if Process32NextW(snap, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snap);
+
+        let root_pid = std::process::id();
+        let mut tree_pids = vec![root_pid];
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for &(pid, ppid) in &pairs {
+                if tree_pids.contains(&ppid) && !tree_pids.contains(&pid) {
+                    tree_pids.push(pid);
+                    changed = true;
+                }
+            }
+        }
+        for pid in tree_pids {
+            if pid == root_pid {
+                continue;
+            }
+            let h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, 0, pid);
+            if h != 0 {
+                SetProcessWorkingSetSize(h, usize::MAX, usize::MAX);
+                CloseHandle(h);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn trim_process_tree_memory() {}
 
 #[cfg(windows)]
 static SINGLE_INSTANCE_MUTEX: AtomicIsize = AtomicIsize::new(0);
@@ -102,6 +176,53 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("awase-cover", |ctx, request, responder| {
+            let app_handle = ctx.app_handle().clone();
+            let uri_str = request.uri().to_string();
+            tauri::async_runtime::spawn(async move {
+                let target = url::Url::parse(&uri_str).ok().and_then(|u| {
+                    u.query_pairs()
+                        .find(|(k, _)| k == "url")
+                        .map(|(_, v)| v.into_owned())
+                });
+                let Some(target_url) = target else {
+                    responder.respond(
+                        tauri::http::Response::builder()
+                            .status(400)
+                            .header("Access-Control-Allow-Origin", "*")
+                            .body(Vec::new())
+                            .unwrap(),
+                    );
+                    return;
+                };
+                let (http, cache_dir) = {
+                    let state = app_handle.state::<AppState>();
+                    (state.http.clone(), state.cache_dir.clone())
+                };
+                match commands::fetch_cover_bytes(&http, &cache_dir, &target_url).await {
+                    Ok((bytes, mime)) => {
+                        responder.respond(
+                            tauri::http::Response::builder()
+                                .status(200)
+                                .header("Content-Type", mime)
+                                .header("Cache-Control", "public, max-age=604800")
+                                .header("Access-Control-Allow-Origin", "*")
+                                .body(bytes)
+                                .unwrap(),
+                        );
+                    }
+                    Err(_) => {
+                        responder.respond(
+                            tauri::http::Response::builder()
+                                .status(404)
+                                .header("Access-Control-Allow-Origin", "*")
+                                .body(Vec::new())
+                                .unwrap(),
+                        );
+                    }
+                }
+            });
+        })
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -189,7 +310,6 @@ pub fn run() {
                 engine,
                 http,
                 cache_dir,
-                sys: Mutex::new(System::new()),
                 play_seq: AtomicU64::new(0),
                 close_to_tray,
                 saved_window_rect: Mutex::new(None),
@@ -304,6 +424,7 @@ pub fn run() {
                     .load(std::sync::atomic::Ordering::Relaxed)
                 {
                     let _ = window.hide();
+                    trim_process_tree_memory();
                     api.prevent_close();
                 } else {
                     state.engine.stop();
@@ -375,6 +496,7 @@ pub fn run() {
             commands::get_artist_tracks,
             commands::disconnect_source,
             commands::get_process_memory_mb,
+            commands::trim_memory,
             commands::show_main_window,
             commands::set_gaming_mode,
             commands::get_network_bypass_settings,

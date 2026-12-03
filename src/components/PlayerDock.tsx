@@ -9,7 +9,6 @@ import type {
 } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
-import { api } from "../lib/ipc";
 import { formatDuration, SOURCE_META, splitArtistParts } from "../lib/sources";
 import {
   IconEqualizer,
@@ -117,18 +116,10 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
 
   React.useEffect(() => {
     const raw = currentTrack?.coverUrl ?? null;
-    setDockCover(raw);
     if (raw && raw.includes("sndcdn.com")) {
-      let cancelled = false;
-      api
-        .fetchCoverCached(raw)
-        .then((dataUrl) => {
-          if (!cancelled) setDockCover(dataUrl);
-        })
-        .catch(() => {});
-      return () => {
-        cancelled = true;
-      };
+      setDockCover(`http://awase-cover.localhost/?url=${encodeURIComponent(raw)}`);
+    } else {
+      setDockCover(raw);
     }
   }, [currentTrack?.id, currentTrack?.coverUrl]);
 

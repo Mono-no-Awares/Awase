@@ -11,31 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Бейджи без фона, OG · First 100 и диплинк-профили",
-    desc: "Все бейджи профиля теперь выполнены в едином минималистичном стиле с цветной обводкой без заливки, а OG получил подпись First 100. Ссылки /u/ теперь сразу открывают профиль прямо в приложении Awase.",
+    title: "Жёсткая оптимизация RAM и ускорение на слабом железе",
+    desc: "Обложки теперь отдаются напрямую по локальному протоколу awase-cover без base64-дублирования, а в списках и очереди используются компактные миниатюры — в 16–25 раз меньше пикселей в памяти.",
   },
   {
-    title: "Фиксы текстов, Недавних треков, Миксов и Sources",
-    desc: "Исправлены ложные срабатывания «текст не найден» (добавлен авто-повтор), убраны случайные треки и кнопка See all в блоке Недавних на Home, исправлен счётчик треков в Sources и загрузка миксов SoundCloud.",
+    title: "Виртуализация очереди и фикс скачков памяти",
+    desc: "Очередь воспроизведения виртуализирована и выгружается при закрытии: прослушивание профилей и плейлистов на 900+ треков больше не раздувает оперативку при переключении треков.",
   },
   {
-    title: "Трек профиля из лайков SC, приватность и Discord RPC",
-    desc: "В гимн профиля теперь попадают только лайкнутые треки SoundCloud, убран тумблер скрытия сервисов, а при наведении на обложку в Discord RPC отображается версия Awase.",
+    title: "Авто-очистка WebView2 и пауза фоновых анимаций",
+    desc: "При сворачивании в трей, закрытии Lyrics/Очереди и переходе между экранами память всего дерева процессов автоматически сжимается, а WebGL-аура, визуализатор и 3D-карта полностью ставятся на паузу при скрытии окна.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Border-Only Badges, OG · First 100 & Deep-Link Profiles",
-    desc: "All profile badges now share a clean border-only style without background fill, and OG displays First 100. Share links (/u/) now launch directly into the Awase desktop app.",
+    title: "Deep RAM Optimization & Weak-Hardware Performance",
+    desc: "Covers now stream directly through the local awase-cover protocol without base64 duplication, and track lists/queues use compact thumbnails for 16–25x lower image memory usage.",
   },
   {
-    title: "Lyrics Retry, Clean Recent Tracks, Mixes & Source Counts",
-    desc: "Added automatic silent retry for lyrics fetching, removed random fallback tracks and See All from Home Recent Tracks, fixed sidebar source track counts, and added SoundCloud mixes fallback.",
+    title: "Virtualized Queue & Large-Profile Memory Fix",
+    desc: "The playback queue is now virtualized and unmounted when closed: playing from 900+ track profiles or playlists no longer spikes RAM when advancing to the next track.",
   },
   {
-    title: "Liked-Only SC Profile Anthem, Privacy & Discord RPC Version",
-    desc: "Profile Anthem picker now shows only liked SoundCloud tracks, connected services are always visible, and Discord RPC cover hover now displays the Awase version.",
+    title: "WebView2 Process-Tree Trim & Idle Canvas Pause",
+    desc: "Minimizing to tray, closing Lyrics/Queue, or switching views automatically trims the entire process tree working set, while WebGL aurora, visualizers, and Galaxy Map pause completely when hidden.",
   },
 ];
 

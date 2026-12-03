@@ -41,7 +41,7 @@ interface StageViewProps {
   onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
 }
 
-export const StageView: React.FC<StageViewProps> = ({
+export const StageView: React.FC<StageViewProps> = React.memo(({
   language,
   tracks,
   recentTracks: recentPlayedProp,
@@ -247,4 +247,4 @@ export const StageView: React.FC<StageViewProps> = ({
       </section>
     </div>
   );
-};
+});

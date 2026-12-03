@@ -80,18 +80,10 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
 
   useEffect(() => {
     const raw = currentTrack?.coverUrl ?? null;
-    setCoverSrc(raw);
     if (raw && raw.includes("sndcdn.com")) {
-      let cancelled = false;
-      api
-        .fetchCoverCached(raw)
-        .then((dataUrl) => {
-          if (!cancelled) setCoverSrc(dataUrl);
-        })
-        .catch(() => {});
-      return () => {
-        cancelled = true;
-      };
+      setCoverSrc(`http://awase-cover.localhost/?url=${encodeURIComponent(raw)}`);
+    } else {
+      setCoverSrc(raw);
     }
   }, [currentTrack?.id, currentTrack?.coverUrl]);
 
@@ -112,6 +104,11 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
+      }
+
+      if (document.hidden) {
+        raf = 0;
+        return;
       }
 
       const st = vizRef.current;
@@ -148,8 +145,24 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       raf = requestAnimationFrame(draw);
     };
 
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    const onVis = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        raf = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    if (!document.hidden) {
+      raf = requestAnimationFrame(draw);
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   const edgeIntensity = telemetry.isPlaying ? 0.45 + telemetry.peak * 0.55 : 0.15;

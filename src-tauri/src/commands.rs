@@ -963,7 +963,6 @@ pub async fn sync_yandex_library(state: State<'_, AppState>) -> Result<usize, St
         .and_then(|c| c.0)
         .ok_or_else(|| "Yandex Music not connected".to_string())?;
     let (tracks, playlists) = yandex::sync_library(&state.http, &token).await?;
-    let _ = state.db.delete_source_tracks(SourceKind::Yandex);
     let mut total = tracks.len();
     state.db.upsert_tracks(&tracks)?;
     for (pl, pl_tracks) in playlists {
@@ -1251,11 +1250,7 @@ pub async fn sync_soundcloud_library(state: State<'_, AppState>) -> Result<usize
         .save_credentials(SourceKind::SoundCloud, None, Some(&cid), None, None);
     let tracks = soundcloud::sync_likes(&state.http, &cid, handle, token).await?;
     let count = tracks.len();
-    let active_ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
     state.db.upsert_tracks(&tracks)?;
-    state
-        .db
-        .reconcile_source_likes(SourceKind::SoundCloud, &active_ids)?;
     Ok(count)
 }
 
@@ -3219,11 +3214,9 @@ pub async fn sync_vk_library(state: State<'_, AppState>) -> Result<usize, String
         t.liked = true;
     }
     let count = tracks.len();
-    let active_ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
     if !tracks.is_empty() {
         state.db.upsert_tracks(&tracks)?;
     }
-    state.db.reconcile_source_likes(SourceKind::Vk, &active_ids)?;
     for pl in playlists {
         state.db.upsert_playlist(&pl)?;
     }

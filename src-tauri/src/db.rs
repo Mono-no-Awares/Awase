@@ -549,37 +549,6 @@ impl Database {
         Ok(())
     }
 
-    pub fn reconcile_source_likes(
-        &self,
-        source: SourceKind,
-        active_ids: &[String],
-    ) -> Result<(), String> {
-        let conn = self.conn.lock();
-        let active: std::collections::HashSet<&str> =
-            active_ids.iter().map(|s| s.as_str()).collect();
-        let mut stmt = conn
-            .prepare("SELECT id FROM tracks WHERE source = ?1 AND liked = 1")
-            .map_err(|e| e.to_string())?;
-        let existing: Vec<String> = stmt
-            .query_map(params![source.as_str()], |row| row.get(0))
-            .map_err(|e| e.to_string())?
-            .filter_map(|r| r.ok())
-            .collect();
-        drop(stmt);
-        for id in existing {
-            if !active.contains(id.as_str()) {
-                conn.execute("UPDATE tracks SET liked = 0 WHERE id = ?1", params![id])
-                    .map_err(|e| e.to_string())?;
-                conn.execute(
-                    "DELETE FROM tracks WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM playlist_tracks WHERE track_id = ?1)",
-                    params![id],
-                )
-                .map_err(|e| e.to_string())?;
-            }
-        }
-        Ok(())
-    }
-
     pub fn get_recent_played_tracks(&self, limit: usize) -> Result<Vec<Track>, String> {
         let conn = self.conn.lock();
         let mut stmt = conn

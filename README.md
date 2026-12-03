@@ -4,12 +4,13 @@
 
 # Awase
 
-**Fast, low-RAM Windows desktop music player in Rust — unifying Local Lossless, SoundCloud, Yandex Music, VK Music, YouTube Music & Spotify playlists.**
+**Fast, lightweight Windows desktop music player in Rust (~100–150 MB RAM) — unifying Local Lossless, SoundCloud, Yandex Music, VK Music, YouTube Music & Spotify playlists.**
 
 **English** | [Русский](README.ru.md)
 
 ![Rust](https://img.shields.io/badge/Rust-1.80+-f97316?style=flat-square&logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square&logo=tauri&logoColor=white)
+![RAM](https://img.shields.io/badge/RAM-~100--150%20MB-10b981?style=flat-square)
 ![React](https://img.shields.io/badge/React-18%20%2B%20TS-38bdf8?style=flat-square&logo=react&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-Public%20Beta-a855f7?style=flat-square)
@@ -69,6 +70,7 @@
 
 ## Features
 
+- **Ultra-Low Memory Footprint (~100–150 MB RAM)** — Built on Tauri v2 + Rust instead of heavy Electron. Uses virtualized track lists & playback queue, compact list thumbnails, a direct local `awase-cover` stream (zero base64 duplication), automatic WebView2 process-tree working-set trimming on view switches/tray minimize, and full `requestAnimationFrame` pause when hidden — smooth even on low-end hardware.
 - **Native Rust Audio Engine, 5-Band EQ & Real-Time DSP** — Powered by `rodio` + `symphonia` + `rustfft` with 32-band FFT spectrum telemetry, a 5-band parametric/shelf equalizer (`60Hz` – `14kHz`, 8 presets), **Slowed + Reverb**, **Nightcore**, and smooth **Crossfade** (`0–8s`).
 - **Low-Latency Caching & Prefetch** — Instant playback for cached tracks without redundant network requests, deduplicated in-flight downloads, 2-track lookahead prefetch, and optional automatic cleanup of non-favorite cache.
 - **Resonance Visualizers & Kinetic Lyrics** — Cover-reactive **Aura**, **Silk**, **Orbital**, and WebGL **Liquid Aurora** backgrounds with `F11` fullscreen mode, word-by-word **Kinetic Lyrics Stage**, and one-click **Share Card** PNG export.

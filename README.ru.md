@@ -4,12 +4,13 @@
 
 # Awase
 
-**Быстрый и лёгкий музыкальный плеер для Windows на Rust — объединяет локальные файлы, SoundCloud, Яндекс Музыку, VK Музыку, YouTube Music и плейлисты Spotify.**
+**Быстрый и лёгкий музыкальный плеер для Windows на Rust (~100–150 МБ ОЗУ) — объединяет локальные файлы, SoundCloud, Яндекс Музыку, VK Музыку, YouTube Music и плейлисты Spotify.**
 
 [English](README.md) | **Русский**
 
 ![Rust](https://img.shields.io/badge/Rust-1.80+-f97316?style=flat-square&logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square&logo=tauri&logoColor=white)
+![RAM](https://img.shields.io/badge/RAM-~100--150%20MB-10b981?style=flat-square)
 ![React](https://img.shields.io/badge/React-18%20%2B%20TS-38bdf8?style=flat-square&logo=react&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-Public%20Beta-a855f7?style=flat-square)
@@ -69,6 +70,7 @@
 
 ## Возможности
 
+- **Минимальное потребление ОЗУ (~100–150 МБ RAM)** — построен на Tauri v2 + Rust вместо тяжёлого Electron. Виртуализация списков и очереди воспроизведения, компактные миниатюры обложек, прямой локальный протокол `awase-cover` без base64-дублирования, автоматическая очистка памяти дерева процессов WebView2 при смене вкладок и сворачивании в трей, а также пауза всех фоновых анимаций при скрытии окна — комфортно работает даже на слабом железе.
 - **Нативный аудиодвижок на Rust, 5-полосный EQ и DSP на лету** — декодирование через `rodio` + `symphonia` + `rustfft`, 32-полосный FFT-спектр в реальном времени, эквалайзер (`60Hz` – `14kHz`) с 8 пресетами, **Slowed + Reverb**, **Nightcore** и плавный **Crossfade** (`0–8 сек`).
 - **Быстрый кэш и предзагрузка** — мгновенный запуск кэшированных треков без лишних запросов в сеть, дедупликация загрузок, предзагрузка на 2 трека вперёд и автоочистка старого кэша.
 - **Резонанс и кинетические тексты** — режимы **Аура**, **Шёлк**, **Орбита** и WebGL-шейдер **Liquid Aurora** с полноэкранным режимом (`F11`), пословной синхронизацией текста (**Кинетика**) и экспортом карточки трека в PNG (**Share Card**).

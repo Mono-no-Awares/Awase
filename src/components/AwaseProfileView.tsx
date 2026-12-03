@@ -1091,7 +1091,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   };
 
   const trackCandidates = useMemo(() => {
-    const pool = [...localLikedTracks, ...tracks];
+    const pool = [...localLikedTracks, ...tracks].filter((tr) => tr.source === "soundcloud");
     const seen = new Set<string>();
     const unique: Track[] = [];
     for (const tr of pool) {
@@ -1629,7 +1629,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-gradient-to-r from-amber-400/20 via-orange-400/15 to-rose-400/20 border border-amber-300/45 text-[11px] font-semibold tracking-wide text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.22)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-amber-300/55 text-[11px] font-semibold tracking-wide text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.22)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         >
                           <svg
                             width="12"
@@ -1656,7 +1656,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-gradient-to-r from-cyan-400/20 via-sky-400/15 to-indigo-400/20 border border-sky-300/45 text-[11px] font-semibold tracking-wide text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-sky-300/55 text-[11px] font-semibold tracking-wide text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         >
                           <svg
                             width="12"
@@ -1683,7 +1683,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-[#09090D]/90 border border-white/25 text-[11px] font-semibold tracking-wide text-slate-100 shadow-[0_0_16px_rgba(0,0,0,0.85)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-white/35 text-[11px] font-semibold tracking-wide text-slate-100 shadow-[0_0_14px_rgba(255,255,255,0.12)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         >
                           <span className="text-[13px] leading-none text-white shrink-0" aria-hidden="true">
                             𝄞
@@ -1698,7 +1698,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-gradient-to-r from-emerald-400/20 via-green-400/15 to-teal-400/20 border border-emerald-300/45 text-[11px] font-semibold tracking-wide text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.24)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-emerald-300/55 text-[11px] font-semibold tracking-wide text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.24)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         >
                           <svg
                             width="12"
@@ -1712,7 +1712,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             className="text-emerald-300 shrink-0"
                             aria-hidden="true"
                           >
-                            <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" fill="currentColor" fillOpacity="0.18" />
+                            <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" />
                           </svg>
                           <span className="max-w-0 opacity-0 group-hover/badge:max-w-[150px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
                             aura monster
@@ -1724,7 +1724,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-gradient-to-r from-amber-400/22 via-yellow-400/15 to-orange-400/20 border border-amber-300/50 text-[11px] font-bold tracking-wider text-amber-200 shadow-[0_0_14px_rgba(245,158,11,0.28)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-amber-300/55 text-[11px] font-bold tracking-wider text-amber-200 shadow-[0_0_14px_rgba(245,158,11,0.28)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         >
                           <svg
                             width="12"
@@ -1738,11 +1738,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             className="text-amber-300 shrink-0"
                             aria-hidden="true"
                           >
-                            <path d="M6 3h12l4 6-10 12L2 9l4-6z" fill="currentColor" fillOpacity="0.2" />
+                            <path d="M6 3h12l4 6-10 12L2 9l4-6z" />
                             <path d="M2 9h20" />
                           </svg>
-                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[110px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            OG · Top 100
+                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[115px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
+                            OG · First 100
                           </span>
                         </span>
                       );
@@ -2765,8 +2765,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           <polyline points="8 6 2 12 8 18" />
                         </svg>
                       ),
-                      previewCls:
-                        "bg-gradient-to-r from-amber-400/20 via-orange-400/15 to-rose-400/20 border-amber-300/45",
+                      previewCls: "bg-transparent border-amber-300/55",
                     },
                     staff: {
                       label: "Staff",
@@ -2786,13 +2785,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           <path d="m9 12 2 2 4-4" />
                         </svg>
                       ),
-                      previewCls:
-                        "bg-gradient-to-r from-cyan-400/20 via-sky-400/15 to-indigo-400/20 border-sky-300/45",
+                      previewCls: "bg-transparent border-sky-300/55",
                     },
                     god_wanted: {
                       label: "в розыске у бога",
                       icon: <span className="text-sm leading-none text-white">𝄞</span>,
-                      previewCls: "bg-[#09090D] border-white/25",
+                      previewCls: "bg-transparent border-white/35",
                     },
                     aura_monster: {
                       label: "aura monster",
@@ -2808,14 +2806,13 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           strokeLinejoin="round"
                           className="text-emerald-300"
                         >
-                          <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" fill="currentColor" fillOpacity="0.18" />
+                          <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" />
                         </svg>
                       ),
-                      previewCls:
-                        "bg-gradient-to-r from-emerald-400/20 via-green-400/15 to-teal-400/20 border-emerald-300/45",
+                      previewCls: "bg-transparent border-emerald-300/55",
                     },
                     og: {
-                      label: "OG · Top 100",
+                      label: "OG · First 100",
                       icon: (
                         <svg
                           width="13"
@@ -2828,16 +2825,15 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           strokeLinejoin="round"
                           className="text-amber-300"
                         >
-                          <path d="M6 3h12l4 6-10 12L2 9l4-6z" fill="currentColor" fillOpacity="0.2" />
+                          <path d="M6 3h12l4 6-10 12L2 9l4-6z" />
                           <path d="M2 9h20" />
                         </svg>
                       ),
-                      previewCls:
-                        "bg-gradient-to-r from-amber-400/22 via-yellow-400/15 to-orange-400/20 border-amber-300/50",
+                      previewCls: "bg-transparent border-amber-300/55",
                     },
                   };
                   return (
-                    <div className="space-y-2">
+                    <div className="space-y-2 max-h-[240px] overflow-y-auto awase-scroll-thin pr-1">
                       {ownedPool.map((b) => {
                         const meta = badgeMeta[b];
                         if (!meta) return null;
@@ -2913,8 +2909,8 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   </div>
                   <p className="text-[11px] text-white/45">
                     {isRu
-                      ? "Закрепить можно только ваши лайкнутые треки. Выбранный трек будет играть при открытии вашего профиля."
-                      : "You can only pin tracks from your own Liked Songs. Visitors will hear it when opening your profile."}
+                      ? "Закрепить можно только треки из SoundCloud. Выбранный трек будет играть при открытии вашего профиля."
+                      : "You can only pin SoundCloud tracks. Visitors will hear it when opening your profile."}
                   </p>
                 </div>
 

@@ -258,6 +258,30 @@ export const App: React.FC = () => {
     };
   }, [statuses]);
 
+  useEffect(() => {
+    if (activeView !== "mixes" || mixesLoading || officialMixes.length > 0) return;
+    const hasMixSource = statuses.some(
+      (s) =>
+        (s.source === "spotify" || s.source === "soundcloud" || s.source === "yandex") &&
+        s.connected
+    );
+    if (!hasMixSource) return;
+    let cancelled = false;
+    setMixesLoading(true);
+    api
+      .getOfficialMixes()
+      .then((res) => {
+        if (!cancelled && res.length > 0) setOfficialMixes(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setMixesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, mixesLoading, officialMixes.length, statuses]);
+
   const [queue, setQueue] = useState<Track[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(-1);
   const queueRef = useRef<Track[]>([]);
@@ -1438,7 +1462,9 @@ export const App: React.FC = () => {
   const sourceCounts = useMemo(() => {
     const counts: Partial<Record<SourceKind, number>> = {};
     for (const tItem of tracks) {
-      counts[tItem.source] = (counts[tItem.source] ?? 0) + 1;
+      if (tItem.source === "local" || tItem.liked) {
+        counts[tItem.source] = (counts[tItem.source] ?? 0) + 1;
+      }
     }
     return counts;
   }, [tracks]);

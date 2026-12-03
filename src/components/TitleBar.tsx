@@ -278,17 +278,17 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                             </span>
                           )}
                           {p.badges?.includes("staff") && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-[9.5px] font-semibold text-sky-200 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-full bg-transparent border border-sky-300/50 text-[9.5px] font-semibold text-sky-200 shrink-0">
                               Staff
                             </span>
                           )}
                           {p.badges?.includes("god_wanted") && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-[#09090D] border border-white/25 text-[10px] font-semibold text-white shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-full bg-transparent border border-white/35 text-[10px] font-semibold text-white shrink-0">
                               𝄞
                             </span>
                           )}
                           {p.badges?.includes("aura_monster") && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-300/40 text-[9.5px] font-semibold text-emerald-200 shrink-0">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-transparent border border-emerald-300/50 text-[9.5px] font-semibold text-emerald-200 shrink-0">
                               <svg
                                 width="9"
                                 height="9"
@@ -300,13 +300,13 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                                 strokeLinejoin="round"
                                 aria-hidden="true"
                               >
-                                <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" fill="currentColor" fillOpacity="0.2" />
+                                <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" />
                               </svg>
                               <span>aura monster</span>
                             </span>
                           )}
                           {p.badges?.includes("og") && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[9.5px] font-bold text-amber-200 shrink-0">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-transparent border border-amber-300/55 text-[9.5px] font-bold text-amber-200 shrink-0">
                               <svg
                                 width="9"
                                 height="9"
@@ -318,7 +318,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                                 strokeLinejoin="round"
                                 aria-hidden="true"
                               >
-                                <path d="M6 3h12l4 6-10 12L2 9l4-6z" fill="currentColor" fillOpacity="0.2" />
+                                <path d="M6 3h12l4 6-10 12L2 9l4-6z" />
                               </svg>
                               <span>OG</span>
                             </span>

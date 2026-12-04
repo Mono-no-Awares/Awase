@@ -208,13 +208,25 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   const displayPos = scrubMs ?? telemetry.positionMs;
   const progress = duration > 0 ? Math.min(100, (displayPos / duration) * 100) : 0;
 
+  const coverRetryRef = useRef<number | null>(null);
+
   useEffect(() => {
+    if (coverRetryRef.current !== null) {
+      window.clearTimeout(coverRetryRef.current);
+      coverRetryRef.current = null;
+    }
     const raw = currentTrack?.coverUrl ?? null;
     if (raw && raw.includes("sndcdn.com")) {
       setCoverSrc(`http://awase-cover.localhost/?url=${encodeURIComponent(raw)}`);
     } else {
       setCoverSrc(raw);
     }
+    return () => {
+      if (coverRetryRef.current !== null) {
+        window.clearTimeout(coverRetryRef.current);
+        coverRetryRef.current = null;
+      }
+    };
   }, [currentTrack?.id, currentTrack?.coverUrl]);
 
   useEffect(() => {
@@ -562,6 +574,16 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                 onError={() => {
                   if (coverSrc.includes("-t500x500")) {
                     setCoverSrc(coverSrc.replace("-t500x500", "-large"));
+                  } else if (currentTrack?.coverUrl && !coverSrc.includes("awase_retry=1")) {
+                    const retryTarget = coverSrc;
+                    setCoverSrc(null);
+                    if (coverRetryRef.current !== null) {
+                      window.clearTimeout(coverRetryRef.current);
+                    }
+                    coverRetryRef.current = window.setTimeout(() => {
+                      const sep = retryTarget.includes("?") ? "&" : "?";
+                      setCoverSrc(`${retryTarget}${sep}awase_retry=1`);
+                    }, 1200);
                   } else {
                     setCoverSrc(null);
                   }

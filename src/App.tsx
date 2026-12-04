@@ -710,9 +710,35 @@ export const App: React.FC = () => {
   }, [currentIndex, queue, telemetry.currentTrackId, tracks]);
 
   useEffect(() => {
+    let cancelled = false;
+    let retryTimer: number | null = null;
     const fallback = currentTrack ? SOURCE_META[currentTrack.source].accent : "#E2E8F0";
-    extractCoverPalette(currentTrack?.coverUrl, fallback, "#A78BFA").then(setCoverPalette);
+    const url = currentTrack?.coverUrl;
+    extractCoverPalette(url, fallback, "#A78BFA").then((pal) => {
+      if (cancelled) return;
+      setCoverPalette(pal);
+      if (url && pal.primary === fallback && pal.secondary === "#A78BFA") {
+        retryTimer = window.setTimeout(() => {
+          if (cancelled) return;
+          extractCoverPalette(url, fallback, "#A78BFA").then((pal2) => {
+            if (!cancelled) setCoverPalette(pal2);
+          });
+        }, 1500);
+      }
+    });
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    };
   }, [currentTrack?.id, currentTrack?.coverUrl, currentTrack?.source]);
+
+  useEffect(() => {
+    if (!currentTrack?.id) return;
+    const id = window.setTimeout(() => {
+      api.trimMemory().catch(() => {});
+    }, 2600);
+    return () => window.clearTimeout(id);
+  }, [currentTrack?.id]);
 
   const STATIC_AWASE_PALETTE: CoverPalette = {
     primary: "#C4B5FD",
@@ -1044,6 +1070,13 @@ export const App: React.FC = () => {
           }
         })
         .catch(() => {});
+    }
+    if (activeWave && nextIdx > 15) {
+      const drop = nextIdx - 15;
+      workingQueue = workingQueue.slice(drop);
+      nextIdx -= drop;
+      queueRef.current = workingQueue;
+      setQueue(workingQueue);
     }
     const chosen = workingQueue[nextIdx];
     if (activeWave && chosen) {

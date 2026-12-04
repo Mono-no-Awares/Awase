@@ -2116,6 +2116,22 @@ pub async fn get_wave_tracks(
             .unwrap_or_default();
     }
 
+    const MAX_WAVE_DURATION_MS: u64 = 12 * 60 * 1000;
+    let filter_long = |list: Vec<Track>| -> Vec<Track> {
+        let short: Vec<Track> = list
+            .iter()
+            .filter(|t| t.duration_ms == 0 || t.duration_ms <= MAX_WAVE_DURATION_MS)
+            .cloned()
+            .collect();
+        if short.is_empty() {
+            list
+        } else {
+            short
+        }
+    };
+    ym_tracks = filter_long(ym_tracks);
+    sc_tracks = filter_long(sc_tracks);
+
     if source == "mix" {
         let mut mixed = Vec::with_capacity(ym_tracks.len() + sc_tracks.len());
         let max_len = ym_tracks.len().max(sc_tracks.len());

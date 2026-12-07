@@ -90,7 +90,7 @@ const MixCard: React.FC<MixCardProps> = ({
         </div>
         <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
         {showSourceBadge && (
-          <span className="absolute top-2.5 right-2.5 w-6 h-6 rounded-lg bg-black/50 backdrop-blur-md border border-white/[0.1] flex items-center justify-center pointer-events-none">
+          <span data-surface="dark" className="absolute top-2.5 right-2.5 w-6 h-6 rounded-lg bg-black/50 backdrop-blur-md border border-white/[0.1] flex items-center justify-center pointer-events-none">
             <SourceIcon source={mix.source} size={13} />
           </span>
         )}

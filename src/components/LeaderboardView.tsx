@@ -156,7 +156,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
           <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-white/80 animate-spin" />
         </div>
       ) : entries.length === 0 ? (
-        <div className="rounded-3xl border border-white/[0.07] bg-black/35 py-16 text-center text-sm text-white/45">
+        <div className="awase-card rounded-3xl py-16 text-center text-sm text-white/45">
           {isRu ? "Пока нет участников лидерборда" : "No leaderboard entries yet"}
         </div>
       ) : (
@@ -172,14 +172,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
                   ? "bg-slate-300/15 text-slate-200 border-slate-300/35"
                   : "bg-orange-400/15 text-orange-200 border-orange-300/35";
                 const cardGlow = isFirst
-                  ? "border-amber-400/35 bg-gradient-to-b from-amber-500/[0.08] to-black/40 sm:-translate-y-1.5"
-                  : "border-white/[0.08] bg-black/40";
+                  ? "awase-card border-amber-400/35 sm:-translate-y-1.5"
+                  : "awase-card";
                 return (
                   <button
                     key={entry.uid}
                     type="button"
                     onClick={() => onOpenProfile(entry.uid)}
-                    className={`group relative flex flex-col items-center text-center p-5 rounded-3xl border hover:bg-white/[0.06] transition-all cursor-pointer ${cardGlow}`}
+                    className={`group relative flex flex-col items-center text-center p-5 rounded-3xl awase-card-hover cursor-pointer ${cardGlow}`}
                   >
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border mb-3 ${badgeStyle}`}
@@ -213,7 +213,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
             </div>
           )}
 
-          <div className="rounded-3xl border border-white/[0.07] bg-black/35 p-2 space-y-1">
+          <div className="awase-card rounded-3xl p-2 space-y-1">
             {entries.slice(entries.length >= 3 ? 3 : 0).map((entry) => {
               const isSelf = ownUid !== null && entry.uid === ownUid;
               return (

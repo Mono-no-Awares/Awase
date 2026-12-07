@@ -153,7 +153,7 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
                     <stop offset="100%" stopColor="rgb(var(--awase-accent-rgb))" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
-                <line x1="0" y1="22" x2="340" y2="22" stroke="rgba(255,255,255,0.12)" strokeDasharray="3 3" strokeWidth="1" />
+                <line x1="0" y1="22" x2="340" y2="22" stroke="var(--awase-border-strong)" strokeDasharray="3 3" strokeWidth="1" />
                 <path d={`${curveD} L 340 44 L 0 44 Z`} fill="url(#eqCurveFill)" />
                 <path
                   d={curveD}

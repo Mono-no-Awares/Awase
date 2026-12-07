@@ -78,7 +78,7 @@ export type FontFamilyChoice = "dm" | "grotesk" | "segoe" | "mono" | "expressway
 
 export type MotionStyle = "fluid" | "snappy" | "silk";
 
-export type AppTheme = "obsidian" | "frosted" | "aura" | "daylight" | "cyber";
+export type AppTheme = "obsidian" | "frosted" | "aura" | "daylight";
 
 export interface WrappedTrackItem {
   trackId: string;

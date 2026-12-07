@@ -120,7 +120,7 @@ function darkenHexForLight(hex: string): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-const VALID_THEMES = new Set(["obsidian", "frosted", "aura", "daylight", "cyber"]);
+const VALID_THEMES = new Set(["obsidian", "frosted", "aura", "daylight"]);
 
 const FONT_SIZE_MAP: Record<FontScale, string> = {
   sm: "14.5px",
@@ -152,6 +152,8 @@ export const App: React.FC = () => {
   const [onboardingActive, setOnboardingActive] = useState(false);
   const onboardingCheckedRef = useRef(false);
   const [miniPlayer, setMiniPlayer] = useState(false);
+  const miniPlayerRef = useRef(false);
+  miniPlayerRef.current = miniPlayer;
   const [dspEffect, setDspEffect] = useState(0);
   const [crossfadeSecs, setCrossfadeSecs] = useState(0);
   const crossfadeTriggeredRef = useRef<string | null>(null);
@@ -820,8 +822,7 @@ export const App: React.FC = () => {
     | "obsidian"
     | "frosted"
     | "aura"
-    | "daylight"
-    | "cyber";
+    | "daylight";
 
   const STATIC_AWASE_PALETTE: CoverPalette =
     activeTheme === "daylight"
@@ -830,17 +831,11 @@ export const App: React.FC = () => {
           secondary: "#4F46E5",
           glow: "rgba(124, 58, 237, 0.24)",
         }
-      : activeTheme === "cyber"
-        ? {
-            primary: "#38BDF8",
-            secondary: "#F472B6",
-            glow: "rgba(56, 189, 248, 0.36)",
-          }
-        : {
-            primary: "#C4B5FD",
-            secondary: "#A78BFA",
-            glow: "rgba(167, 139, 250, 0.34)",
-          };
+      : {
+          primary: "#C4B5FD",
+          secondary: "#A78BFA",
+          glow: "rgba(167, 139, 250, 0.34)",
+        };
 
   const activePalette: CoverPalette =
     preferences.themeMode === "static"
@@ -855,9 +850,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
-    const backdropMode = activeTheme === "frosted" ? "acrylic" : activeTheme;
-    api.setWindowBackdrop(backdropMode).catch(() => {});
-  }, [activeTheme, miniPlayer]);
+    if (!miniPlayerRef.current) {
+      const backdropMode = activeTheme === "frosted" ? "acrylic" : activeTheme;
+      api.setWindowBackdrop(backdropMode).catch(() => {});
+    }
+  }, [activeTheme]);
 
   useEffect(() => {
     const useCover = currentTrack !== null;
@@ -868,9 +865,7 @@ export const App: React.FC = () => {
           ? activePalette.primary
           : activeTheme === "daylight"
             ? "#7C3AED"
-            : activeTheme === "cyber"
-              ? "#38BDF8"
-              : "#E2E8F0";
+            : "#E2E8F0";
     const activeAccent2 =
       preferences.themeMode === "static"
         ? STATIC_AWASE_PALETTE.secondary
@@ -878,9 +873,7 @@ export const App: React.FC = () => {
           ? activePalette.secondary
           : activeTheme === "daylight"
             ? "#4F46E5"
-            : activeTheme === "cyber"
-              ? "#F472B6"
-              : "#A78BFA";
+            : "#A78BFA";
     document.documentElement.style.setProperty("--awase-accent-rgb", hexToRgbTriplet(activeAccent));
     document.documentElement.style.setProperty("--awase-accent2-rgb", hexToRgbTriplet(activeAccent2));
   }, [activePalette.primary, activePalette.secondary, activeTheme, currentTrack, preferences.themeMode]);

@@ -273,7 +273,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                           fallback={<IconResonance size={16} className="text-slate-400" />}
                         />
                         {matchedTrack && (
-                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                          <div data-surface="dark" className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
                             <IconPlay size={13} />
                           </div>
                         )}
@@ -372,7 +372,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                         background:
                           day.count > 0
                             ? `linear-gradient(180deg, ${coverPalette.primary}, ${coverPalette.secondary}66)`
-                            : "rgba(255,255,255,0.06)",
+                            : "var(--awase-track-bg)",
                       }}
                     />
                   </div>

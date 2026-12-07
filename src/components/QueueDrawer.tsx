@@ -148,7 +148,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
 
   return (
     <aside
-      className={`shrink-0 border-l awase-chrome flex flex-col overflow-hidden transition-[width,opacity,transform] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`shrink-0 border-l awase-chrome awase-queue flex flex-col overflow-hidden transition-[width,opacity,transform] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open
           ? "w-[310px] opacity-100 translate-x-0"
           : "w-0 opacity-0 translate-x-4 border-l-0 pointer-events-none"
@@ -319,7 +319,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
                               compact
                               fallback={<SourceIcon source={meta.id} size={18} />}
                             />
-                            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                            <div data-surface="dark" className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
                               <IconPlay size={13} />
                             </div>
                           </div>

@@ -522,6 +522,7 @@ pub fn set_mini_player_mode(
         .get_webview_window("main")
         .ok_or_else(|| "Main window not found".to_string())?;
     if enabled {
+        apply_window_backdrop(&win, "obsidian");
         let is_max = win.is_maximized().unwrap_or(false);
         let pos = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((120, 120));
         let size = win.inner_size().map(|s| (s.width, s.height)).unwrap_or((1240, 780));
@@ -555,6 +556,20 @@ pub fn set_mini_player_mode(
         } else {
             let _ = win.set_size(tauri::LogicalSize::new(1240.0, 780.0));
         }
+        let saved_theme = state
+            .db
+            .get_setting("ui_prefs")
+            .ok()
+            .flatten()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .and_then(|v| v.get("appTheme").and_then(|t| t.as_str()).map(|s| s.to_string()))
+            .unwrap_or_else(|| "obsidian".to_string());
+        let backdrop_mode = match saved_theme.as_str() {
+            "frosted" => "acrylic",
+            "daylight" => "daylight",
+            _ => "obsidian",
+        };
+        apply_window_backdrop(&win, backdrop_mode);
     }
     Ok(())
 }
@@ -3890,7 +3905,6 @@ pub fn apply_window_backdrop(win: &tauri::WebviewWindow, mode: &str) {
         } else {
             let color = match mode {
                 "daylight" => tauri::window::Color(243, 244, 247, 255),
-                "cyber" => tauri::window::Color(6, 4, 13, 255),
                 _ => tauri::window::Color(5, 5, 7, 255),
             };
             let _ = win.set_background_color(Some(color));

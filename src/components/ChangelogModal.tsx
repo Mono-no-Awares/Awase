@@ -11,23 +11,23 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "5 кардинально разных тем оформления",
-    desc: "Выбирайте между чистым OLED, «Жидким стеклом» с парящими панелями и системным размытием Windows, дышащей обложкой на весь фон, светлой минималистичной темой и ретро-футуристичным «Неоновым деком» — стиль меняется во всём приложении.",
+    title: "4 полноценные темы оформления",
+    desc: "Выбирайте между чистым OLED, «Жидким стеклом» с парящими панелями и системным размытием Windows, дышащей обложкой на весь фон или светлой темой с воздушными белыми карточками — оформление меняется по всему приложению.",
   },
   {
-    title: "Обновлённые настройки",
-    desc: "Привычная верхняя панель разделов, галерея тем с живыми мини-превью, отдельная вкладка для Discord RPC и более аккуратная группировка всех параметров.",
+    title: "Улучшенные настройки и стабильный мини-плеер",
+    desc: "Удобная верхняя панель вкладок со статусами, галерея тем с живыми мини-превью, отдельная вкладка для Discord RPC и исправленное переключение мини-плеера без зависаний.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "5 Distinct Full-App Themes",
-    desc: "Switch between OLED Obsidian, floating Liquid Glass with real Windows blur, breathing Ambient Cover across the whole backdrop, clean Porcelain Light, or retro-futuristic Tokyo Synth — every view, drawer, and mini player transforms to match.",
+    title: "4 Distinct Full-App Themes",
+    desc: "Switch between OLED Obsidian, floating Liquid Glass with real Windows blur, breathing Ambient Cover across the whole backdrop, or crisp Porcelain Light — every view, drawer, and card updates consistently.",
   },
   {
-    title: "Refined Settings",
-    desc: "Top navigation tabs with quick status badges, an interactive theme gallery with live mini-previews, and a dedicated section for Discord Rich Presence.",
+    title: "Refined Settings & Smoother Mini Player",
+    desc: "Clean top navigation tabs with quick status badges, an interactive theme gallery with live mini-previews, a dedicated Discord RPC tab, and rock-solid Mini Player transitions.",
   },
 ];
 

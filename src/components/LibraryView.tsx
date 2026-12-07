@@ -238,7 +238,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 />
               </div>
               {selectedPlaylist && selectedPlaylist.source === "local" && onUpdatePlaylistCover && (
-                <div className="absolute inset-0 rounded-2xl bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-white">
+                <div data-surface="dark" className="absolute inset-0 rounded-2xl bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-white">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M12 20h9" />
                     <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
@@ -764,7 +764,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   size="lg"
                   className="w-full h-full rounded-xl"
                 />
-                <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <div data-surface="dark" className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                   <span className="w-8 h-8 rounded-full bg-white text-[#050507] flex items-center justify-center shadow-lg">
                     <IconPlay size={13} />
                   </span>

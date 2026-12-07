@@ -139,8 +139,7 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => onPlayTrack(tracks[0], tracks)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm text-[#050507] transition-all active:scale-[0.98] hover:brightness-110 cursor-pointer"
-                    style={{ backgroundColor: coverPalette.primary }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium text-sm bg-cyanpulse text-[#050507] transition-all active:scale-[0.98] hover:brightness-110 cursor-pointer"
                   >
                     <IconPlay size={15} />
                     <span>{t.playAll}</span>

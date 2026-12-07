@@ -404,7 +404,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
             aria-label="Volume"
             className="awase-range w-16 lg:w-24"
             style={{
-              background: `linear-gradient(to right, ${coverPalette.primary} ${(telemetry.muted ? 0 : telemetry.volume) * 100}%, rgba(255,255,255,0.22) ${(telemetry.muted ? 0 : telemetry.volume) * 100}%)`,
+              background: `linear-gradient(to right, ${coverPalette.primary} ${(telemetry.muted ? 0 : telemetry.volume) * 100}%, var(--awase-track-bg) ${(telemetry.muted ? 0 : telemetry.volume) * 100}%)`,
               height: "6px",
               borderRadius: "9999px",
             }}

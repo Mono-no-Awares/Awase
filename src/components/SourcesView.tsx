@@ -121,18 +121,9 @@ const THEME_PRESETS: ThemePresetMeta[] = [
     badgeRu: "Светлая",
     badgeEn: "Light",
   },
-  {
-    id: "cyber",
-    nameRu: "Неоновый дек",
-    nameEn: "Tokyo Synth",
-    descRu: "Неоновая сетка, сканлайны, чёткие углы и техно-шрифт",
-    descEn: "Neon grid, scanlines, crisp HUD geometry, and mono headings",
-    badgeRu: "HUD",
-    badgeEn: "HUD",
-  },
 ];
 
-const VALID_THEMES = new Set<string>(["obsidian", "frosted", "aura", "daylight", "cyber"]);
+const VALID_THEMES = new Set<string>(["obsidian", "frosted", "aura", "daylight"]);
 
 const SettingSwitch: React.FC<{
   checked: boolean;
@@ -289,39 +280,6 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
             <div className="grid grid-cols-2 gap-1">
               <div className="h-4 rounded" style={{ backgroundColor: "#F1F5F9" }} />
               <div className="h-4 rounded" style={{ backgroundColor: "#F1F5F9" }} />
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (themeId === "cyber") {
-    return (
-      <div
-        data-surface="dark"
-        className="relative h-24 rounded-[5px] overflow-hidden border p-2 flex flex-col gap-1.5 bg-[#06040D]"
-        style={{
-          borderColor: "rgba(56, 189, 248, 0.45)",
-          backgroundImage:
-            "radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.24), transparent 50%), radial-gradient(circle at 85% 85%, rgba(244, 114, 182, 0.24), transparent 50%), linear-gradient(rgba(56, 189, 248, 0.14) 1px, transparent 1px), linear-gradient(90deg, rgba(56, 189, 248, 0.14) 1px, transparent 1px)",
-          backgroundSize: "auto, auto, 10px 10px, 10px 10px",
-        }}
-      >
-        <div className="flex items-center justify-between px-1.5 py-1 rounded-[3px] bg-[#0B0718] border border-sky-400/35">
-          <span className="w-9 h-1 rounded-[1px] bg-sky-300" />
-          <span className="w-4 h-1 rounded-[1px] bg-pink-400/80" />
-        </div>
-        <div className="flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div className="rounded-[3px] bg-[#0B0718] border border-sky-400/30 p-1 space-y-1">
-            <div className="w-full h-1.5 rounded-[1px] bg-sky-400" />
-            <div className="w-3/4 h-1 rounded-[1px] bg-pink-400/55" />
-          </div>
-          <div className="rounded-[3px] bg-[#0E0A1D] border border-pink-400/35 p-1.5 flex flex-col justify-between">
-            <div className="w-1/2 h-1.5 rounded-[1px] bg-sky-200" />
-            <div className="grid grid-cols-2 gap-1">
-              <div className="h-4 rounded-[2px] bg-[#16102B] border border-sky-400/25" />
-              <div className="h-4 rounded-[2px] bg-[#16102B] border border-pink-400/25" />
             </div>
           </div>
         </div>
@@ -599,7 +557,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {THEME_PRESETS.map((theme) => {
                     const selected = activeAppTheme === theme.id;
                     const badge = isRu ? theme.badgeRu : theme.badgeEn;

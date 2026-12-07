@@ -2293,7 +2293,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         value={custom.bannerBlur}
                         onChange={(e) => updateCustom({ bannerBlur: Number(e.target.value) })}
                         style={{
-                          background: `linear-gradient(to right, ${accentHex} ${(custom.bannerBlur / 24) * 100}%, rgba(255,255,255,0.12) ${(custom.bannerBlur / 24) * 100}%)`,
+                          background: `linear-gradient(to right, ${accentHex} ${(custom.bannerBlur / 24) * 100}%, var(--awase-track-bg) ${(custom.bannerBlur / 24) * 100}%)`,
                         }}
                         className="awase-range awase-range-thin w-full h-1 rounded-full"
                       />
@@ -2310,7 +2310,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         value={custom.bannerDim}
                         onChange={(e) => updateCustom({ bannerDim: Number(e.target.value) })}
                         style={{
-                          background: `linear-gradient(to right, ${accentHex} ${((custom.bannerDim - 20) / 65) * 100}%, rgba(255,255,255,0.12) ${((custom.bannerDim - 20) / 65) * 100}%)`,
+                          background: `linear-gradient(to right, ${accentHex} ${((custom.bannerDim - 20) / 65) * 100}%, var(--awase-track-bg) ${((custom.bannerDim - 20) / 65) * 100}%)`,
                         }}
                         className="awase-range awase-range-thin w-full h-1 rounded-full"
                       />
@@ -3127,6 +3127,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                                 fallback={<span className="text-white/30 text-sm">♪</span>}
                               />
                               <span
+                                data-surface="dark"
                                 className={`absolute inset-0 bg-black/55 flex items-center justify-center text-white transition-opacity ${
                                   previewing ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                                 }`}

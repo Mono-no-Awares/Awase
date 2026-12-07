@@ -78,6 +78,8 @@ export type FontFamilyChoice = "dm" | "grotesk" | "segoe" | "mono" | "expressway
 
 export type MotionStyle = "fluid" | "snappy" | "silk";
 
+export type AppTheme = "obsidian" | "frosted" | "aura" | "monolith" | "sakura";
+
 export interface WrappedTrackItem {
   trackId: string;
   title: string;
@@ -118,6 +120,7 @@ export interface AppPreferences {
   bgColor: string;
   coverAdaptiveTheme: boolean;
   themeMode?: "adaptive" | "static";
+  appTheme?: AppTheme;
   motionStyle: MotionStyle;
   shareCardEnabled?: boolean;
   showVolumePercent?: boolean;

@@ -308,7 +308,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
         }
       }}
       onMouseLeave={() => setMousePos(null)}
-      className="relative isolate h-full min-h-[500px] rounded-3xl overflow-hidden border border-white/[0.08] bg-[#050507] flex flex-col justify-between p-6 awase-view-enter"
+      className="relative isolate h-full min-h-[500px] rounded-3xl overflow-hidden awase-card flex flex-col justify-between p-6 awase-view-enter"
     >
       <div
         className="absolute inset-0 pointer-events-none transition-all duration-1000"
@@ -420,7 +420,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               </button>
 
             {openMenu === "wave" && (
-              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[184px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-[14px] awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-1">
+              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[184px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-[14px] awase-popover ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-1">
                 <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
                   {language === "ru" ? "Моя волна" : "My Wave"}
                 </div>
@@ -490,7 +490,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             </button>
 
             {openMenu === "style" && (
-              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[200px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-2xl awase-glass border border-white/[0.1] ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-0.5">
+              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[200px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-2xl awase-popover ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-0.5">
                 <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
                   {language === "ru" ? "Стиль визуализации" : "Visualizer Style"}
                 </div>
@@ -652,7 +652,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
         </div>
       </div>
 
-      <div className="relative z-10 w-full max-w-2xl mx-auto rounded-2xl bg-[#0c0c10]/75 backdrop-blur-2xl border border-white/[0.04] shadow-[0_14px_40px_rgba(0,0,0,0.45)] px-5 py-3.5 space-y-2.5">
+      <div className="relative z-10 w-full max-w-2xl mx-auto rounded-2xl awase-glass border shadow-[0_14px_40px_rgba(0,0,0,0.45)] px-5 py-3.5 space-y-2.5">
         <div className="w-full flex items-center gap-3">
           <span className="text-xs font-medium text-slate-300 tabular-nums w-10 text-right">
             {formatDuration(displayPos)}
@@ -762,7 +762,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                   </svg>
                 </button>
                 {openMenu === "playlist" && (
-                  <div className="awase-menu-pop absolute left-0 bottom-[calc(100%+46px)] w-64 rounded-2xl awase-glass border border-white/[0.1] shadow-[0_20px_50px_rgba(0,0,0,0.92)] p-2 z-50 space-y-1.5">
+                  <div className="awase-menu-pop absolute left-0 bottom-[calc(100%+46px)] w-64 rounded-2xl awase-popover shadow-[0_20px_50px_rgba(0,0,0,0.92)] p-2 z-50 space-y-1.5">
                     <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
                       {language === "ru" ? "Добавить в плейлист" : "Add to Playlist"}
                     </div>

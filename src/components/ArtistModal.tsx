@@ -103,7 +103,7 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-3xl border border-white/[0.1] bg-[#0B0C10]/95 shadow-2xl overflow-hidden"
+        className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-3xl awase-popover shadow-2xl overflow-hidden"
       >
         <div className="relative shrink-0 px-6 py-5 border-b border-white/[0.08] flex items-center justify-between gap-4 overflow-hidden">
           {heroCover && (

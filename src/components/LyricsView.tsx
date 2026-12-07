@@ -278,7 +278,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#06070A] transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`fixed inset-0 z-50 flex flex-col overflow-hidden awase-lyrics-bg transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open
           ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
           : "opacity-0 translate-y-6 scale-[0.98] pointer-events-none"
@@ -287,7 +287,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         backgroundImage: `
           radial-gradient(circle at 22% 48%, ${coverPalette.glow}, transparent 56%),
           radial-gradient(circle at 76% 30%, ${coverPalette.secondary}26, transparent 54%),
-          linear-gradient(155deg, ${coverPalette.primary}1C 0%, #07080C 52%, #050507 100%)
+          linear-gradient(155deg, ${coverPalette.primary}18 0%, rgba(7, 8, 12, 0.25) 52%, rgba(5, 5, 7, 0.35) 100%)
         `,
       }}
     >

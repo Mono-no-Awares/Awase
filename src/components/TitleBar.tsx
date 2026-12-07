@@ -137,7 +137,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       data-tauri-drag-region
       onMouseDown={handleDragMouseDown}
       onDoubleClick={handleHeaderDoubleClick}
-      className="h-14 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center px-4 border-b border-white/[0.07] bg-[#0A0B0E]/95 backdrop-blur-xl z-40"
+      className="h-14 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center px-4 border-b awase-chrome z-40"
     >
       <div data-tauri-drag-region className="flex items-center gap-2.5">
         <AwaseLogo size={26} />
@@ -222,7 +222,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         </div>
 
         {expanded && isProfileSearch && (
-          <div className="absolute top-[calc(100%+8px)] left-0 right-0 rounded-2xl bg-[#0B0C10]/95 backdrop-blur-2xl border border-white/[0.12] shadow-[0_20px_50px_rgba(0,0,0,0.65)] overflow-hidden z-50 p-1.5">
+          <div className="absolute top-[calc(100%+8px)] left-0 right-0 rounded-2xl awase-popover shadow-[0_20px_50px_rgba(0,0,0,0.65)] overflow-hidden z-50 p-1.5">
             {!profileTerm ? (
               <div className="px-3 py-2.5 text-xs text-slate-400">
                 {language === "ru"

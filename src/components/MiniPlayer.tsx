@@ -237,7 +237,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
     <div
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className="relative h-screen w-screen bg-[#050507] text-white flex flex-col justify-between overflow-hidden select-none transition-opacity duration-150"
+      className="relative h-screen w-screen awase-mini-shell text-white flex flex-col justify-between overflow-hidden select-none transition-opacity duration-150"
       style={{
         opacity: gamingMode && !altHeld && !settingsOpen ? 0.78 : 1,
         backgroundImage: `

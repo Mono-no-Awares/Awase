@@ -38,6 +38,17 @@
   --awase-obsidian: #0a0b0e;
   --awase-panel: #101217;
   --awase-elevated: #171a22;
+  --awase-chrome-bg: rgba(10, 11, 14, 0.94);
+  --awase-dock-bg: color-mix(in srgb, var(--awase-void) 84%, #101217 16%);
+  --awase-card-bg: color-mix(in srgb, var(--awase-void) 70%, #1d1f28 30%);
+  --awase-card-hover-bg: color-mix(in srgb, var(--awase-void) 66%, #1d212d 34%);
+  --awase-popover-bg: rgba(13, 15, 21, 0.95);
+  --awase-border: rgba(255, 255, 255, 0.09);
+  --awase-border-strong: rgba(255, 255, 255, 0.14);
+  --awase-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --awase-surface-blur: 24px;
+  --awase-lyrics-bg: #06070a;
+  --awase-mini-bg: #050507;
   --awase-accent-rgb: 226 232 240;
   --awase-accent2-rgb: 167 139 250;
   --awase-ink: #f8fafc;
@@ -45,6 +56,81 @@
   --awase-font: "DM Sans", "Segoe UI Variable Text", system-ui, sans-serif;
   --awase-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --awase-dur: 280ms;
+}
+
+html[data-theme="frosted"],
+html[data-theme="frosted"] body,
+html[data-theme="frosted"] #root {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+html[data-theme="frosted"] {
+  --awase-void: rgba(7, 8, 12, 0.28);
+  --awase-chrome-bg: rgba(10, 11, 16, 0.38);
+  --awase-dock-bg: rgba(10, 11, 16, 0.44);
+  --awase-card-bg: rgba(255, 255, 255, 0.055);
+  --awase-card-hover-bg: rgba(255, 255, 255, 0.095);
+  --awase-popover-bg: rgba(12, 13, 18, 0.82);
+  --awase-border: rgba(255, 255, 255, 0.14);
+  --awase-border-strong: rgba(255, 255, 255, 0.2);
+  --awase-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 32px rgba(0, 0, 0, 0.22);
+  --awase-surface-blur: 32px;
+  --awase-lyrics-bg: rgba(8, 9, 14, 0.64);
+  --awase-mini-bg: rgba(8, 9, 14, 0.72);
+}
+
+html[data-theme="aura"] {
+  --awase-void: #07070a;
+  --awase-chrome-bg: rgba(8, 8, 12, 0.48);
+  --awase-dock-bg: rgba(8, 8, 12, 0.56);
+  --awase-card-bg: rgba(14, 14, 21, 0.46);
+  --awase-card-hover-bg: rgba(20, 20, 30, 0.62);
+  --awase-popover-bg: rgba(12, 12, 18, 0.86);
+  --awase-border: rgb(var(--awase-accent-rgb) / 0.17);
+  --awase-border-strong: rgb(var(--awase-accent-rgb) / 0.26);
+  --awase-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 36px rgba(0, 0, 0, 0.35);
+  --awase-surface-blur: 28px;
+  --awase-lyrics-bg: #07070a;
+  --awase-mini-bg: #07070a;
+}
+
+html[data-theme="monolith"] {
+  --awase-void: #111113;
+  --awase-obsidian: #16161a;
+  --awase-panel: #1b1b20;
+  --awase-elevated: #222228;
+  --awase-chrome-bg: #16161a;
+  --awase-dock-bg: #16161a;
+  --awase-card-bg: #1b1b20;
+  --awase-card-hover-bg: #222229;
+  --awase-popover-bg: #1b1b20;
+  --awase-border: rgba(255, 255, 255, 0.12);
+  --awase-border-strong: rgba(255, 255, 255, 0.18);
+  --awase-card-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --awase-surface-blur: 0px;
+  --awase-lyrics-bg: #111113;
+  --awase-mini-bg: #16161a;
+}
+
+html[data-theme="sakura"] {
+  --awase-void: #0b080a;
+  --awase-obsidian: #130e12;
+  --awase-panel: #191217;
+  --awase-elevated: #221820;
+  --awase-chrome-bg: rgba(19, 14, 18, 0.92);
+  --awase-dock-bg: rgba(21, 15, 20, 0.88);
+  --awase-card-bg: rgba(27, 19, 25, 0.86);
+  --awase-card-hover-bg: rgba(36, 25, 33, 0.92);
+  --awase-popover-bg: rgba(22, 16, 21, 0.95);
+  --awase-border: rgba(255, 224, 210, 0.11);
+  --awase-border-strong: rgba(255, 224, 210, 0.18);
+  --awase-card-shadow: inset 0 1px 0 rgba(255, 232, 220, 0.06), 0 10px 30px rgba(8, 3, 6, 0.45);
+  --awase-surface-blur: 24px;
+  --awase-lyrics-bg: #0b080a;
+  --awase-mini-bg: #0d090c;
+  --awase-ink: #faf5f0;
+  --awase-muted: #b8a9a5;
 }
 
 html[data-motion="snappy"] {
@@ -145,16 +231,61 @@ textarea {
   background: transparent;
 }
 
+.awase-app-shell {
+  background-color: var(--awase-void);
+  color: var(--awase-ink);
+}
+
+html[data-theme="frosted"] .awase-app-shell {
+  background-color: rgba(7, 8, 12, 0.3);
+}
+
+html[data-theme="monolith"] .awase-app-shell {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+html[data-theme="sakura"] .awase-app-shell {
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(244, 114, 182, 0.08), transparent 44%),
+    radial-gradient(circle at 88% 86%, rgba(251, 146, 60, 0.07), transparent 46%);
+}
+
+.awase-chrome {
+  background: var(--awase-chrome-bg);
+  border-color: var(--awase-border);
+  backdrop-filter: blur(var(--awase-surface-blur));
+  -webkit-backdrop-filter: blur(var(--awase-surface-blur));
+}
+
+html[data-theme="frosted"] .awase-chrome,
+html[data-theme="frosted"] .awase-glass {
+  backdrop-filter: blur(32px) saturate(1.45);
+  -webkit-backdrop-filter: blur(32px) saturate(1.45);
+}
+
 .awase-glass {
-  background: color-mix(in srgb, var(--awase-void) 84%, #101217 16%);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: var(--awase-dock-bg);
+  border-color: var(--awase-border);
+  backdrop-filter: blur(var(--awase-surface-blur));
+  -webkit-backdrop-filter: blur(var(--awase-surface-blur));
 }
 
 .awase-card {
-  background: color-mix(in srgb, var(--awase-void) 70%, #1d1f28 30%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background: var(--awase-card-bg);
+  border: 1px solid var(--awase-border);
+  box-shadow: var(--awase-card-shadow);
+}
+
+html[data-theme="frosted"] .awase-card,
+html[data-theme="aura"] .awase-card {
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+html[data-theme="monolith"] .awase-card,
+html[data-theme="monolith"] .awase-popover {
+  border-radius: 10px;
 }
 
 .awase-card-hover {
@@ -164,8 +295,28 @@ textarea {
 }
 
 .awase-card-hover:hover {
-  border-color: rgba(255, 255, 255, 0.16);
-  background: color-mix(in srgb, var(--awase-void) 66%, #1d212d 34%);
+  border-color: var(--awase-border-strong);
+  background: var(--awase-card-hover-bg);
+}
+
+.awase-popover {
+  background: var(--awase-popover-bg);
+  border: 1px solid var(--awase-border-strong);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+}
+
+.awase-lyrics-bg {
+  background-color: var(--awase-lyrics-bg);
+}
+
+html[data-theme="frosted"] .awase-lyrics-bg {
+  backdrop-filter: blur(36px) saturate(1.35);
+  -webkit-backdrop-filter: blur(36px) saturate(1.35);
+}
+
+.awase-mini-shell {
+  background-color: var(--awase-mini-bg);
 }
 
 .awase-track-row {

@@ -125,7 +125,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
               width: coords.width,
               transform: coords.openUp ? "translateY(-100%)" : "none",
             }}
-            className="awase-menu-pop z-[1000] rounded-xl bg-[#101217]/95 backdrop-blur-2xl border border-white/[0.14] shadow-[0_24px_48px_rgba(0,0,0,0.88)] overflow-hidden"
+            className="awase-menu-pop z-[1000] rounded-xl awase-popover shadow-[0_24px_48px_rgba(0,0,0,0.88)] overflow-hidden"
           >
             <div className="max-h-52 overflow-y-auto awase-scroll p-1">
               {options.map((opt) => {

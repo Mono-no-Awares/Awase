@@ -79,7 +79,7 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
 
   return (
     <div
-      className={`fixed right-10 bottom-28 z-50 w-[400px] rounded-2xl awase-glass border border-white/[0.12] shadow-2xl p-5 space-y-3.5 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`fixed right-10 bottom-28 z-50 w-[400px] rounded-2xl awase-popover shadow-2xl p-5 space-y-3.5 transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open
           ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
           : "opacity-0 translate-y-3 scale-95 pointer-events-none"
@@ -145,7 +145,7 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
       <div className={disabled ? "space-y-3 opacity-35 pointer-events-none select-none grayscale" : "space-y-3"}>
         <div className={`space-y-3 transition-opacity duration-200 ${eqState.enabled ? "opacity-100" : "opacity-45"}`}>
           <div className="flex items-center justify-between gap-3">
-            <div className="flex-1 rounded-xl bg-[#0B0C10]/90 border border-white/[0.07] px-3 py-1.5">
+            <div className="flex-1 rounded-xl bg-black/35 border border-white/[0.07] px-3 py-1.5">
               <svg viewBox="0 0 340 44" className="w-full h-10 overflow-visible">
                 <defs>
                   <linearGradient id="eqCurveFill" x1="0" y1="0" x2="0" y2="1">

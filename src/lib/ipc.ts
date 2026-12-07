@@ -224,4 +224,5 @@ export const api = {
   setCloseToTray: (enabled: boolean) => invoke<void>("set_close_to_tray", { enabled }),
   getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
   setAutostartEnabled: (enabled: boolean) => invoke<void>("set_autostart_enabled", { enabled }),
+  setWindowBackdrop: (mode: string) => invoke<void>("set_window_backdrop", { mode }),
 };

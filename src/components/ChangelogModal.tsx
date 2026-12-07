@@ -11,31 +11,23 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Игровой режим в мини-плеере",
-    desc: "Закрепляйте мини-плеер в любом углу экрана — он пропускает случайные клики и не мешает в играх. Управляйте музыкой через Alt + ← / → / ↓ или просто зажав Alt.",
+    title: "5 полноценных тем оформления",
+    desc: "Выбирайте между чистым OLED, матовым стеклом с настоящим размытием окон Windows, живой обложкой на весь фон, строгим «Студийным монолитом» или уютным «Тёплым нуаром» — стиль меняется во всём приложении, включая мини-плеер и меню.",
   },
   {
-    title: "Профили и обмен плейлистами",
-    desc: "В профилях появился аккуратный статус «Слушает», а любым плейлистом теперь можно поделиться по короткой ссылке с автоподбором треков у друзей.",
-  },
-  {
-    title: "Порядок в настройках и фиксы",
-    desc: "Автовоспроизведение гимна перенесено в раздел «Звук», время в лидерборде больше не копится при выключенном звуке, а защита и стабильность заметно подтянуты.",
+    title: "Обновлённые настройки",
+    desc: "Боковое меню с понятными разделами, визуальная галерея тем с мини-превью, отдельная вкладка для Discord RPC и аккуратная группировка всех параметров.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Gaming Mode for Mini Player",
-    desc: "Pin the mini player to any corner of your screen with full click-through so it never gets in the way during games. Control playback anytime with Alt + ← / → / ↓ or by holding Alt.",
+    title: "5 Full-App Visual Themes",
+    desc: "Switch between OLED Obsidian, Frosted Glass with real Windows blur, Ambient Cover across the entire backdrop, matte Studio Monolith, or cozy Warm Noir — every screen, drawer, and mini player transforms to match.",
   },
   {
-    title: "Now Playing & Shareable Playlists",
-    desc: "Profiles now show what you're currently listening to, and you can share any playlist with a single link that automatically matches tracks on your friends' connected services.",
-  },
-  {
-    title: "Settings Polish & Security Fixes",
-    desc: "Moved profile anthem autoplay to Sound settings, stopped counting muted playback toward the leaderboard, and tightened overall stability and security.",
+    title: "Redesigned Settings",
+    desc: "A cleaner sidebar layout with clear categories, an interactive theme gallery with live mini-previews, and a dedicated section for Discord Rich Presence.",
   },
 ];
 
@@ -51,7 +43,7 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xl animate-[awaseViewEnter_420ms_cubic-bezier(0.22,1,0.36,1)_both]">
       <div
-        className="relative w-full max-w-lg rounded-3xl border border-white/[0.12] bg-[#09090D] shadow-[0_32px_90px_rgba(0,0,0,0.9)] overflow-hidden p-6 space-y-5"
+        className="relative w-full max-w-lg rounded-3xl awase-popover shadow-[0_32px_90px_rgba(0,0,0,0.9)] overflow-hidden p-6 space-y-5"
         style={{
           backgroundImage:
             "radial-gradient(circle at 85% 10%, rgba(167,139,250,0.16), transparent 55%), radial-gradient(circle at 12% 90%, rgba(255,255,255,0.05), transparent 50%)",

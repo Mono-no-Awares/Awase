@@ -165,7 +165,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   return (
     <div className="fixed inset-0 z-[78] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-[awaseViewEnter_300ms_cubic-bezier(0.22,1,0.36,1)_both]">
       <div
-        className="relative w-full max-w-[440px] rounded-3xl border border-white/[0.12] bg-[#07070A] shadow-[0_32px_90px_rgba(0,0,0,0.95)] overflow-hidden p-6 space-y-5"
+        className="relative w-full max-w-[440px] rounded-3xl awase-popover shadow-[0_32px_90px_rgba(0,0,0,0.95)] overflow-hidden p-6 space-y-5"
         style={{
           backgroundImage:
             "radial-gradient(circle at 85% 0%, rgba(var(--awase-accent-rgb), 0.16), transparent 55%), radial-gradient(circle at 12% 100%, rgba(var(--awase-accent2-rgb), 0.12), transparent 55%)",

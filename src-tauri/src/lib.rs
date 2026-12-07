@@ -324,6 +324,21 @@ pub fn run() {
                 if let Some(icon) = app.default_window_icon().cloned() {
                     let _ = win.set_icon(icon);
                 }
+                let initial_theme = app
+                    .state::<AppState>()
+                    .db
+                    .get_setting("ui_prefs")
+                    .ok()
+                    .flatten()
+                    .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+                    .and_then(|v| v.get("appTheme").and_then(|t| t.as_str()).map(|s| s.to_string()))
+                    .unwrap_or_else(|| "obsidian".to_string());
+                let backdrop_mode = if initial_theme == "frosted" {
+                    "acrylic"
+                } else {
+                    initial_theme.as_str()
+                };
+                commands::apply_window_backdrop(&win, backdrop_mode);
                 #[cfg(windows)]
                 if let Ok(hwnd) = win.hwnd() {
                     const GWL_STYLE: i32 = -16;
@@ -543,6 +558,7 @@ pub fn run() {
             commands::set_close_to_tray,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
+            commands::set_window_backdrop,
         ])
         .run(tauri::generate_context!())
         .expect("error while running awase");

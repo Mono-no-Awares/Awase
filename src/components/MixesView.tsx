@@ -263,7 +263,7 @@ export const MixesView: React.FC<MixesViewProps> = ({
 
   return (
     <div className="space-y-6 pb-8 max-w-[1520px] mx-auto awase-view-enter">
-      <section className="relative rounded-3xl overflow-hidden border border-white/[0.08] bg-[#0B0C10] p-6 sm:p-7">
+      <section className="relative rounded-3xl overflow-hidden awase-card p-6 sm:p-7">
         <div
           className="absolute inset-0 opacity-65 pointer-events-none transition-all duration-1000"
           style={{

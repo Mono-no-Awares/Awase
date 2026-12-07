@@ -65,7 +65,7 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
 
   return (
     <div className="space-y-8 pb-8 max-w-[1520px] mx-auto awase-view-enter">
-      <section className="relative rounded-3xl overflow-hidden border border-white/[0.08] bg-[#0D0E12] min-h-[230px] flex flex-col justify-between p-7">
+      <section className="relative rounded-3xl overflow-hidden awase-card min-h-[230px] flex flex-col justify-between p-7">
         <div
           className="absolute inset-0 opacity-65 pointer-events-none transition-all duration-1000"
           style={{
@@ -82,7 +82,7 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
             secondaryColor={coverPalette.secondary}
           />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-r from-[#050507]/90 via-[#050507]/55 to-transparent pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/30 to-transparent pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6 my-auto">
           <div className="flex items-center gap-5 min-w-0">

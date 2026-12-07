@@ -103,7 +103,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-[awaseViewEnter_380ms_cubic-bezier(0.22,1,0.36,1)_both]">
       <div
-        className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto awase-scroll rounded-3xl border border-white/[0.12] bg-[#09090D] shadow-[0_32px_90px_rgba(0,0,0,0.92)] p-6 sm:p-7 space-y-5"
+        className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto awase-scroll rounded-3xl awase-popover shadow-[0_32px_90px_rgba(0,0,0,0.92)] p-6 sm:p-7 space-y-5"
         style={{
           backgroundImage:
             "radial-gradient(circle at 18% 0%, rgba(var(--awase-accent-rgb), 0.16), transparent 55%), radial-gradient(circle at 88% 100%, rgba(var(--awase-accent2-rgb), 0.12), transparent 55%)",

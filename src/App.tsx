@@ -20,6 +20,7 @@ import type {
   WaveSource,
 } from "./types";
 import { extractCoverPalette, type CoverPalette } from "./lib/colorExtract";
+import { resolveCoverUrl } from "./lib/coverUrl";
 import { SOURCE_META } from "./lib/sources";
 import { api } from "./lib/ipc";
 import { getProfileApiUrl } from "./lib/profileApi";
@@ -74,6 +75,7 @@ const DEFAULT_PREFS: AppPreferences = {
   bgColor: "#050507",
   coverAdaptiveTheme: true,
   themeMode: "static",
+  appTheme: "obsidian",
   motionStyle: "silk",
   shareCardEnabled: true,
   wrappedEnabled: true,
@@ -613,7 +615,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.5.2") {
+        if (seenVer !== "0.5.3") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -806,6 +808,14 @@ export const App: React.FC = () => {
   const activePalette =
     preferences.themeMode === "static" ? STATIC_AWASE_PALETTE : coverPalette;
 
+  const activeTheme = preferences.appTheme ?? "obsidian";
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = activeTheme;
+    const backdropMode = activeTheme === "frosted" ? "acrylic" : activeTheme;
+    api.setWindowBackdrop(backdropMode).catch(() => {});
+  }, [activeTheme, miniPlayer]);
+
   useEffect(() => {
     const useCover = currentTrack !== null;
     const activeAccent =
@@ -822,7 +832,6 @@ export const App: React.FC = () => {
           : "#A78BFA";
     document.documentElement.style.setProperty("--awase-accent-rgb", hexToRgbTriplet(activeAccent));
     document.documentElement.style.setProperty("--awase-accent2-rgb", hexToRgbTriplet(activeAccent2));
-    document.documentElement.style.setProperty("--awase-void", "#050507");
   }, [coverPalette, currentTrack, preferences.themeMode]);
 
   const rpcLyricsRef = useRef<{
@@ -1716,8 +1725,39 @@ export const App: React.FC = () => {
     );
   }
 
+  const auraCoverUrl = useMemo(
+    () => resolveCoverUrl(currentTrack?.coverUrl ?? null),
+    [currentTrack?.coverUrl]
+  );
+
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#050507] text-[#F1F5F9] overflow-hidden relative">
+    <div className="h-screen w-screen flex flex-col awase-app-shell overflow-hidden relative">
+      {activeTheme === "aura" && (
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          {auraCoverUrl ? (
+            <img
+              src={auraCoverUrl}
+              alt=""
+              className="w-full h-full object-cover scale-125 blur-[92px] saturate-150 opacity-45 transition-all duration-1000"
+            />
+          ) : (
+            <div
+              className="w-full h-full transition-all duration-1000"
+              style={{
+                background: `radial-gradient(circle at 22% 24%, rgba(var(--awase-accent-rgb), 0.24), transparent 55%), radial-gradient(circle at 80% 78%, rgba(var(--awase-accent2-rgb), 0.22), transparent 55%)`,
+              }}
+            />
+          )}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 35%, rgba(7, 7, 10, 0.35), rgba(7, 7, 10, 0.86) 85%)",
+            }}
+          />
+        </div>
+      )}
+
       <div
         className={`fixed inset-0 z-[80] flex flex-col items-center justify-center gap-5 bg-[#050507] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           booting
@@ -1725,9 +1765,9 @@ export const App: React.FC = () => {
             : "opacity-0 scale-[1.03] pointer-events-none"
         }`}
         style={{
-          backgroundColor: "#050507",
+          backgroundColor: activeTheme === "frosted" ? "rgba(7, 8, 12, 0.78)" : "var(--awase-void)",
           backgroundImage:
-            "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.16), #050507 62%)",
+            "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.16), transparent 62%)",
         }}
       >
         <div className="relative flex items-center justify-center">
@@ -2585,7 +2625,7 @@ export const App: React.FC = () => {
       />
 
       {scReloginNeeded && !booting && (
-        <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#101217]/95 border border-orange-400/35 backdrop-blur-xl text-xs text-white shadow-[0_18px_50px_rgba(0,0,0,0.75)] awase-view-enter">
+        <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-4 py-2.5 rounded-2xl awase-popover border-orange-400/35 text-xs text-white shadow-[0_18px_50px_rgba(0,0,0,0.75)] awase-view-enter">
           <span className="w-2 h-2 rounded-full bg-orange-400 shrink-0" />
           <div className="min-w-0">
             <div className="font-semibold text-white leading-tight">
@@ -2641,7 +2681,7 @@ export const App: React.FC = () => {
       )}
 
       {scRetryTrack && (
-        <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[60] flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#101217]/95 border border-cyanpulse/40 backdrop-blur-xl text-xs text-white shadow-2xl awase-view-enter">
+        <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[60] flex flex-wrap items-center gap-3 px-4 py-2.5 rounded-2xl awase-popover border-cyanpulse/40 text-xs text-white shadow-2xl awase-view-enter">
           <span className="text-slate-200">
             {preferences.language === "ru"
               ? "SoundCloud не загрузился. Включить встроенный RU-обход (без WinDivert)?"
@@ -2693,7 +2733,7 @@ export const App: React.FC = () => {
       {toast && (
         <div
           onClick={() => setToast(null)}
-          className="awase-toast-in fixed top-[68px] left-1/2 z-[60] max-w-[380px] w-auto px-3.5 py-2.5 rounded-xl bg-[#121216]/85 backdrop-blur-xl border border-white/[0.08] shadow-[0_12px_32px_rgba(0,0,0,0.6)] flex items-center gap-2.5 cursor-pointer select-none"
+          className="awase-toast-in fixed top-[68px] left-1/2 z-[60] max-w-[380px] w-auto px-3.5 py-2.5 rounded-xl awase-popover shadow-[0_12px_32px_rgba(0,0,0,0.6)] flex items-center gap-2.5 cursor-pointer select-none"
         >
           <div
             className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
@@ -2805,11 +2845,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.2"
+        version="0.5.3"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.2" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.3" }));
         }}
       />
       <UpdateModal

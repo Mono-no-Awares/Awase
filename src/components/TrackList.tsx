@@ -470,7 +470,7 @@ export const TrackList: React.FC<TrackListProps> = ({
               left: menuState.left,
               transform: menuState.openUp ? "translateY(-100%)" : "none",
             }}
-            className={`awase-menu-pop z-[999] rounded-2xl bg-[#101217]/95 backdrop-blur-2xl border border-white/[0.16] shadow-[0_24px_48px_rgba(0,0,0,0.85)] overflow-hidden ${
+            className={`awase-menu-pop z-[999] rounded-2xl awase-popover shadow-[0_24px_48px_rgba(0,0,0,0.85)] overflow-hidden ${
               menuState.mode === "export" ? "w-48" : "w-56"
             }`}
           >

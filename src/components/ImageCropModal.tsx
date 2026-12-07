@@ -104,7 +104,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="w-full max-w-[500px] rounded-3xl border border-white/[0.12] bg-[#0B0C10] shadow-2xl p-6 space-y-5">
+      <div className="w-full max-w-[500px] rounded-3xl awase-popover shadow-2xl p-6 space-y-5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">

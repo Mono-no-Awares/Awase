@@ -148,13 +148,13 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
 
   return (
     <aside
-      className={`shrink-0 border-l border-white/[0.08] awase-glass flex flex-col overflow-hidden transition-[width,opacity,transform] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`shrink-0 border-l awase-chrome flex flex-col overflow-hidden transition-[width,opacity,transform] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open
           ? "w-[310px] opacity-100 translate-x-0"
           : "w-0 opacity-0 translate-x-4 border-l-0 pointer-events-none"
       }`}
     >
-      <div className="w-[310px] h-full flex flex-col relative bg-[#0A0B0E]">
+      <div className="w-[310px] h-full flex flex-col relative">
         <div className="relative z-10 px-4 py-3.5 border-b border-white/[0.07] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-white/[0.07] border border-white/[0.1] flex items-center justify-center text-white">

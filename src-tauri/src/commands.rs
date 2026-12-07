@@ -3841,3 +3841,176 @@ pub fn set_autostart_enabled(enabled: bool) -> Result<(), String> {
         Ok(())
     }
 }
+
+pub fn apply_window_backdrop(win: &tauri::WebviewWindow, mode: &str) {
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct Margins {
+            cx_left_width: i32,
+            cx_right_width: i32,
+            cy_top_height: i32,
+            cy_bottom_height: i32,
+        }
+        #[repr(C)]
+        struct AccentPolicy {
+            accent_state: u32,
+            accent_flags: u32,
+            gradient_color: u32,
+            animation_id: u32,
+        }
+        #[repr(C)]
+        struct WindowCompositionAttribData {
+            attrib: u32,
+            pv_data: *mut std::ffi::c_void,
+            cb_data: usize,
+        }
+        extern "system" {
+            fn LoadLibraryA(lp_lib_file_name: *const u8) -> isize;
+            fn GetProcAddress(h_module: isize, lp_proc_name: *const u8) -> *const std::ffi::c_void;
+        }
+        type FnDwmSetWindowAttribute =
+            unsafe extern "system" fn(isize, u32, *const std::ffi::c_void, u32) -> i32;
+        type FnDwmExtendFrameIntoClientArea =
+            unsafe extern "system" fn(isize, *const Margins) -> i32;
+        type FnSetWindowCompositionAttribute =
+            unsafe extern "system" fn(isize, *mut WindowCompositionAttribData) -> i32;
+
+        let Ok(hwnd) = win.hwnd() else {
+            return;
+        };
+        let h = hwnd.0 as isize;
+        if h == 0 {
+            return;
+        }
+
+        let is_acrylic = mode == "acrylic";
+        if is_acrylic {
+            let _ = win.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+        } else {
+            let color = match mode {
+                "monolith" => tauri::window::Color(17, 17, 19, 255),
+                "sakura" => tauri::window::Color(11, 8, 10, 255),
+                _ => tauri::window::Color(5, 5, 7, 255),
+            };
+            let _ = win.set_background_color(Some(color));
+        }
+
+        unsafe {
+            let dwmapi = LoadLibraryA(b"dwmapi.dll\0".as_ptr());
+            let user32 = LoadLibraryA(b"user32.dll\0".as_ptr());
+
+            let dwm_set_attr: Option<FnDwmSetWindowAttribute> = if dwmapi != 0 {
+                let p = GetProcAddress(dwmapi, b"DwmSetWindowAttribute\0".as_ptr());
+                if p.is_null() {
+                    None
+                } else {
+                    Some(std::mem::transmute(p))
+                }
+            } else {
+                None
+            };
+
+            let dwm_extend: Option<FnDwmExtendFrameIntoClientArea> = if dwmapi != 0 {
+                let p = GetProcAddress(dwmapi, b"DwmExtendFrameIntoClientArea\0".as_ptr());
+                if p.is_null() {
+                    None
+                } else {
+                    Some(std::mem::transmute(p))
+                }
+            } else {
+                None
+            };
+
+            let set_wca: Option<FnSetWindowCompositionAttribute> = if user32 != 0 {
+                let p = GetProcAddress(user32, b"SetWindowCompositionAttribute\0".as_ptr());
+                if p.is_null() {
+                    None
+                } else {
+                    Some(std::mem::transmute(p))
+                }
+            } else {
+                None
+            };
+
+            if let Some(f) = dwm_set_attr {
+                let dark: u32 = 1;
+                let _ = f(h, 20, &dark as *const u32 as *const std::ffi::c_void, 4);
+            }
+
+            if is_acrylic {
+                if let Some(ext) = dwm_extend {
+                    let margins = Margins {
+                        cx_left_width: -1,
+                        cx_right_width: -1,
+                        cy_top_height: -1,
+                        cy_bottom_height: -1,
+                    };
+                    let _ = ext(h, &margins);
+                }
+                let mut applied_dwm = false;
+                if let Some(f) = dwm_set_attr {
+                    let backdrop: u32 = 3;
+                    let hr = f(h, 38, &backdrop as *const u32 as *const std::ffi::c_void, 4);
+                    if hr == 0 {
+                        applied_dwm = true;
+                    }
+                }
+                if !applied_dwm {
+                    if let Some(wca) = set_wca {
+                        let mut policy = AccentPolicy {
+                            accent_state: 4,
+                            accent_flags: 2,
+                            gradient_color: 0x550C0908,
+                            animation_id: 0,
+                        };
+                        let mut data = WindowCompositionAttribData {
+                            attrib: 19,
+                            pv_data: &mut policy as *mut AccentPolicy as *mut std::ffi::c_void,
+                            cb_data: std::mem::size_of::<AccentPolicy>(),
+                        };
+                        let _ = wca(h, &mut data);
+                    }
+                }
+            } else {
+                if let Some(f) = dwm_set_attr {
+                    let backdrop: u32 = 1;
+                    let _ = f(h, 38, &backdrop as *const u32 as *const std::ffi::c_void, 4);
+                }
+                if let Some(wca) = set_wca {
+                    let mut policy = AccentPolicy {
+                        accent_state: 0,
+                        accent_flags: 0,
+                        gradient_color: 0,
+                        animation_id: 0,
+                    };
+                    let mut data = WindowCompositionAttribData {
+                        attrib: 19,
+                        pv_data: &mut policy as *mut AccentPolicy as *mut std::ffi::c_void,
+                        cb_data: std::mem::size_of::<AccentPolicy>(),
+                    };
+                    let _ = wca(h, &mut data);
+                }
+                if let Some(ext) = dwm_extend {
+                    let margins = Margins {
+                        cx_left_width: 0,
+                        cx_right_width: 0,
+                        cy_top_height: 0,
+                        cy_bottom_height: 0,
+                    };
+                    let _ = ext(h, &margins);
+                }
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (win, mode);
+}
+
+#[tauri::command]
+pub fn set_window_backdrop(app: AppHandle, mode: String) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        apply_window_backdrop(&win, &mode);
+    }
+    Ok(())
+}

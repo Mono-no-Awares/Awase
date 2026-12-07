@@ -1272,7 +1272,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           </button>
         </div>
 
-        <div className="rounded-3xl border border-white/[0.08] bg-[#07070A]/90 p-12 flex flex-col items-center justify-center text-center gap-4">
+        <div className="rounded-3xl awase-card p-12 flex flex-col items-center justify-center text-center gap-4">
           {lookupBusy ? (
             <>
               <div className="w-9 h-9 rounded-full border-2 border-white/15 border-t-white/80 animate-spin" />
@@ -1303,7 +1303,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   if (!viewingRemote && !scConnected) {
     return (
       <div className="relative max-w-3xl mx-auto py-8 pb-12 awase-view-enter">
-        <div className="relative overflow-hidden rounded-3xl border border-white/[0.09] bg-[#07070A] p-8 sm:p-10 shadow-2xl">
+        <div className="relative overflow-hidden rounded-3xl awase-card p-8 sm:p-10 shadow-2xl">
           <div
             className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-25"
             style={{ background: "radial-gradient(circle, #ff5500 0%, transparent 70%)" }}
@@ -1872,7 +1872,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             transform: handlesPos.openUp ? "translateY(-100%)" : undefined,
                             boxShadow: `0 28px 70px rgba(0,0,0,0.92), 0 0 44px -10px rgba(${accentRgb}, 0.35), inset 0 1px 0 rgba(255,255,255,0.12)`,
                           }}
-                          className="awase-menu-pop w-[280px] p-3 rounded-2xl bg-[#08090E]/96 backdrop-blur-2xl border border-white/[0.14] z-[95] space-y-2.5 overflow-hidden"
+                          className="awase-menu-pop w-[280px] p-3 rounded-2xl awase-popover z-[95] space-y-2.5 overflow-hidden"
                         >
                           <div
                             style={{
@@ -2099,7 +2099,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
       </section>
 
       {settingsOpen && !viewingRemote && (
-        <section className="relative z-10 rounded-3xl border border-white/[0.08] bg-[#0B0C10]/95 backdrop-blur-xl p-6 space-y-5 shadow-xl animate-[awaseViewEnter_240ms_cubic-bezier(0.22,1,0.36,1)_both]">
+        <section className="relative z-10 rounded-3xl awase-card p-6 space-y-5 shadow-xl animate-[awaseViewEnter_240ms_cubic-bezier(0.22,1,0.36,1)_both]">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.06]">
             <div className="inline-flex items-center p-1 rounded-[12px] bg-black/50 border border-white/[0.08]">
               {(

@@ -463,7 +463,7 @@ export const GalaxyMap: React.FC<GalaxyMapProps> = ({
 
   return (
     <div
-      className="relative w-full h-[calc(100vh-200px)] min-h-[520px] rounded-3xl overflow-hidden bg-[#050507] select-none"
+      className="relative w-full h-[calc(100vh-200px)] min-h-[520px] rounded-3xl overflow-hidden awase-card select-none"
       style={{
         WebkitMaskImage: "radial-gradient(ellipse 96% 94% at 50% 50%, black 75%, transparent 100%)",
         maskImage: "radial-gradient(ellipse 96% 94% at 50% 50%, black 75%, transparent 100%)",

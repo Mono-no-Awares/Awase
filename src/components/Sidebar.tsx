@@ -106,7 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   };
 
   return (
-    <aside className="w-56 shrink-0 border-r border-white/[0.07] bg-[#0A0B0E]/95 flex flex-col overflow-hidden">
+    <aside className="w-56 shrink-0 border-r awase-chrome flex flex-col overflow-hidden">
       <div className="shrink-0 px-3 pt-3 pb-2.5 space-y-2 border-b border-white/[0.06]">
         <nav className="space-y-0.5">
           {navItems.map((item) => {

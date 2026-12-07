@@ -1412,6 +1412,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
       )}
 
       <section
+        data-surface="dark"
         onMouseMove={(e) => {
           if (!activeCustom.parallaxEnabled) return;
           const rect = e.currentTarget.getBoundingClientRect();

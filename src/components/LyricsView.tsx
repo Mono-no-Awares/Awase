@@ -278,6 +278,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
   return (
     <div
+      data-surface="dark"
       className={`fixed inset-0 z-50 flex flex-col overflow-hidden awase-lyrics-bg transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open
           ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"

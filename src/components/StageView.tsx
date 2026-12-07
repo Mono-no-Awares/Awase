@@ -82,7 +82,7 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
             secondaryColor={coverPalette.secondary}
           />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/30 to-transparent pointer-events-none" />
+        <div className="absolute inset-0 awase-hero-scrim pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6 my-auto">
           <div className="flex items-center gap-5 min-w-0">

@@ -137,7 +137,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       data-tauri-drag-region
       onMouseDown={handleDragMouseDown}
       onDoubleClick={handleHeaderDoubleClick}
-      className="h-14 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center px-4 border-b awase-chrome z-40"
+      className="h-14 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center px-4 border-b awase-chrome awase-topbar z-40"
     >
       <div data-tauri-drag-region className="flex items-center gap-2.5">
         <AwaseLogo size={26} />

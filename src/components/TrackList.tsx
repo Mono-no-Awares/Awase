@@ -298,8 +298,8 @@ export const TrackList: React.FC<TrackListProps> = ({
 
                 <div className="min-w-0 flex-1">
                   <div
-                    className="font-medium text-[13px] truncate transition-colors"
-                    style={active ? { color: coverPalette.primary } : { color: "#FFFFFF" }}
+                    className="font-medium text-[13px] truncate transition-colors text-white"
+                    style={active ? { color: coverPalette.primary } : undefined}
                   >
                     {track.title}
                   </div>

@@ -106,6 +106,22 @@ function hexToRgbTriplet(hex: string): string {
   return "226 232 240";
 }
 
+function darkenHexForLight(hex: string): string {
+  const clean = hex.replace("#", "").trim();
+  if (clean.length !== 6) return "#6D28D9";
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if ([r, g, b].some(Number.isNaN)) return "#6D28D9";
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (lum <= 138) return hex;
+  const scale = 128 / Math.max(lum, 1);
+  const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n * scale))).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+const VALID_THEMES = new Set(["obsidian", "frosted", "aura", "daylight", "cyber"]);
+
 const FONT_SIZE_MAP: Record<FontScale, string> = {
   sm: "14.5px",
   md: "17.5px",
@@ -799,16 +815,43 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(id);
   }, [currentTrack?.id]);
 
-  const STATIC_AWASE_PALETTE: CoverPalette = {
-    primary: "#C4B5FD",
-    secondary: "#A78BFA",
-    glow: "rgba(167, 139, 250, 0.34)",
-  };
+  const rawTheme = preferences.appTheme ?? "obsidian";
+  const activeTheme = (VALID_THEMES.has(rawTheme) ? rawTheme : "obsidian") as
+    | "obsidian"
+    | "frosted"
+    | "aura"
+    | "daylight"
+    | "cyber";
 
-  const activePalette =
-    preferences.themeMode === "static" ? STATIC_AWASE_PALETTE : coverPalette;
+  const STATIC_AWASE_PALETTE: CoverPalette =
+    activeTheme === "daylight"
+      ? {
+          primary: "#7C3AED",
+          secondary: "#4F46E5",
+          glow: "rgba(124, 58, 237, 0.24)",
+        }
+      : activeTheme === "cyber"
+        ? {
+            primary: "#38BDF8",
+            secondary: "#F472B6",
+            glow: "rgba(56, 189, 248, 0.36)",
+          }
+        : {
+            primary: "#C4B5FD",
+            secondary: "#A78BFA",
+            glow: "rgba(167, 139, 250, 0.34)",
+          };
 
-  const activeTheme = preferences.appTheme ?? "obsidian";
+  const activePalette: CoverPalette =
+    preferences.themeMode === "static"
+      ? STATIC_AWASE_PALETTE
+      : activeTheme === "daylight"
+        ? {
+            primary: darkenHexForLight(coverPalette.primary),
+            secondary: darkenHexForLight(coverPalette.secondary),
+            glow: coverPalette.glow,
+          }
+        : coverPalette;
 
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
@@ -822,17 +865,25 @@ export const App: React.FC = () => {
       preferences.themeMode === "static"
         ? STATIC_AWASE_PALETTE.primary
         : useCover
-          ? coverPalette.primary
-          : "#E2E8F0";
+          ? activePalette.primary
+          : activeTheme === "daylight"
+            ? "#7C3AED"
+            : activeTheme === "cyber"
+              ? "#38BDF8"
+              : "#E2E8F0";
     const activeAccent2 =
       preferences.themeMode === "static"
         ? STATIC_AWASE_PALETTE.secondary
         : useCover
-          ? coverPalette.secondary
-          : "#A78BFA";
+          ? activePalette.secondary
+          : activeTheme === "daylight"
+            ? "#4F46E5"
+            : activeTheme === "cyber"
+              ? "#F472B6"
+              : "#A78BFA";
     document.documentElement.style.setProperty("--awase-accent-rgb", hexToRgbTriplet(activeAccent));
     document.documentElement.style.setProperty("--awase-accent2-rgb", hexToRgbTriplet(activeAccent2));
-  }, [coverPalette, currentTrack, preferences.themeMode]);
+  }, [activePalette.primary, activePalette.secondary, activeTheme, currentTrack, preferences.themeMode]);
 
   const rpcLyricsRef = useRef<{
     trackId: string | null;
@@ -1738,13 +1789,13 @@ export const App: React.FC = () => {
             <img
               src={auraCoverUrl}
               alt=""
-              className="w-full h-full object-cover scale-125 blur-[92px] saturate-150 opacity-45 transition-all duration-1000"
+              className="w-full h-full object-cover awase-aura-img blur-[88px] saturate-[1.85] opacity-60 transition-all duration-1000"
             />
           ) : (
             <div
               className="w-full h-full transition-all duration-1000"
               style={{
-                background: `radial-gradient(circle at 22% 24%, rgba(var(--awase-accent-rgb), 0.24), transparent 55%), radial-gradient(circle at 80% 78%, rgba(var(--awase-accent2-rgb), 0.22), transparent 55%)`,
+                background: `radial-gradient(circle at 22% 24%, rgba(var(--awase-accent-rgb), 0.34), transparent 55%), radial-gradient(circle at 80% 78%, rgba(var(--awase-accent2-rgb), 0.3), transparent 55%)`,
               }}
             />
           )}
@@ -1752,7 +1803,7 @@ export const App: React.FC = () => {
             className="absolute inset-0"
             style={{
               background:
-                "radial-gradient(circle at 50% 35%, rgba(7, 7, 10, 0.35), rgba(7, 7, 10, 0.86) 85%)",
+                "radial-gradient(circle at 50% 35%, rgba(7, 7, 11, 0.25), rgba(7, 7, 11, 0.78) 88%)",
             }}
           />
         </div>

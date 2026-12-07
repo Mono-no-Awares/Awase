@@ -308,6 +308,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
         }
       }}
       onMouseLeave={() => setMousePos(null)}
+      data-surface="dark"
       className="relative isolate h-full min-h-[500px] rounded-3xl overflow-hidden awase-card flex flex-col justify-between p-6 awase-view-enter"
     >
       <div

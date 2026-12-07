@@ -91,15 +91,15 @@ const THEME_PRESETS: ThemePresetMeta[] = [
     id: "obsidian",
     nameRu: "OLED Обсидиан",
     nameEn: "OLED Obsidian",
-    descRu: "Чистый чёрный OLED-фон и аккуратное нейтральное стекло",
-    descEn: "Pure OLED black canvas with crisp neutral glass",
+    descRu: "Глубокий чёрный OLED-фон и строгий контраст",
+    descEn: "Pure black OLED canvas with high-contrast glass",
   },
   {
     id: "frosted",
-    nameRu: "Матовое стекло",
-    nameEn: "Frosted Glass",
-    descRu: "Живое размытие рабочего стола и окон Windows по всему приложению",
-    descEn: "Real Windows acrylic blur shining through the entire window",
+    nameRu: "Жидкое стекло",
+    nameEn: "Liquid Glass",
+    descRu: "Парящие панели и живое размытие окон Windows",
+    descEn: "Floating glass panels with real Windows acrylic blur",
     badgeRu: "Блюр окна",
     badgeEn: "Window Blur",
   },
@@ -107,26 +107,32 @@ const THEME_PRESETS: ThemePresetMeta[] = [
     id: "aura",
     nameRu: "Живая обложка",
     nameEn: "Ambient Cover",
-    descRu: "Атмосфера текущего трека мягко заполняет фон всего плеера",
-    descEn: "Full-window blurred album aura adapting to every track",
+    descRu: "Дышащая обложка трека на весь экран и мягкое стекло",
+    descEn: "Full-window breathing album aura with crystal cards",
     badgeRu: "Динамика",
     badgeEn: "Dynamic",
   },
   {
-    id: "monolith",
-    nameRu: "Студийный монолит",
-    nameEn: "Studio Monolith",
-    descRu: "Матовый графит, инженерная микро-сетка и чёткие углы",
-    descEn: "Matte studio graphite, micro-dot grid, and crisp corners",
+    id: "daylight",
+    nameRu: "Светлый минимализм",
+    nameEn: "Porcelain Light",
+    descRu: "Светлое воздушное пространство с объёмными белыми карточками",
+    descEn: "Bright porcelain canvas with clean white elevated cards",
+    badgeRu: "Светлая",
+    badgeEn: "Light",
   },
   {
-    id: "sakura",
-    nameRu: "Тёплый нуар",
-    nameEn: "Warm Noir",
-    descRu: "Глубокий бархатный фон с тёплым оттенком для ночного прослушивания",
-    descEn: "Deep velvet espresso void with warm late-night tones",
+    id: "cyber",
+    nameRu: "Неоновый дек",
+    nameEn: "Tokyo Synth",
+    descRu: "Неоновая сетка, сканлайны, чёткие углы и техно-шрифт",
+    descEn: "Neon grid, scanlines, crisp HUD geometry, and mono headings",
+    badgeRu: "HUD",
+    badgeEn: "HUD",
   },
 ];
+
+const VALID_THEMES = new Set<string>(["obsidian", "frosted", "aura", "daylight", "cyber"]);
 
 const SettingSwitch: React.FC<{
   checked: boolean;
@@ -173,31 +179,31 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
   if (themeId === "frosted") {
     return (
       <div
-        className="relative h-24 rounded-xl overflow-hidden border border-white/[0.16] p-2 flex flex-col gap-1.5"
+        data-surface="dark"
+        className="relative h-24 rounded-xl overflow-hidden border border-white/[0.2] p-2 flex flex-col gap-1.5"
         style={{
           background:
-            "linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(167, 139, 250, 0.22) 52%, rgba(244, 114, 182, 0.18))",
+            "linear-gradient(135deg, rgba(56, 189, 248, 0.36), rgba(167, 139, 250, 0.32) 52%, rgba(244, 114, 182, 0.28))",
         }}
       >
-        <div className="absolute inset-0 backdrop-blur-md bg-[#090B10]/45" />
-        <div className="relative z-10 flex items-center justify-between px-1.5 py-1 rounded-md bg-white/[0.08] border border-white/[0.14]">
+        <div className="relative z-10 flex items-center justify-between px-1.5 py-1 rounded-lg bg-white/[0.14] border border-white/[0.22] backdrop-blur-md shadow-sm">
           <div className="flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-white/75" />
-            <span className="w-8 h-1 rounded-full bg-white/40" />
+            <span className="w-1.5 h-1.5 rounded-full bg-white/85" />
+            <span className="w-8 h-1 rounded-full bg-white/55" />
           </div>
-          <span className="w-6 h-1 rounded-full bg-white/25" />
+          <span className="w-6 h-1 rounded-full bg-white/35" />
         </div>
         <div className="relative z-10 flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div className="rounded-md bg-white/[0.07] border border-white/[0.12] p-1 space-y-1">
-            <div className="w-full h-1.5 rounded bg-cyanpulse/75" />
-            <div className="w-3/4 h-1 rounded bg-white/25" />
-            <div className="w-2/3 h-1 rounded bg-white/15" />
+          <div className="rounded-lg bg-white/[0.12] border border-white/[0.2] p-1 space-y-1 backdrop-blur-md shadow-sm">
+            <div className="w-full h-1.5 rounded bg-white/80" />
+            <div className="w-3/4 h-1 rounded bg-white/35" />
+            <div className="w-2/3 h-1 rounded bg-white/25" />
           </div>
-          <div className="rounded-md bg-white/[0.07] border border-white/[0.14] p-1.5 flex flex-col justify-between">
-            <div className="w-1/2 h-1.5 rounded bg-white/55" />
+          <div className="rounded-lg bg-white/[0.12] border border-white/[0.22] p-1.5 flex flex-col justify-between backdrop-blur-md shadow-sm">
+            <div className="w-1/2 h-1.5 rounded bg-white/65" />
             <div className="grid grid-cols-2 gap-1">
-              <div className="h-4 rounded bg-white/[0.08] border border-white/[0.1]" />
-              <div className="h-4 rounded bg-white/[0.08] border border-white/[0.1]" />
+              <div className="h-4 rounded bg-white/[0.14] border border-white/[0.2]" />
+              <div className="h-4 rounded bg-white/[0.14] border border-white/[0.2]" />
             </div>
           </div>
         </div>
@@ -208,32 +214,32 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
   if (themeId === "aura") {
     return (
       <div
-        className="relative h-24 rounded-xl overflow-hidden border border-white/[0.12] p-2 flex flex-col gap-1.5 bg-[#07070A]"
+        data-surface="dark"
+        className="relative h-24 rounded-xl overflow-hidden border border-white/[0.16] p-2 flex flex-col gap-1.5 bg-[#07070B]"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 20% 25%, rgba(var(--awase-accent-rgb), 0.42), transparent 58%), radial-gradient(circle at 82% 78%, rgba(var(--awase-accent2-rgb), 0.36), transparent 58%)",
+            "radial-gradient(circle at 20% 25%, rgba(244, 114, 182, 0.55), transparent 58%), radial-gradient(circle at 82% 78%, rgba(56, 189, 248, 0.5), transparent 58%)",
         }}
       >
-        <div className="flex items-center justify-between px-1.5 py-1 rounded-md bg-black/40 border border-white/[0.1]">
-          <span className="w-9 h-1 rounded-full bg-white/50" />
-          <span className="w-5 h-1 rounded-full bg-white/25" />
+        <div className="flex items-center justify-between px-1.5 py-1 rounded-md bg-black/35 border border-white/[0.14]">
+          <span className="w-9 h-1 rounded-full bg-white/65" />
+          <span className="w-5 h-1 rounded-full bg-white/30" />
         </div>
         <div className="flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div className="rounded-md bg-black/40 border border-white/[0.08] p-1 space-y-1">
-            <div className="w-full h-1.5 rounded bg-cyanpulse/85" />
-            <div className="w-3/4 h-1 rounded bg-white/30" />
+          <div className="rounded-md bg-black/35 border border-white/[0.1] p-1 space-y-1">
+            <div className="w-full h-1.5 rounded bg-sky-300/90" />
+            <div className="w-3/4 h-1 rounded bg-white/35" />
           </div>
-          <div className="rounded-md bg-black/45 border border-white/[0.12] p-1.5 flex items-center gap-1.5">
+          <div className="rounded-md bg-black/40 border border-white/[0.16] p-1.5 flex items-center gap-1.5">
             <div
-              className="w-7 h-7 rounded-md shrink-0 border border-white/20"
+              className="w-7 h-7 rounded-md shrink-0 border border-white/25"
               style={{
-                background:
-                  "linear-gradient(135deg, rgb(var(--awase-accent-rgb)), rgb(var(--awase-accent2-rgb)))",
+                background: "linear-gradient(135deg, #f472b6, #38bdf8)",
               }}
             />
             <div className="flex-1 space-y-1">
-              <div className="w-3/4 h-1.5 rounded bg-white/65" />
-              <div className="w-1/2 h-1 rounded bg-white/30" />
+              <div className="w-3/4 h-1.5 rounded bg-white/75" />
+              <div className="w-1/2 h-1 rounded bg-white/40" />
             </div>
           </div>
         </div>
@@ -241,29 +247,48 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
     );
   }
 
-  if (themeId === "monolith") {
+  if (themeId === "daylight") {
     return (
       <div
-        className="relative h-24 rounded-[7px] overflow-hidden border border-white/[0.14] p-2 flex flex-col gap-1.5 bg-[#111113]"
+        data-surface="dark"
+        className="relative h-24 rounded-xl overflow-hidden border p-2 flex flex-col gap-1.5"
         style={{
-          backgroundImage: "radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px)",
-          backgroundSize: "8px 8px",
+          backgroundColor: "#F3F4F7",
+          borderColor: "rgba(15, 23, 42, 0.14)",
         }}
       >
-        <div className="flex items-center justify-between px-1.5 py-1 rounded-[4px] bg-[#16161A] border border-white/[0.12]">
-          <span className="w-9 h-1 rounded-[2px] bg-white/55" />
-          <span className="w-4 h-1 rounded-[2px] bg-white/25" />
+        <div
+          className="flex items-center justify-between px-1.5 py-1 rounded-md border"
+          style={{
+            backgroundColor: "#FFFFFF",
+            borderColor: "rgba(15, 23, 42, 0.08)",
+          }}
+        >
+          <span className="w-9 h-1 rounded-full" style={{ backgroundColor: "#0F172A" }} />
+          <span className="w-5 h-1 rounded-full" style={{ backgroundColor: "#CBD5E1" }} />
         </div>
         <div className="flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div className="rounded-[4px] bg-[#16161A] border border-white/[0.12] p-1 space-y-1">
-            <div className="w-full h-1.5 rounded-[2px] bg-cyanpulse/80" />
-            <div className="w-3/4 h-1 rounded-[2px] bg-white/25" />
+          <div
+            className="rounded-md border p-1 space-y-1"
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderColor: "rgba(15, 23, 42, 0.08)",
+            }}
+          >
+            <div className="w-full h-1.5 rounded" style={{ backgroundColor: "#7C3AED" }} />
+            <div className="w-3/4 h-1 rounded" style={{ backgroundColor: "#94A3B8" }} />
           </div>
-          <div className="rounded-[4px] bg-[#1B1B20] border border-white/[0.14] p-1.5 flex flex-col justify-between">
-            <div className="w-1/2 h-1.5 rounded-[2px] bg-white/55" />
+          <div
+            className="rounded-md border p-1.5 flex flex-col justify-between shadow-sm"
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderColor: "rgba(15, 23, 42, 0.08)",
+            }}
+          >
+            <div className="w-1/2 h-1.5 rounded" style={{ backgroundColor: "#0F172A" }} />
             <div className="grid grid-cols-2 gap-1">
-              <div className="h-4 rounded-[3px] bg-[#23232A] border border-white/[0.1]" />
-              <div className="h-4 rounded-[3px] bg-[#23232A] border border-white/[0.1]" />
+              <div className="h-4 rounded" style={{ backgroundColor: "#F1F5F9" }} />
+              <div className="h-4 rounded" style={{ backgroundColor: "#F1F5F9" }} />
             </div>
           </div>
         </div>
@@ -271,29 +296,32 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
     );
   }
 
-  if (themeId === "sakura") {
+  if (themeId === "cyber") {
     return (
       <div
-        className="relative h-24 rounded-xl overflow-hidden border border-[#FFE0D2]/15 p-2 flex flex-col gap-1.5 bg-[#0B080A]"
+        data-surface="dark"
+        className="relative h-24 rounded-[5px] overflow-hidden border p-2 flex flex-col gap-1.5 bg-[#06040D]"
         style={{
+          borderColor: "rgba(56, 189, 248, 0.45)",
           backgroundImage:
-            "radial-gradient(circle at 18% 18%, rgba(244, 114, 182, 0.22), transparent 55%), radial-gradient(circle at 86% 85%, rgba(251, 146, 60, 0.18), transparent 55%)",
+            "radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.24), transparent 50%), radial-gradient(circle at 85% 85%, rgba(244, 114, 182, 0.24), transparent 50%), linear-gradient(rgba(56, 189, 248, 0.14) 1px, transparent 1px), linear-gradient(90deg, rgba(56, 189, 248, 0.14) 1px, transparent 1px)",
+          backgroundSize: "auto, auto, 10px 10px, 10px 10px",
         }}
       >
-        <div className="flex items-center justify-between px-1.5 py-1 rounded-md bg-[#150F14] border border-[#FFE0D2]/12">
-          <span className="w-9 h-1 rounded-full bg-[#FAF5F0]/55" />
-          <span className="w-5 h-1 rounded-full bg-[#FAF5F0]/25" />
+        <div className="flex items-center justify-between px-1.5 py-1 rounded-[3px] bg-[#0B0718] border border-sky-400/35">
+          <span className="w-9 h-1 rounded-[1px] bg-sky-300" />
+          <span className="w-4 h-1 rounded-[1px] bg-pink-400/80" />
         </div>
         <div className="flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div className="rounded-md bg-[#150F14] border border-[#FFE0D2]/12 p-1 space-y-1">
-            <div className="w-full h-1.5 rounded bg-rose-300/80" />
-            <div className="w-3/4 h-1 rounded bg-[#FAF5F0]/25" />
+          <div className="rounded-[3px] bg-[#0B0718] border border-sky-400/30 p-1 space-y-1">
+            <div className="w-full h-1.5 rounded-[1px] bg-sky-400" />
+            <div className="w-3/4 h-1 rounded-[1px] bg-pink-400/55" />
           </div>
-          <div className="rounded-md bg-[#1B1319] border border-[#FFE0D2]/12 p-1.5 flex flex-col justify-between">
-            <div className="w-1/2 h-1.5 rounded bg-[#FAF5F0]/60" />
+          <div className="rounded-[3px] bg-[#0E0A1D] border border-pink-400/35 p-1.5 flex flex-col justify-between">
+            <div className="w-1/2 h-1.5 rounded-[1px] bg-sky-200" />
             <div className="grid grid-cols-2 gap-1">
-              <div className="h-4 rounded bg-[#251A22] border border-[#FFE0D2]/10" />
-              <div className="h-4 rounded bg-[#251A22] border border-[#FFE0D2]/10" />
+              <div className="h-4 rounded-[2px] bg-[#16102B] border border-sky-400/25" />
+              <div className="h-4 rounded-[2px] bg-[#16102B] border border-pink-400/25" />
             </div>
           </div>
         </div>
@@ -302,14 +330,17 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
   }
 
   return (
-    <div className="relative h-24 rounded-xl overflow-hidden border border-white/[0.1] p-2 flex flex-col gap-1.5 bg-[#050507]">
+    <div
+      data-surface="dark"
+      className="relative h-24 rounded-xl overflow-hidden border border-white/[0.1] p-2 flex flex-col gap-1.5 bg-[#050507]"
+    >
       <div className="flex items-center justify-between px-1.5 py-1 rounded-md bg-[#0A0B0E] border border-white/[0.07]">
         <span className="w-9 h-1 rounded-full bg-white/50" />
         <span className="w-5 h-1 rounded-full bg-white/20" />
       </div>
       <div className="flex-1 grid grid-cols-[32%_1fr] gap-1.5">
         <div className="rounded-md bg-[#0A0B0E] border border-white/[0.07] p-1 space-y-1">
-          <div className="w-full h-1.5 rounded bg-cyanpulse/85" />
+          <div className="w-full h-1.5 rounded bg-violet-400/85" />
           <div className="w-3/4 h-1 rounded bg-white/20" />
         </div>
         <div className="rounded-md bg-[#101218] border border-white/[0.09] p-1.5 flex flex-col justify-between">
@@ -424,7 +455,10 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const t = TRANSLATIONS[preferences.language];
   const getStatus = (src: SourceKind) => statuses.find((s) => s.source === src);
   const connectedCount = statuses.filter((s) => s.connected).length;
-  const activeAppTheme: AppTheme = preferences.appTheme ?? "obsidian";
+  const rawAppTheme = preferences.appTheme ?? "obsidian";
+  const activeAppTheme: AppTheme = (VALID_THEMES.has(rawAppTheme)
+    ? rawAppTheme
+    : "obsidian") as AppTheme;
 
   const toggleExpand = (src: SourceKind) => {
     setExpanded((prev) => (prev === src ? null : src));
@@ -446,7 +480,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const navItems: Array<{
     id: SettingsSection;
     label: string;
-    hint: string;
     badge?: string;
     dot?: boolean;
     icon: React.ReactNode;
@@ -454,9 +487,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
     {
       id: "appearance",
       label: isRu ? "Темы и вид" : "Themes & UI",
-      hint: isRu ? "5 стилей, шрифт" : "5 themes, type",
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
           <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
           <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
@@ -468,10 +500,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
     {
       id: "services",
       label: isRu ? "Сервисы" : "Services",
-      hint: isRu ? "Вход и импорт" : "Accounts & import",
       badge: connectedCount > 0 ? `${connectedCount}/${SOURCE_ORDER.length}` : undefined,
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
         </svg>
@@ -480,16 +511,14 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
     {
       id: "audio",
       label: isRu ? "Звук и EQ" : "Audio & EQ",
-      hint: isRu ? "Вывод, 5 полос, DSP" : "Output, EQ, DSP",
-      icon: <IconEqualizer size={16} />,
+      icon: <IconEqualizer size={14} />,
     },
     {
       id: "discord",
       label: "Discord RPC",
-      hint: isRu ? "Статус и кнопки" : "Presence & layout",
       dot: preferences.discordRpc,
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="2" y="6" width="20" height="12" rx="4" />
           <path d="M8 12h.01" />
           <path d="M16 12h.01" />
@@ -498,10 +527,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
     },
     {
       id: "system",
-      label: isRu ? "Сеть и данные" : "Network & System",
-      hint: isRu ? "Обход, кэш, сброс" : "Bypass, cache, backup",
+      label: isRu ? "Сеть и система" : "Network & System",
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
         </svg>
       ),
@@ -509,143 +537,52 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   ];
 
   return (
-    <div className="pb-10 max-w-[1260px] mx-auto awase-view-enter space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="pb-10 max-w-[1140px] mx-auto awase-view-enter space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-white tracking-tight">
             {isRu ? "Настройки" : "Settings"}
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-400 mt-0.5">
             {isRu
-              ? "Персонализация плеера, источники музыки, звук и система"
-              : "Customize themes, music sources, sound engine, and system behavior"}
+              ? "Темы оформления, музыкальные сервисы, звук и сеть"
+              : "Themes, music services, sound engine, and network"}
           </p>
         </div>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)] gap-5 items-start">
-        <aside className="lg:sticky lg:top-0 space-y-3">
-          <nav className="awase-card rounded-2xl p-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-1">
-            {navItems.map((item) => {
-              const active = settingsTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSettingsTab(item.id)}
-                  className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-200 cursor-pointer ${
-                    active
-                      ? "bg-white/[0.11] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                      : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
-                  }`}
-                >
-                  {active && (
-                    <span className="hidden lg:block absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-cyanpulse" />
-                  )}
-                  <span
-                    className={`shrink-0 transition-colors ${
-                      active ? "text-cyanpulse" : "text-slate-400 group-hover:text-slate-200"
-                    }`}
-                  >
-                    {item.icon}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[12.5px] font-semibold leading-tight truncate">
-                      {item.label}
-                    </div>
-                    <div className="hidden lg:block text-[10.5px] text-slate-400 leading-tight mt-0.5 truncate">
-                      {item.hint}
-                    </div>
-                  </div>
-                  {item.badge && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-white/[0.09] text-[10px] font-semibold text-slate-200 tabular-nums shrink-0">
-                      {item.badge}
-                    </span>
-                  )}
-                  {item.dot && (
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="awase-card rounded-2xl p-4 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <AwaseLogo size={30} />
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-display text-xs font-bold text-white">Awase</span>
-                  <span className="text-[11px] text-slate-400 tabular-nums">
-                    v{updateInfo?.currentVersion ?? "0.5.3"}
-                  </span>
-                </div>
-                <div className="text-[10.5px] text-slate-400 truncate">Mono no Aware</div>
-              </div>
-            </div>
-
-            {updateInfo && (
-              <div
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-2 ${
-                  updateInfo.hasUpdate
-                    ? "bg-emerald-500/15 text-emerald-300 border border-emerald-400/25"
-                    : "bg-white/[0.05] text-slate-300"
+        <nav className="inline-flex flex-wrap items-center p-1 rounded-2xl bg-black/35 border border-white/[0.1] gap-1">
+          {navItems.map((item) => {
+            const active = settingsTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSettingsTab(item.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer ${
+                  active
+                    ? "bg-white text-[#07080C] shadow"
+                    : "text-slate-300 hover:text-white hover:bg-white/[0.06]"
                 }`}
               >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    updateInfo.hasUpdate ? "bg-emerald-400 animate-pulse" : "bg-slate-400"
-                  }`}
-                />
-                <span className="truncate">
-                  {updateInfo.hasUpdate
-                    ? `${isRu ? "Доступна" : "New"}: v${updateInfo.latestVersion}`
-                    : isRu
-                      ? "Актуальная версия"
-                      : "Up to date"}
-                </span>
-              </div>
-            )}
+                <span className="shrink-0 opacity-85">{item.icon}</span>
+                <span>{item.label}</span>
+                {item.badge && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums ${
+                      active ? "bg-cyanpulse/25 text-current" : "bg-white/[0.1] text-slate-200"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+                {item.dot && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
-            {updateErr && <div className="text-[11px] text-rose-300 leading-snug">{updateErr}</div>}
-
-            <div className="flex flex-col gap-1.5">
-              {updateInfo?.hasUpdate && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenUpdateModal
-                      ? onOpenUpdateModal(updateInfo)
-                      : onOpenExternalUrl(updateInfo.releaseUrl)
-                  }
-                  className="w-full py-1.5 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-[11.5px] font-semibold text-emerald-200 transition-all active:scale-[0.98] cursor-pointer"
-                >
-                  {isRu ? "Установить обновление" : "Install Update"}
-                </button>
-              )}
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  disabled={updateBusy}
-                  onClick={handleCheckUpdates}
-                  className="py-1.5 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[11px] font-medium text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {updateBusy ? (isRu ? "Поиск..." : "Check...") : isRu ? "Обновления" : "Updates"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenExternalUrl("https://github.com/Mono-no-Awares")}
-                  className="inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[11px] font-medium text-slate-200 transition-colors cursor-pointer"
-                >
-                  <IconLink size={11} />
-                  <span>GitHub</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        <div className="min-w-0 space-y-4">
+      <div className="space-y-4">
           {settingsTab === "appearance" && (
             <div className="space-y-4 awase-view-enter">
               <div className="awase-card rounded-2xl p-5 space-y-4">
@@ -2144,6 +2081,76 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
               </div>
             </div>
           )}
+      </div>
+
+      <div className="awase-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <AwaseLogo size={36} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-display font-semibold text-sm text-white">Awase</span>
+              <span className="text-xs font-normal text-slate-300 tabular-nums">
+                v{updateInfo?.currentVersion ?? "0.5.3"}
+              </span>
+              {updateInfo && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                    updateInfo.hasUpdate
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                      : "bg-white/[0.07] text-slate-300"
+                  }`}
+                >
+                  {updateInfo.hasUpdate
+                    ? `${isRu ? "Доступна" : "New"}: ${updateInfo.latestVersion}`
+                    : isRu
+                      ? "Актуальная версия"
+                      : "Up to date"}
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-slate-300 mt-0.5 truncate">
+              Crafted with care by <span className="text-white font-medium">Mono no Aware</span>
+            </div>
+            {updateErr && <div className="text-[11px] text-rose-300 mt-0.5">{updateErr}</div>}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {updateInfo?.hasUpdate && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenUpdateModal
+                  ? onOpenUpdateModal(updateInfo)
+                  : onOpenExternalUrl(updateInfo.releaseUrl)
+              }
+              className="px-3.5 py-2 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-xs font-medium text-emerald-200 transition-all active:scale-95 cursor-pointer"
+            >
+              {isRu ? "Установить обновление" : "Install Update"}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={updateBusy}
+            onClick={handleCheckUpdates}
+            className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+          >
+            {updateBusy
+              ? isRu
+                ? "Проверка..."
+                : "Checking..."
+              : isRu
+                ? "Обновления"
+                : "Check Updates"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenExternalUrl("https://github.com/Mono-no-Awares")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
+          >
+            <IconLink size={14} />
+            <span>github.com/Mono-no-Awares</span>
+          </button>
         </div>
       </div>
 

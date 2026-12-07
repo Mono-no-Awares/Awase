@@ -3889,8 +3889,8 @@ pub fn apply_window_backdrop(win: &tauri::WebviewWindow, mode: &str) {
             let _ = win.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
         } else {
             let color = match mode {
-                "monolith" => tauri::window::Color(17, 17, 19, 255),
-                "sakura" => tauri::window::Color(11, 8, 10, 255),
+                "daylight" => tauri::window::Color(243, 244, 247, 255),
+                "cyber" => tauri::window::Color(6, 4, 13, 255),
                 _ => tauri::window::Color(5, 5, 7, 255),
             };
             let _ = win.set_background_color(Some(color));
@@ -3934,7 +3934,7 @@ pub fn apply_window_backdrop(win: &tauri::WebviewWindow, mode: &str) {
             };
 
             if let Some(f) = dwm_set_attr {
-                let dark: u32 = 1;
+                let dark: u32 = if mode == "daylight" { 0 } else { 1 };
                 let _ = f(h, 20, &dark as *const u32 as *const std::ffi::c_void, 4);
             }
 

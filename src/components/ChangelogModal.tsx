@@ -11,23 +11,23 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "5 полноценных тем оформления",
-    desc: "Выбирайте между чистым OLED, матовым стеклом с настоящим размытием окон Windows, живой обложкой на весь фон, строгим «Студийным монолитом» или уютным «Тёплым нуаром» — стиль меняется во всём приложении, включая мини-плеер и меню.",
+    title: "5 кардинально разных тем оформления",
+    desc: "Выбирайте между чистым OLED, «Жидким стеклом» с парящими панелями и системным размытием Windows, дышащей обложкой на весь фон, светлой минималистичной темой и ретро-футуристичным «Неоновым деком» — стиль меняется во всём приложении.",
   },
   {
     title: "Обновлённые настройки",
-    desc: "Боковое меню с понятными разделами, визуальная галерея тем с мини-превью, отдельная вкладка для Discord RPC и аккуратная группировка всех параметров.",
+    desc: "Привычная верхняя панель разделов, галерея тем с живыми мини-превью, отдельная вкладка для Discord RPC и более аккуратная группировка всех параметров.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "5 Full-App Visual Themes",
-    desc: "Switch between OLED Obsidian, Frosted Glass with real Windows blur, Ambient Cover across the entire backdrop, matte Studio Monolith, or cozy Warm Noir — every screen, drawer, and mini player transforms to match.",
+    title: "5 Distinct Full-App Themes",
+    desc: "Switch between OLED Obsidian, floating Liquid Glass with real Windows blur, breathing Ambient Cover across the whole backdrop, clean Porcelain Light, or retro-futuristic Tokyo Synth — every view, drawer, and mini player transforms to match.",
   },
   {
-    title: "Redesigned Settings",
-    desc: "A cleaner sidebar layout with clear categories, an interactive theme gallery with live mini-previews, and a dedicated section for Discord Rich Presence.",
+    title: "Refined Settings",
+    desc: "Top navigation tabs with quick status badges, an interactive theme gallery with live mini-previews, and a dedicated section for Discord Rich Presence.",
   },
 ];
 

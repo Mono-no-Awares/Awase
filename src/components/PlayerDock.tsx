@@ -132,7 +132,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
 
   return (
     <footer
-      className={`relative shrink-0 awase-glass px-4 lg:px-5 flex items-center justify-between gap-3 lg:gap-4 z-30 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`relative shrink-0 awase-glass awase-dock px-4 lg:px-5 flex items-center justify-between gap-3 lg:gap-4 z-30 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         resonanceActive
           ? "h-0 opacity-0 border-t-0 pointer-events-none"
           : "h-[94px] opacity-100 border-t border-white/[0.08]"

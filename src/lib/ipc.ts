@@ -76,13 +76,15 @@ export const api = {
     title: string,
     artist: string,
     primaryRgb: [number, number, number],
-    secondaryRgb: [number, number, number]
+    secondaryRgb: [number, number, number],
+    coverRgba?: number[] | null
   ) =>
     invoke<void>("update_taskbar_widget_track", {
       title,
       artist,
       primaryRgb,
       secondaryRgb,
+      coverRgba: coverRgba ?? null,
     }),
   isForegroundFullscreen: () => invoke<boolean>("is_foreground_fullscreen"),
   pollFullscreenArrowKeys: () => invoke<number>("poll_fullscreen_arrow_keys"),

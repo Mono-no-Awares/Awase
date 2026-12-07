@@ -20,6 +20,7 @@ import type {
   WaveSource,
 } from "./types";
 import { extractCoverPalette, type CoverPalette } from "./lib/colorExtract";
+import { getProxyCoverUrl, toCompactCoverUrl } from "./lib/coverUrl";
 import { SOURCE_META } from "./lib/sources";
 import { api } from "./lib/ipc";
 import { getProfileApiUrl } from "./lib/profileApi";
@@ -117,6 +118,52 @@ function hexToRgbTuple(hex: string): [number, number, number] {
     }
   }
   return [34, 211, 238];
+}
+
+function extractCoverThumb32(coverUrl: string | null | undefined): Promise<number[] | null> {
+  if (!coverUrl) return Promise.resolve(null);
+  const src = coverUrl.startsWith("data:")
+    ? coverUrl
+    : getProxyCoverUrl(toCompactCoverUrl(coverUrl));
+  return new Promise((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    }, 3500);
+    if (!src.startsWith("data:")) {
+      img.crossOrigin = "anonymous";
+    }
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 32;
+        canvas.height = 32;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(null);
+        const side = Math.min(img.naturalWidth || 32, img.naturalHeight || 32);
+        const sx = Math.max(0, ((img.naturalWidth || 32) - side) / 2);
+        const sy = Math.max(0, ((img.naturalHeight || 32) - side) / 2);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, 32, 32);
+        const data = ctx.getImageData(0, 0, 32, 32).data;
+        resolve(Array.from(data));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
 }
 
 const FONT_SIZE_MAP: Record<FontScale, string> = {
@@ -1287,21 +1334,38 @@ export const App: React.FC = () => {
       .catch(() => {});
   }, [preferences.taskbarPlayer, preferences.taskbarPlayerPosition]);
 
+  const lastTbCoverRef = useRef<{ url: string; rgba: number[] } | null>(null);
+
   useEffect(() => {
     if (!preferences.taskbarPlayer) return;
-    api
-      .updateTaskbarWidgetTrack(
-        currentTrack?.title || "Awase",
-        currentTrack?.artist || "",
-        hexToRgbTuple(activePalette.primary),
-        hexToRgbTuple(activePalette.secondary)
-      )
-      .catch(() => {});
+    let cancelled = false;
+    const title = currentTrack?.title || "Awase";
+    const artist = currentTrack?.artist || "";
+    const pRgb = hexToRgbTuple(activePalette.primary);
+    const sRgb = hexToRgbTuple(activePalette.secondary);
+    const coverUrl = currentTrack?.coverUrl ?? null;
+    const cached = coverUrl && lastTbCoverRef.current?.url === coverUrl
+      ? lastTbCoverRef.current.rgba
+      : null;
+
+    api.updateTaskbarWidgetTrack(title, artist, pRgb, sRgb, cached).catch(() => {});
+
+    if (coverUrl && !cached) {
+      extractCoverThumb32(coverUrl).then((rgba) => {
+        if (cancelled || !rgba) return;
+        lastTbCoverRef.current = { url: coverUrl, rgba };
+        api.updateTaskbarWidgetTrack(title, artist, pRgb, sRgb, rgba).catch(() => {});
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [
     preferences.taskbarPlayer,
     currentTrack?.id,
     currentTrack?.title,
     currentTrack?.artist,
+    currentTrack?.coverUrl,
     activePalette.primary,
     activePalette.secondary,
   ]);

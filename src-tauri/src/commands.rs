@@ -777,12 +777,15 @@ pub fn update_taskbar_widget_track(
     artist: String,
     primary_rgb: [u8; 3],
     secondary_rgb: [u8; 3],
+    cover_rgba: Option<Vec<u8>>,
 ) {
+    let valid_cover = cover_rgba.filter(|v| v.len() == 4096);
     state.taskbar_widget.update_track(crate::taskbar_widget::TaskbarTrackInfo {
         title,
         artist,
         primary_rgb,
         secondary_rgb,
+        cover_rgba: valid_cover,
     });
 }
 

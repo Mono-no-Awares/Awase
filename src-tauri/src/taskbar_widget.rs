@@ -11,6 +11,7 @@ pub struct TaskbarTrackInfo {
     pub artist: String,
     pub primary_rgb: [u8; 3],
     pub secondary_rgb: [u8; 3],
+    pub cover_rgba: Option<Vec<u8>>,
 }
 
 impl Default for TaskbarTrackInfo {
@@ -20,6 +21,7 @@ impl Default for TaskbarTrackInfo {
             artist: String::new(),
             primary_rgb: [34, 211, 238],
             secondary_rgb: [168, 85, 247],
+            cover_rgba: None,
         }
     }
 }
@@ -310,16 +312,16 @@ mod win32_impl {
     }
 
     fn hit_test_zone(x: i32, w: i32) -> u8 {
-        let right_start = w - 82;
+        let right_start = w - 84;
         if x < right_start {
             return 4;
         }
         let rel = x - right_start;
-        if rel < 25 {
+        if rel < 26 {
             1
-        } else if rel < 50 {
+        } else if rel < 54 {
             2
-        } else if rel < 76 {
+        } else if rel < 82 {
             3
         } else {
             4
@@ -397,8 +399,8 @@ mod win32_impl {
         if tb_w < 320 || tb_h < 28 {
             return None;
         }
-        let h = (tb_h - 8).clamp(28, 42);
-        let w = 264.min((tb_w / 3).max(200));
+        let h = (tb_h - 6).clamp(30, 42);
+        let w = 292.min((tb_w / 3).max(220));
         let y = tb_rect.top + (tb_h - h) / 2;
         let x = if position == "right" {
             let tray_cls = wide("TrayNotifyWnd");
@@ -478,6 +480,61 @@ mod win32_impl {
         }
     }
 
+    fn draw_cover_squircle(
+        buf: &mut [u8],
+        stride_w: i32,
+        stride_h: i32,
+        x0: f32,
+        y0: f32,
+        sz: f32,
+        r: f32,
+        rgba32: &[u8],
+    ) {
+        let x1 = x0 + sz;
+        let y1 = y0 + sz;
+        let min_x = (x0.floor() as i32 - 1).max(0);
+        let min_y = (y0.floor() as i32 - 1).max(0);
+        let max_x = (x1.ceil() as i32 + 1).min(stride_w - 1);
+        let max_y = (y1.ceil() as i32 + 1).min(stride_h - 1);
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let d = sd_rounded_rect(px, py, x0, y0, x1, y1, r);
+                let cov = (0.5 - d).clamp(0.0, 1.0);
+                if cov > 0.002 {
+                    let u = ((px - x0) / sz * 31.0).clamp(0.0, 31.0);
+                    let v = ((py - y0) / sz * 31.0).clamp(0.0, 31.0);
+                    let ix0 = u.floor() as usize;
+                    let iy0 = v.floor() as usize;
+                    let ix1 = (ix0 + 1).min(31);
+                    let iy1 = (iy0 + 1).min(31);
+                    let fx = u - ix0 as f32;
+                    let fy = v - iy0 as f32;
+                    let p00 = (iy0 * 32 + ix0) * 4;
+                    let p10 = (iy0 * 32 + ix1) * 4;
+                    let p01 = (iy1 * 32 + ix0) * 4;
+                    let p11 = (iy1 * 32 + ix1) * 4;
+                    let sample = |ch: usize| -> u8 {
+                        let a00 = rgba32[p00 + ch] as f32;
+                        let a10 = rgba32[p10 + ch] as f32;
+                        let a01 = rgba32[p01 + ch] as f32;
+                        let a11 = rgba32[p11 + ch] as f32;
+                        let top = a00 + (a10 - a00) * fx;
+                        let bot = a01 + (a11 - a01) * fx;
+                        (top + (bot - top) * fy).round().clamp(0.0, 255.0) as u8
+                    };
+                    let idx = ((y * stride_w + x) * 4) as usize;
+                    blend_pixel(buf, idx, sample(0), sample(1), sample(2), cov);
+                    let rim_cov = (1.0 - (d + 0.5).abs()).clamp(0.0, 1.0) * 0.22;
+                    if rim_cov > 0.005 {
+                        blend_pixel(buf, idx, 255, 255, 255, rim_cov);
+                    }
+                }
+            }
+        }
+    }
+
     fn draw_triangle(
         buf: &mut [u8],
         w: i32,
@@ -493,16 +550,16 @@ mod win32_impl {
         b: u8,
         a: f32,
     ) {
-        let min_x = ax.min(bx).min(cx).floor().max(0.0) as i32;
-        let max_x = ax.max(bx).max(cx).ceil().min((w - 1) as f32) as i32;
-        let min_y = ay.min(by).min(cy).floor().max(0.0) as i32;
-        let max_y = ay.max(by).max(cy).ceil().min((h - 1) as f32) as i32;
+        let min_x = (ax.min(bx).min(cx).floor() as i32 - 1).max(0);
+        let max_x = (ax.max(bx).max(cx).ceil() as i32 + 1).min(w - 1);
+        let min_y = (ay.min(by).min(cy).floor() as i32 - 1).max(0);
+        let max_y = (ay.max(by).max(cy).ceil() as i32 + 1).min(h - 1);
 
         let edge = |x0: f32, y0: f32, x1: f32, y1: f32, px: f32, py: f32| -> f32 {
             let dx = x1 - x0;
             let dy = y1 - y0;
             let len = (dx * dx + dy * dy).sqrt().max(1e-4);
-            ((px - x0) * dy - (py - y0) * dx) / len
+            (dx * (py - y0) - dy * (px - x0)) / len
         };
         let area_sign = if (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) >= 0.0 {
             1.0
@@ -647,14 +704,21 @@ mod win32_impl {
         SelectObject(surf.hdc_txt, font);
         let wtext: Vec<u16> = text.encode_utf16().collect();
         let mut rc = Rect { left: x0, top: y0, right: x1, bottom: y1 };
-        DrawTextW(surf.hdc_txt, wtext.as_ptr(), wtext.len() as i32, &mut rc, 0x00008824);
+        DrawTextW(surf.hdc_txt, wtext.as_ptr(), wtext.len() as i32, &mut rc, 0x00000824);
 
+        let fade_w = 16;
+        let fade_start = (max_x - fade_w).max(min_x);
         for y in min_y..max_y {
             for x in min_x..max_x {
                 let idx = ((y * surf.w + x) * 4) as usize;
                 let cov_u8 = txt_slice[idx].max(txt_slice[idx + 1]).max(txt_slice[idx + 2]);
                 if cov_u8 > 0 {
-                    let cov = (cov_u8 as f32 / 255.0) * alpha;
+                    let edge_fade = if x >= fade_start {
+                        ((max_x - x) as f32 / fade_w as f32).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    let cov = (cov_u8 as f32 / 255.0) * alpha * edge_fade;
                     blend_pixel(buf, idx, r, g, b, cov);
                 }
             }
@@ -707,7 +771,7 @@ mod win32_impl {
                 WS_POPUP,
                 0,
                 0,
-                264,
+                292,
                 36,
                 0,
                 0,
@@ -725,7 +789,8 @@ mod win32_impl {
         unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, ctx_ptr as isize) };
 
         let mut surf_opt: Option<CanvasSurface> = None;
-        let mut smoothed = [0.08f32; 10];
+        let mut smoothed = [0.08f32; 12];
+        let mut hover_anim = 0.0f32;
         let mut was_hidden = true;
         let mut last_rect = (0i32, 0i32, 0i32, 0i32);
         let mut last_tick = std::time::Instant::now();
@@ -781,7 +846,17 @@ mod win32_impl {
             let hover_zone = unsafe { (*ctx_ptr).hover_zone.load(Ordering::Relaxed) };
             let is_dirty = dirty.swap(false, Ordering::SeqCst);
 
-            let should_draw = is_dirty || tel.is_playing || last_tick.elapsed().as_millis() >= 180;
+            let hover_target = if is_hovered { 1.0f32 } else { 0.0f32 };
+            let hover_moving = (hover_anim - hover_target).abs() > 0.004;
+            if hover_moving {
+                hover_anim += (hover_target - hover_anim) * 0.28;
+                if (hover_anim - hover_target).abs() <= 0.004 {
+                    hover_anim = hover_target;
+                }
+            }
+
+            let bars_settling = !tel.is_playing && smoothed.iter().any(|&v| v > 0.145);
+            let should_draw = is_dirty || tel.is_playing || hover_moving || bars_settling || last_tick.elapsed().as_millis() >= 180;
             if should_draw {
                 last_tick = std::time::Instant::now();
                 if let Some(surf) = surf_opt.as_ref() {
@@ -794,17 +869,16 @@ mod win32_impl {
 
                     let wf = surf.w as f32;
                     let hf = surf.h as f32;
-                    let pill_r = (hf * 0.28).clamp(8.0, 12.0);
+                    let pill_r = (hf * 0.27).clamp(8.0, 11.0);
 
-                    fill_rounded_rect(buf, surf.w, surf.h, 1.0, 1.0, wf - 1.0, hf - 1.0, pill_r, |px, py| {
-                        let gx = (px / wf).clamp(0.0, 1.0);
-                        let glow_l = (1.0 - (px / 110.0)).max(0.0).powi(2) * (0.20 + tel.peak * 0.14);
-                        let glow_r = ((px - (wf - 90.0)) / 90.0).clamp(0.0, 1.0).powi(2) * 0.12;
-                        let r = (10.0 + pr as f32 * glow_l + sr as f32 * glow_r).min(255.0) as u8;
-                        let g = (10.0 + pg as f32 * glow_l + sg as f32 * glow_r).min(255.0) as u8;
-                        let b = (15.0 + pb as f32 * glow_l + sb as f32 * glow_r).min(255.0) as u8;
-                        let _ = (gx, py);
-                        let alpha = if is_hovered { 0.94 } else { 0.88 };
+                    fill_rounded_rect(buf, surf.w, surf.h, 1.0, 1.0, wf - 1.0, hf - 1.0, pill_r, |px, _| {
+                        let glow_l = (1.0 - (px / 115.0)).max(0.0).powi(2) * (0.18 + tel.peak * 0.14);
+                        let glow_r = ((px - (wf - 95.0)) / 95.0).clamp(0.0, 1.0).powi(2) * 0.10;
+                        let base_boost = hover_anim * 6.0;
+                        let r = (9.0 + base_boost + pr as f32 * glow_l + sr as f32 * glow_r).min(255.0) as u8;
+                        let g = (10.0 + base_boost + pg as f32 * glow_l + sg as f32 * glow_r).min(255.0) as u8;
+                        let b = (15.0 + base_boost + pb as f32 * glow_l + sb as f32 * glow_r).min(255.0) as u8;
+                        let alpha = 0.90 + hover_anim * 0.06;
                         (r, g, b, alpha)
                     });
 
@@ -816,102 +890,114 @@ mod win32_impl {
                             let border_cov = (1.0 - (d + 0.5).abs()).clamp(0.0, 1.0);
                             if border_cov > 0.01 {
                                 let t = (px / wf).clamp(0.0, 1.0);
-                                let br = if is_hovered { lerp_u8(pr, sr, t) } else { 255 };
-                                let bg = if is_hovered { lerp_u8(pg, sg, t) } else { 255 };
-                                let bb = if is_hovered { lerp_u8(pb, sb, t) } else { 255 };
-                                let ba = if is_hovered { 0.36 } else { 0.14 };
+                                let br = lerp_u8(255, lerp_u8(pr, sr, t), hover_anim);
+                                let bg = lerp_u8(255, lerp_u8(pg, sg, t), hover_anim);
+                                let bb = lerp_u8(255, lerp_u8(pb, sb, t), hover_anim);
+                                let ba = 0.14 + hover_anim * 0.24;
                                 let idx = ((y * surf.w + x) * 4) as usize;
                                 blend_pixel(buf, idx, br, bg, bb, ba * border_cov);
                             }
                         }
                     }
 
+                    fill_rounded_rect(buf, surf.w, surf.h, 10.0, hf - 2.6, wf - 10.0, hf - 1.1, 0.75, |_, _| {
+                        (255, 255, 255, 0.07)
+                    });
                     if tel.duration_ms > 0 {
                         let ratio = (tel.position_ms as f32 / tel.duration_ms as f32).clamp(0.0, 1.0);
-                        let prog_w = (wf - 18.0) * ratio;
-                        if prog_w > 1.0 {
-                            fill_rounded_rect(buf, surf.w, surf.h, 9.0, hf - 3.0, 9.0 + prog_w, hf - 1.5, 0.75, |px, _| {
-                                let t = ((px - 9.0) / (wf - 18.0)).clamp(0.0, 1.0);
-                                (lerp_u8(pr, sr, t), lerp_u8(pg, sg, t), lerp_u8(pb, sb, t), 0.92)
+                        let prog_w = (wf - 20.0) * ratio;
+                        if prog_w > 1.5 {
+                            fill_rounded_rect(buf, surf.w, surf.h, 10.0, hf - 2.6, 10.0 + prog_w, hf - 1.1, 0.75, |px, _| {
+                                let t = ((px - 10.0) / (wf - 20.0)).clamp(0.0, 1.0);
+                                (lerp_u8(pr, sr, t), lerp_u8(pg, sg, t), lerp_u8(pb, sb, t), 0.94)
                             });
                         }
                     }
 
-                    let badge_sz = (hf - 12.0).clamp(18.0, 26.0);
-                    let bx0 = 8.0;
-                    let by0 = (hf - badge_sz) * 0.5;
-                    let pulse = if tel.is_playing { 1.0 + tel.peak * 0.08 } else { 1.0 };
-                    let b_cx = bx0 + badge_sz * 0.5;
-                    let b_cy = by0 + badge_sz * 0.5;
-                    let b_half = badge_sz * 0.5 * pulse;
-                    fill_rounded_rect(
-                        buf,
-                        surf.w,
-                        surf.h,
-                        b_cx - b_half,
-                        b_cy - b_half,
-                        b_cx + b_half,
-                        b_cy + b_half,
-                        (b_half * 0.65).max(5.0),
-                        |px, py| {
-                            let t = ((px - (b_cx - b_half) + py - (b_cy - b_half)) / (b_half * 4.0)).clamp(0.0, 1.0);
-                            (lerp_u8(pr, sr, t), lerp_u8(pg, sg, t), lerp_u8(pb, sb, t), 0.96)
-                        },
-                    );
-                    if tel.is_playing {
-                        for k in 0..3 {
-                            let bar_h = match k {
-                                0 => 5.0 + tel.peak * 4.0,
-                                1 => 8.0 + tel.peak * 5.0,
-                                _ => 4.0 + tel.peak * 4.5,
-                            };
-                            let lx = b_cx - 4.5 + (k as f32) * 3.8;
-                            fill_rounded_rect(
-                                buf,
-                                surf.w,
-                                surf.h,
-                                lx,
-                                b_cy - bar_h * 0.5,
-                                lx + 2.0,
-                                b_cy + bar_h * 0.5,
-                                1.0,
-                                |_, _| (8, 9, 12, 0.92),
-                            );
+                    let badge_sz = (hf - 9.0).clamp(20.0, 29.0);
+                    let bx0 = 7.0;
+                    let by0 = (hf - badge_sz) * 0.5 - 0.5;
+                    let badge_r = (badge_sz * 0.25).clamp(5.0, 7.5);
+                    if let Some(ref rgba) = info.cover_rgba {
+                        if rgba.len() == 4096 {
+                            draw_cover_squircle(buf, surf.w, surf.h, bx0, by0, badge_sz, badge_r, rgba);
                         }
                     } else {
-                        draw_triangle(
+                        let b_cx = bx0 + badge_sz * 0.5;
+                        let b_cy = by0 + badge_sz * 0.5;
+                        fill_rounded_rect(
                             buf,
                             surf.w,
                             surf.h,
-                            b_cx - 2.8,
-                            b_cy - 4.2,
-                            b_cx - 2.8,
-                            b_cy + 4.2,
-                            b_cx + 4.4,
-                            b_cy,
-                            8,
-                            9,
-                            12,
-                            0.92,
+                            bx0,
+                            by0,
+                            bx0 + badge_sz,
+                            by0 + badge_sz,
+                            badge_r,
+                            |px, py| {
+                                let t = ((px - bx0 + py - by0) / (badge_sz * 2.0)).clamp(0.0, 1.0);
+                                (lerp_u8(pr, sr, t), lerp_u8(pg, sg, t), lerp_u8(pb, sb, t), 0.95)
+                            },
                         );
+                        if tel.is_playing {
+                            for k in 0..3 {
+                                let bar_h = match k {
+                                    0 => 5.0 + tel.peak * 4.0,
+                                    1 => 8.0 + tel.peak * 5.0,
+                                    _ => 4.0 + tel.peak * 4.5,
+                                };
+                                let lx = b_cx - 4.5 + (k as f32) * 3.8;
+                                fill_rounded_rect(buf, surf.w, surf.h, lx, b_cy - bar_h * 0.5, lx + 2.0, b_cy + bar_h * 0.5, 1.0, |_, _| (8, 9, 12, 0.92));
+                            }
+                        } else {
+                            draw_triangle(buf, surf.w, surf.h, b_cx - 2.6, b_cy - 4.2, b_cx - 2.6, b_cy + 4.2, b_cx + 4.4, b_cy, 8, 9, 12, 0.92);
+                        }
                     }
 
                     let text_x0 = (bx0 + badge_sz + 8.0).round() as i32;
                     let text_x1 = surf.w - 86;
                     unsafe {
                         if info.artist.is_empty() {
-                            draw_text_line(surf, buf, &info.title, surf.font_title, text_x0, 2, text_x1, surf.h - 2, 248, 250, 252, 0.96);
+                            draw_text_line(surf, buf, &info.title, surf.font_title, text_x0, 2, text_x1, surf.h - 3, 248, 250, 252, 0.96);
                         } else {
                             let mid_y = surf.h / 2;
-                            draw_text_line(surf, buf, &info.title, surf.font_title, text_x0, 2, text_x1, mid_y + 2, 248, 250, 252, 0.96);
-                            draw_text_line(surf, buf, &info.artist, surf.font_artist, text_x0, mid_y - 1, text_x1, surf.h - 3, 165, 175, 192, 0.85);
+                            draw_text_line(surf, buf, &info.title, surf.font_title, text_x0, 2, text_x1, mid_y + 1, 248, 250, 252, 0.96);
+                            draw_text_line(surf, buf, &info.artist, surf.font_artist, text_x0, mid_y - 1, text_x1, surf.h - 4, 165, 175, 192, 0.84);
                         }
                     }
 
-                    let right_x0 = (surf.w - 82) as f32;
-                    let cy = hf * 0.5;
-                    if is_hovered {
-                        let zones = [(1u8, right_x0 + 12.0), (2u8, right_x0 + 37.0), (3u8, right_x0 + 62.0)];
+                    let right_x0 = (surf.w - 84) as f32;
+                    let cy = hf * 0.5 - 0.5;
+                    let viz_alpha = 1.0 - hover_anim;
+                    let btn_alpha = hover_anim;
+
+                    let bars = 12usize;
+                    let bar_w = 2.6f32;
+                    let gap = 3.2f32;
+                    let start_x = right_x0 + 6.0;
+                    let max_h = (hf - 13.0).max(12.0);
+                    for i in 0..bars {
+                        let bin = (i * 2).min(tel.spectrum.len().saturating_sub(1));
+                        let raw = if tel.is_playing {
+                            (tel.spectrum.get(bin).copied().unwrap_or(0.0) * 1.48 + tel.peak * 0.22).clamp(0.12, 1.0)
+                        } else {
+                            0.14
+                        };
+                        let spd = if raw > smoothed[i] { 0.36 } else { 0.14 };
+                        smoothed[i] += (raw - smoothed[i]) * spd;
+                        if viz_alpha > 0.01 {
+                            let bh = (smoothed[i] * max_h).max(3.2);
+                            let x0 = start_x + (i as f32) * (bar_w + gap);
+                            let t = (i as f32) / ((bars - 1) as f32);
+                            let cr = lerp_u8(pr, sr, t);
+                            let cg = lerp_u8(pg, sg, t);
+                            let cb = lerp_u8(pb, sb, t);
+                            fill_rounded_rect(buf, surf.w, surf.h, x0, cy - bh * 0.5, x0 + bar_w, cy + bh * 0.5, bar_w * 0.5, |_, _| (cr, cg, cb, 0.92 * viz_alpha));
+                        }
+                    }
+
+                    if btn_alpha > 0.01 {
+                        let zones = [(1u8, right_x0 + 13.0), (2u8, right_x0 + 40.0), (3u8, right_x0 + 67.0)];
                         for &(z, zx) in &zones {
                             let hot = hover_zone == z;
                             if hot || z == 2 {
@@ -919,59 +1005,36 @@ mod win32_impl {
                                     buf,
                                     surf.w,
                                     surf.h,
-                                    zx - 10.5,
-                                    cy - 10.5,
-                                    zx + 10.5,
-                                    cy + 10.5,
-                                    10.5,
+                                    zx - 11.0,
+                                    cy - 11.0,
+                                    zx + 11.0,
+                                    cy + 11.0,
+                                    11.0,
                                     |_, _| {
                                         if z == 2 {
-                                            if hot { (255, 255, 255, 0.96) } else { (255, 255, 255, 0.86) }
+                                            if hot { (255, 255, 255, 0.98 * btn_alpha) } else { (255, 255, 255, 0.88 * btn_alpha) }
                                         } else {
-                                            (255, 255, 255, 0.14)
+                                            (255, 255, 255, 0.15 * btn_alpha)
                                         }
                                     },
                                 );
                             }
                             if z == 1 {
-                                let c = if hot { 255 } else { 215 };
-                                fill_rounded_rect(buf, surf.w, surf.h, zx - 4.8, cy - 4.0, zx - 3.3, cy + 4.0, 0.6, |_, _| (c, c, c, 0.95));
-                                draw_triangle(buf, surf.w, surf.h, zx + 4.5, cy - 4.2, zx + 4.5, cy + 4.2, zx - 2.2, cy, c, c, c, 0.95);
+                                let c = if hot { 255 } else { 220 };
+                                fill_rounded_rect(buf, surf.w, surf.h, zx - 5.2, cy - 4.4, zx - 3.6, cy + 4.4, 0.6, |_, _| (c, c, c, 0.95 * btn_alpha));
+                                draw_triangle(buf, surf.w, surf.h, zx + 4.6, cy - 4.5, zx + 4.6, cy + 4.5, zx - 2.4, cy, c, c, c, 0.95 * btn_alpha);
                             } else if z == 2 {
                                 if tel.is_playing {
-                                    fill_rounded_rect(buf, surf.w, surf.h, zx - 3.4, cy - 4.2, zx - 1.2, cy + 4.2, 0.8, |_, _| (8, 9, 12, 0.95));
-                                    fill_rounded_rect(buf, surf.w, surf.h, zx + 1.2, cy - 4.2, zx + 3.4, cy + 4.2, 0.8, |_, _| (8, 9, 12, 0.95));
+                                    fill_rounded_rect(buf, surf.w, surf.h, zx - 3.5, cy - 4.4, zx - 1.3, cy + 4.4, 0.8, |_, _| (8, 9, 12, 0.95 * btn_alpha));
+                                    fill_rounded_rect(buf, surf.w, surf.h, zx + 1.3, cy - 4.4, zx + 3.5, cy + 4.4, 0.8, |_, _| (8, 9, 12, 0.95 * btn_alpha));
                                 } else {
-                                    draw_triangle(buf, surf.w, surf.h, zx - 2.6, cy - 4.5, zx - 2.6, cy + 4.5, zx + 4.6, cy, 8, 9, 12, 0.95);
+                                    draw_triangle(buf, surf.w, surf.h, zx - 2.6, cy - 4.6, zx - 2.6, cy + 4.6, zx + 4.8, cy, 8, 9, 12, 0.95 * btn_alpha);
                                 }
                             } else {
-                                let c = if hot { 255 } else { 215 };
-                                draw_triangle(buf, surf.w, surf.h, zx - 4.5, cy - 4.2, zx - 4.5, cy + 4.2, zx + 2.2, cy, c, c, c, 0.95);
-                                fill_rounded_rect(buf, surf.w, surf.h, zx + 3.3, cy - 4.0, zx + 4.8, cy + 4.0, 0.6, |_, _| (c, c, c, 0.95));
+                                let c = if hot { 255 } else { 220 };
+                                draw_triangle(buf, surf.w, surf.h, zx - 4.6, cy - 4.5, zx - 4.6, cy + 4.5, zx + 2.4, cy, c, c, c, 0.95 * btn_alpha);
+                                fill_rounded_rect(buf, surf.w, surf.h, zx + 3.6, cy - 4.4, zx + 5.2, cy + 4.4, 0.6, |_, _| (c, c, c, 0.95 * btn_alpha));
                             }
-                        }
-                    } else {
-                        let bars = 10usize;
-                        let bar_w = 3.2f32;
-                        let gap = 3.4f32;
-                        let start_x = right_x0 + 6.0;
-                        let max_h = (hf - 12.0).max(12.0);
-                        for i in 0..bars {
-                            let bin = (i * 2).min(tel.spectrum.len().saturating_sub(1));
-                            let raw = if tel.is_playing {
-                                (tel.spectrum.get(bin).copied().unwrap_or(0.0) * 1.45 + tel.peak * 0.22).clamp(0.12, 1.0)
-                            } else {
-                                0.14
-                            };
-                            let spd = if raw > smoothed[i] { 0.45 } else { 0.16 };
-                            smoothed[i] += (raw - smoothed[i]) * spd;
-                            let bh = (smoothed[i] * max_h).max(3.5);
-                            let x0 = start_x + (i as f32) * (bar_w + gap);
-                            let t = (i as f32) / ((bars - 1) as f32);
-                            let cr = lerp_u8(pr, sr, t);
-                            let cg = lerp_u8(pg, sg, t);
-                            let cb = lerp_u8(pb, sb, t);
-                            fill_rounded_rect(buf, surf.w, surf.h, x0, cy - bh * 0.5, x0 + bar_w, cy + bh * 0.5, bar_w * 0.5, |_, _| (cr, cg, cb, 0.92));
                         }
                     }
 
@@ -1000,7 +1063,7 @@ mod win32_impl {
                 }
             }
 
-            let sleep_ms = if tel.is_playing { 40 } else { 40 };
+            let sleep_ms = if tel.is_playing || hover_moving || bars_settling { 16 } else { 60 };
             std::thread::sleep(std::time::Duration::from_millis(sleep_ms));
         }
 

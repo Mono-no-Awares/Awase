@@ -44,6 +44,8 @@ interface LibraryViewProps {
   onRescanLocal?: () => void;
   onAddLocalFolder?: () => void;
   onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
+  onSharePlaylist?: (playlist: Playlist, tracks: Track[]) => Promise<void> | void;
+  onImportSharedPlaylist?: (codeOrUrl: string) => Promise<void> | void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
@@ -71,6 +73,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onDeleteTracks,
   onClearLibrary,
   onOpenArtist,
+  onSharePlaylist,
+  onImportSharedPlaylist,
 }) => {
   const [localFilter, setLocalFilter] = useState("");
   const [sortField, setSortField] = useState<SortField>("added");
@@ -84,6 +88,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [renameDraft, setRenameDraft] = useState("");
   const [creatingGalleryPl, setCreatingGalleryPl] = useState(false);
   const [galleryPlDraft, setGalleryPlDraft] = useState("");
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importDraft, setImportDraft] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const t = TRANSLATIONS[language];
@@ -342,6 +351,63 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </button>
           )}
 
+          {selectedPlaylist && displayedTracks.length > 0 && onSharePlaylist && (
+            <button
+              type="button"
+              disabled={shareBusy}
+              onClick={async () => {
+                if (shareBusy) return;
+                setShareBusy(true);
+                try {
+                  await onSharePlaylist(selectedPlaylist, displayedTracks);
+                  setShareCopied(true);
+                  window.setTimeout(() => setShareCopied(false), 2000);
+                } catch {
+                } finally {
+                  setShareBusy(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-slate-200 hover:text-white font-medium text-xs transition-all cursor-pointer disabled:opacity-50"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+              <span>
+                {shareBusy
+                  ? language === "ru"
+                    ? "Создание..."
+                    : "Sharing..."
+                  : shareCopied
+                    ? language === "ru"
+                      ? "Скопировано"
+                      : "Copied"
+                    : language === "ru"
+                      ? "Поделиться"
+                      : "Share"}
+              </span>
+            </button>
+          )}
+
+          {!selectedPlaylist && sourceFilter === "playlists" && onImportSharedPlaylist && (
+            <button
+              type="button"
+              onClick={() => setImportOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all cursor-pointer ${
+                importOpen
+                  ? "bg-white text-[#050507] border-white"
+                  : "bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-slate-200 hover:text-white"
+              }`}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>{language === "ru" ? "Импорт по ссылке" : "Import link"}</span>
+            </button>
+          )}
+
           {(tracks.length > 0 || (selectedPlaylist && onDeletePlaylist)) && (
             <div ref={moreMenuRef} className="relative">
               <button
@@ -562,7 +628,62 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       </div>
 
       {!selectedPlaylist && sourceFilter === "playlists" ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="space-y-3">
+          {importOpen && onImportSharedPlaylist && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const q = importDraft.trim();
+                if (!q || importBusy) return;
+                setImportBusy(true);
+                try {
+                  await onImportSharedPlaylist(q);
+                  setImportDraft("");
+                  setImportOpen(false);
+                } finally {
+                  setImportBusy(false);
+                }
+              }}
+              className="awase-glass rounded-2xl p-3 border border-white/[0.1] flex flex-wrap items-center gap-2"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={importDraft}
+                onChange={(e) => setImportDraft(e.target.value)}
+                placeholder={
+                  language === "ru"
+                    ? "Вставьте ссылку https://awase.duckdns.org/p/... или код плейлиста"
+                    : "Paste https://awase.duckdns.org/p/... link or playlist code"
+                }
+                className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl bg-black/40 border border-white/[0.1] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-cyanpulse/60"
+              />
+              <button
+                type="submit"
+                disabled={importBusy || !importDraft.trim()}
+                className="px-4 py-2 rounded-xl bg-cyanpulse text-[#050507] text-xs font-semibold hover:brightness-110 transition-all cursor-pointer disabled:opacity-50"
+              >
+                {importBusy
+                  ? language === "ru"
+                    ? "Импорт..."
+                    : "Importing..."
+                  : language === "ru"
+                    ? "Импортировать"
+                    : "Import"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportOpen(false);
+                  setImportDraft("");
+                }}
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs text-slate-300 cursor-pointer"
+              >
+                {language === "ru" ? "Отмена" : "Cancel"}
+              </button>
+            </form>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {onCreatePlaylist && (
             <div className="awase-card rounded-2xl p-3.5 border-dashed border-white/[0.16] flex items-center gap-3.5 min-h-[92px]">
               {creatingGalleryPl ? (
@@ -671,6 +792,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </svg>
             </div>
           ))}
+          </div>
         </div>
       ) : !selectedPlaylist &&
       displayedTracks.length === 0 &&

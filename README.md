@@ -75,7 +75,7 @@
 - **Low-Latency Caching & Prefetch** — Instant playback for cached tracks without redundant network requests, deduplicated in-flight downloads, 2-track lookahead prefetch, and optional automatic cleanup of non-favorite cache.
 - **Resonance Visualizers & Kinetic Lyrics** — Cover-reactive **Aura**, **Silk**, **Orbital**, and WebGL **Liquid Aurora** backgrounds with `F11` fullscreen mode, word-by-word **Kinetic Lyrics Stage**, and one-click **Share Card** PNG export.
 - **Dynamic Island, Edge Glow & Mini Player** — Top-centered floating island with live spectrum bars, bass-reactive Edge Glow, and an Always-on-Top **Mini Player** window.
-- **Awase Profiles, Badges & Leaderboard** — SoundCloud-verified profiles with an interactive avatar/banner cropper, up to 5 equippable hover badges (including the **OG** badge for the first 100 users), live listening status, profile search (`@username` / `#uid`), web share links (`awase://` deep links), and a global listening leaderboard.
+- **Awase Profiles, Badges & Leaderboard** — SoundCloud-verified profiles with an interactive avatar/banner cropper, up to 5 equippable hover badges (including the **OG** badge for the first 100 users), live Now Playing presence, profile search (`@username` / `#uid`), web share links (`awase://u/...`), cross-platform playlist sharing (`awase://p/...`), and a global listening leaderboard.
 - **Awase Wrapped & Galaxy Map** — Listening statistics (`This Week` / `All Time`) plus an interactive constellation map of your library where you can pan, zoom, and click any star to play.
 - **OLED Neutral Dark Theme** — Deep obsidian `#050507` interface with **Cover-Adaptive** accent colors, live font previews, and motion presets (`Fluid`, `Snappy`, `Silk`).
 - **Desktop Integration & Updates** — Native **Discord Rich Presence**, minimize-to-tray on close, Windows startup launch toggle, automatic background update checks, auto-installed `yt-dlp` / `ffmpeg` when needed, and full `.json` settings + listening stats backup/restore.
@@ -139,7 +139,7 @@ Found a bug or something acting weird in the Beta? Reporting it takes less than 
 1. Open **[GitHub Issues → New Issue](https://github.com/Mono-no-Awares/Awase/issues/new)**.
 2. Write a short, clear title (for example: `SoundCloud track fails to play` or `Mini Player UI glitch`).
 3. Include in the description:
-   - **Awase version** (shown at the bottom of **Settings**, e.g. `v0.4.7`) and **Windows version** (`Windows 10` / `Windows 11`).
+   - **Awase version** (shown at the bottom of **Settings**, e.g. `v0.5.1`) and **Windows version** (`Windows 10` / `Windows 11`).
    - **What happened** vs **what you expected**.
    - **Steps to reproduce** (1 → 2 → 3) and a screenshot or error message if possible.
 

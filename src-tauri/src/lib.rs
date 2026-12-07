@@ -185,7 +185,12 @@ pub fn run() {
                         .find(|(k, _)| k == "url")
                         .map(|(_, v)| v.into_owned())
                 });
-                let Some(target_url) = target else {
+                let Some(target_url) = target.filter(|t| {
+                    url::Url::parse(t)
+                        .ok()
+                        .map(|u| matches!(u.scheme(), "http" | "https"))
+                        .unwrap_or(false)
+                }) else {
                     responder.respond(
                         tauri::http::Response::builder()
                             .status(400)
@@ -484,6 +489,7 @@ pub fn run() {
             commands::sync_yandex_library,
             commands::import_spotify_playlist_url,
             commands::import_spotify_file,
+            commands::import_shared_playlist_tracks,
             commands::connect_soundcloud_token,
             commands::open_soundcloud_auth,
             commands::ensure_soundcloud_session,

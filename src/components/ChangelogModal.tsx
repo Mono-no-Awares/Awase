@@ -11,31 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Оптимизация RAM (~100–150 МБ) и плавность на слабом железе",
-    desc: "Обложки грузятся напрямую через локальный протокол awase-cover без base64-дублирования, списки и очередь используют компактные миниатюры, а очередь и Lyrics выгружаются из DOM при закрытии. При смене вкладок и уходе в трей память WebView2 автоматически сжимается, а скрытые анимации ставятся на паузу.",
+    title: "Статус «Слушает» в профилях Awase",
+    desc: "В шапке профиля отображается аккуратный статус текущего трека, если он не скрыт в настройках приватности (включён по умолчанию и работает без лишней нагрузки на сервер).",
   },
   {
-    title: "Стабильная синхронизация профилей (Украина / Cloudflare) и Discord RPC",
-    desc: "Исправлена маршрутизация запросов профиля на Cloudflare Worker (убрана гонка POST-запросов, добавлено авто-запоминание быстрого маршрута). Иконка Awase в Discord Rich Presence обновлена на ровную круглую версию без обрезанных углов.",
+    title: "Кроссплатформенный обмен плейлистами",
+    desc: "Любым плейлистом теперь можно поделиться одной ссылкой (/p/...) или кодом: получатель импортирует подборку с авто-подбором треков под свои подключённые сервисы.",
   },
   {
-    title: "Фиксы миксов SoundCloud и адаптивного цвета в Резонансе",
-    desc: "Резонанс теперь корректно извлекает цвета обложек SoundCloud через awase-cover, миксы SoundCloud больше не падают с 401/пустым списком при протухшем OAuth, а в разделе «Твои миксы» показываются только персональные подборки вместо глобальных Trending.",
+    title: "Защита лидерборда и патч безопасности",
+    desc: "Время прослушивания больше не засчитывается при выключенном звуке или громкости 0%, усилена серверная и клиентская валидация URL, протокола awase-cover и размеров изображений, а API профилей оптимизирован под высокий онлайн.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Deep RAM Optimization (~100–150 MB) & Weak-Hardware Smoothness",
-    desc: "Covers stream directly via the local awase-cover protocol without base64 duplication, track lists and queues use compact thumbnails, and closed Queue/Lyrics views are unmounted from the DOM. Process-tree memory trims automatically on view switches and tray minimize, and hidden animations pause completely.",
+    title: "Now Playing Status in Awase Profiles",
+    desc: "Profiles subtly display what the listener is currently playing right beneath their handle, with a default-on privacy toggle and zero database overhead.",
   },
   {
-    title: "Reliable Profile Sync (Ukraine / Cloudflare) & New Discord RPC Icon",
-    desc: "Fixed profile API routing through Cloudflare Worker (removed duplicate POST races and added automatic fast-route memory). Updated the Discord Rich Presence icon to a clean round-friendly Awase badge.",
+    title: "Cross-Platform Shared Playlists",
+    desc: "Share any playlist with a single link (/p/...) or code — recipients automatically import and match tracks across their connected streaming services.",
   },
   {
-    title: "SoundCloud Mixes & Resonance Cover Palette Fixes",
-    desc: "Resonance now extracts adaptive cover colors reliably via awase-cover, SoundCloud mixes handle expired OAuth gracefully without 401 or empty lists, and Your Mixes shows only personalized mixes instead of global Trending charts.",
+    title: "Security Hardening & Anti-AFK Protection",
+    desc: "Playtime counters no longer accrue while muted or at zero volume, strict URL/protocol/size validation was added across IPC and awase-cover, and the Profiles API was tuned for 1000+ concurrent listeners.",
   },
 ];
 

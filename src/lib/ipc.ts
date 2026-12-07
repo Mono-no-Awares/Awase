@@ -93,6 +93,16 @@ export const api = {
     invoke<number>("import_spotify_playlist_url", { url }),
   importSpotifyFile: (filePath: string) =>
     invoke<number>("import_spotify_file", { filePath }),
+  importSharedPlaylistTracks: (
+    name: string,
+    coverUrl: string | null,
+    tracks: Track[]
+  ) =>
+    invoke<[Playlist, number, number]>("import_shared_playlist_tracks", {
+      name,
+      coverUrl,
+      tracks,
+    }),
   connectSoundcloudToken: (token: string, profileHandle?: string) =>
     invoke<SourceStatus>("connect_soundcloud_token", {
       token,

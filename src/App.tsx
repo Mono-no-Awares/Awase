@@ -220,6 +220,14 @@ export const App: React.FC = () => {
   const [scReloginBusy, setScReloginBusy] = useState(false);
   const [profileTarget, setProfileTarget] = useState<{ uid: number; nonce: number } | null>(null);
   const [ownProfileNonce, setOwnProfileNonce] = useState(0);
+  const nowPlayingRef = useRef<{
+    title: string;
+    artist: string;
+    coverUrl: string | null;
+    source: string;
+  } | null>(null);
+  const syncHeartbeatRef = useRef<((forceNowPlaying?: boolean) => Promise<void>) | null>(null);
+  const importSharedRef = useRef<((rawInput: string) => Promise<void>) | null>(null);
   const [eqState, setEqState] = useState<EqualizerState>({
     enabled: true,
     bands: [0, 0, 0, 0, 0],
@@ -478,13 +486,27 @@ export const App: React.FC = () => {
       }
     };
 
-    const syncHeartbeat = async () => {
+    let lastSentNpSig = "";
+    const syncHeartbeat = async (forceNowPlaying = false) => {
       try {
         const fresh = await api.takeUnreportedPlayMs();
         if (fresh > 0) pendingMs += fresh;
       } catch {}
       if (!scConnectedRef.current) return;
-      if (pendingMs < 10000) return;
+      let showNowPlaying = true;
+      try {
+        const rawPriv = localStorage.getItem("awase_profile_privacy_v2");
+        if (rawPriv) {
+          const parsedPriv = JSON.parse(rawPriv) as { showNowPlaying?: boolean };
+          if (typeof parsedPriv.showNowPlaying === "boolean") {
+            showNowPlaying = parsedPriv.showNowPlaying;
+          }
+        }
+      } catch {}
+      const npPayload = showNowPlaying ? nowPlayingRef.current : null;
+      const npSig = npPayload ? `${npPayload.source}:${npPayload.artist}:${npPayload.title}` : "";
+      const npChanged = npSig !== lastSentNpSig;
+      if (pendingMs < 10000 && !(forceNowPlaying && npChanged)) return;
       const baseUrl = getProfileApiUrl();
       if (!baseUrl) return;
       let token: string | null = null;
@@ -495,13 +517,14 @@ export const App: React.FC = () => {
         token = await obtainJwt();
       }
       if (!token) return;
-      const sendMs = Math.min(pendingMs, 175000);
+      const sendMs = pendingMs >= 10000 ? Math.min(pendingMs, 175000) : 0;
+      const reqBody = JSON.stringify({ deltaMs: sendMs, nowPlaying: npPayload });
       try {
         let [status] = await api.profileApiRequest(
           `${baseUrl}/api/profile/heartbeat`,
           "POST",
           token,
-          JSON.stringify({ deltaMs: sendMs })
+          reqBody
         );
         if (status === 401) {
           try {
@@ -513,15 +536,17 @@ export const App: React.FC = () => {
               `${baseUrl}/api/profile/heartbeat`,
               "POST",
               refreshed,
-              JSON.stringify({ deltaMs: sendMs })
+              reqBody
             );
           }
         }
         if (status >= 200 && status < 300) {
-          pendingMs = Math.max(0, pendingMs - sendMs);
+          if (sendMs > 0) pendingMs = Math.max(0, pendingMs - sendMs);
+          lastSentNpSig = npSig;
         }
       } catch {}
     };
+    syncHeartbeatRef.current = syncHeartbeat;
     const onVis = () => {
       if (document.visibilityState === "visible") {
         void syncHeartbeat();
@@ -530,6 +555,7 @@ export const App: React.FC = () => {
     const interval = window.setInterval(() => void syncHeartbeat(), 45000);
     document.addEventListener("visibilitychange", onVis);
     return () => {
+      syncHeartbeatRef.current = null;
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVis);
     };
@@ -587,7 +613,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.5.0") {
+        if (seenVer !== "0.5.1") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -623,6 +649,11 @@ export const App: React.FC = () => {
         .then((raw) => {
           if (!raw) return;
           const cleaned = raw.trim().replace(/^"+|"+$/g, "");
+          const plMatch = cleaned.match(/^awase:\/\/p\/([A-Za-z0-9_-]{4,16})/i);
+          if (plMatch) {
+            void importSharedRef.current?.(plMatch[1]);
+            return;
+          }
           const m = cleaned.match(/^awase:\/\/u\/([^?#]+)/i);
           if (!m) return;
           const slug = decodeURIComponent(m[1]).replace(/^[@#]/, "").replace(/\/+$/, "").trim();
@@ -708,6 +739,32 @@ export const App: React.FC = () => {
     }
     return null;
   }, [currentIndex, queue, telemetry.currentTrackId, tracks]);
+
+  useEffect(() => {
+    nowPlayingRef.current =
+      telemetry.isPlaying && currentTrack
+        ? {
+            title: currentTrack.title,
+            artist: currentTrack.artist,
+            coverUrl:
+              currentTrack.coverUrl && currentTrack.coverUrl.startsWith("https://")
+                ? currentTrack.coverUrl
+                : null,
+            source: currentTrack.source,
+          }
+        : null;
+    const timer = window.setTimeout(() => {
+      void syncHeartbeatRef.current?.(true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [
+    currentTrack?.id,
+    currentTrack?.title,
+    currentTrack?.artist,
+    currentTrack?.coverUrl,
+    currentTrack?.source,
+    telemetry.isPlaying,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1322,19 +1379,129 @@ export const App: React.FC = () => {
     [handlePlayTrack, notify, preferences.language]
   );
 
-  const handleSelectPlaylist = async (playlistId: string) => {
-    setSelectedPlaylistId(playlistId);
-    setSearchQuery("");
-    setSearchResults(null);
-    setSearchPlaylistResults(null);
-    setActiveView("library");
-    try {
-      const list = await api.getPlaylistTracks(playlistId);
-      setPlaylistTracks(list);
-    } catch (err) {
-      notify(String(err), "error");
-    }
-  };
+  const handleSelectPlaylist = useCallback(
+    async (playlistId: string) => {
+      setSelectedPlaylistId(playlistId);
+      setSearchQuery("");
+      setSearchResults(null);
+      setSearchPlaylistResults(null);
+      setActiveView("library");
+      try {
+        const list = await api.getPlaylistTracks(playlistId);
+        setPlaylistTracks(list);
+      } catch (err) {
+        notify(String(err), "error");
+      }
+    },
+    [notify]
+  );
+
+  const handleSharePlaylist = useCallback(
+    async (pl: Playlist, plTracks: Track[]) => {
+      const baseUrl = getProfileApiUrl();
+      if (!baseUrl || plTracks.length === 0) return;
+      let token: string | null = null;
+      try {
+        token = localStorage.getItem("awase_profile_jwt_v1");
+      } catch {}
+      const payload = {
+        title: pl.name,
+        coverUrl: pl.coverUrl && pl.coverUrl.startsWith("https://") ? pl.coverUrl : null,
+        tracks: plTracks.slice(0, 250).map((tr) => ({
+          id: tr.id,
+          source: tr.source,
+          externalId: tr.externalId,
+          title: tr.title,
+          artist: tr.artist,
+          album: tr.album || "",
+          durationMs: tr.durationMs || 0,
+          coverUrl: tr.coverUrl && tr.coverUrl.startsWith("https://") ? tr.coverUrl : null,
+        })),
+      };
+      const [status, text] = await api.profileApiRequest(
+        `${baseUrl}/api/playlists/share`,
+        "POST",
+        token,
+        JSON.stringify(payload)
+      );
+      if (status < 200 || status >= 300) {
+        throw new Error(text || `HTTP ${status}`);
+      }
+      const parsed = JSON.parse(text) as { code?: string; url?: string };
+      const shareUrl = parsed.url || `https://awase.duckdns.org/p/${parsed.code ?? ""}`;
+      await navigator.clipboard?.writeText(shareUrl).catch(() => {});
+      notify(
+        preferences.language === "ru"
+          ? "Ссылка на плейлист скопирована"
+          : "Playlist share link copied"
+      );
+    },
+    [notify, preferences.language]
+  );
+
+  const handleImportSharedPlaylist = useCallback(
+    async (rawInput: string) => {
+      const trimmed = rawInput.trim();
+      const match =
+        trimmed.match(/\/p\/([A-Za-z0-9_-]{4,16})/i) ||
+        trimmed.match(/^awase:\/\/p\/([A-Za-z0-9_-]{4,16})/i) ||
+        trimmed.match(/^([A-Za-z0-9_-]{4,16})$/);
+      if (!match) {
+        notify(
+          preferences.language === "ru"
+            ? "Неверная ссылка или код плейлиста"
+            : "Invalid playlist link or code",
+          "error"
+        );
+        return;
+      }
+      const code = match[1];
+      const baseUrl = getProfileApiUrl();
+      if (!baseUrl) return;
+      notify(
+        preferences.language === "ru"
+          ? "Импорт плейлиста..."
+          : "Importing shared playlist..."
+      );
+      try {
+        const [status, text] = await api.profileApiRequest(
+          `${baseUrl}/api/playlists/share/${encodeURIComponent(code)}`,
+          "GET"
+        );
+        if (status < 200 || status >= 300) {
+          notify(
+            preferences.language === "ru"
+              ? "Плейлист не найден"
+              : "Shared playlist not found",
+            "error"
+          );
+          return;
+        }
+        const plData = JSON.parse(text) as {
+          title?: string;
+          coverUrl?: string | null;
+          tracks?: Track[];
+        };
+        const [newPl, importedCount, totalCount] = await api.importSharedPlaylistTracks(
+          plData.title || "Shared Playlist",
+          plData.coverUrl ?? null,
+          Array.isArray(plData.tracks) ? plData.tracks : []
+        );
+        await refreshLibrary();
+        await handleSelectPlaylist(newPl.id);
+        setActiveView("library");
+        notify(
+          preferences.language === "ru"
+            ? `Импортировано ${importedCount} из ${totalCount} треков`
+            : `Imported ${importedCount} of ${totalCount} tracks`
+        );
+      } catch (err) {
+        notify(String(err), "error");
+      }
+    },
+    [notify, preferences.language, refreshLibrary, handleSelectPlaylist]
+  );
+  importSharedRef.current = handleImportSharedPlaylist;
 
   const [artistModal, setArtistModal] = useState<{
     source: SourceKind;
@@ -1827,6 +1994,7 @@ export const App: React.FC = () => {
               tracks={tracks}
               playlists={playlists}
               currentTrackId={currentTrack?.id ?? null}
+              currentTrack={currentTrack}
               isPlaying={telemetry.isPlaying}
               telemetry={telemetry}
               coverPalette={activePalette}
@@ -2047,6 +2215,8 @@ export const App: React.FC = () => {
                 await api.deleteTracks(ids);
                 await refreshLibrary();
               }}
+              onSharePlaylist={handleSharePlaylist}
+              onImportSharedPlaylist={handleImportSharedPlaylist}
               onClearLibrary={async () => {
                 const scope =
                   !selectedPlaylistId && sourceFilter !== "all" ? sourceFilter : undefined;
@@ -2635,11 +2805,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.0"
+        version="0.5.1"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.0" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.1" }));
         }}
       />
       <UpdateModal

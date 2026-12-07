@@ -50,6 +50,7 @@ interface PrivacySettings {
   showConnectedSources: boolean;
   showStats: boolean;
   hideClaimedHandles: boolean;
+  showNowPlaying: boolean;
 }
 
 interface ProfileCustomization {
@@ -93,6 +94,13 @@ interface RemoteProfileData {
   badges?: string[];
   ownedBadges?: string[];
   privacy?: Partial<PrivacySettings>;
+  nowPlaying?: {
+    title: string;
+    artist: string;
+    coverUrl: string | null;
+    source: string;
+    updatedAt?: number;
+  } | null;
   createdAt?: number;
 }
 
@@ -106,6 +114,7 @@ const DEFAULT_PRIVACY: PrivacySettings = {
   showConnectedSources: true,
   showStats: false,
   hideClaimedHandles: false,
+  showNowPlaying: true,
 };
 
 const DEFAULT_CUSTOMIZATION: ProfileCustomization = {
@@ -441,6 +450,7 @@ interface AwaseProfileViewProps {
   tracks: Track[];
   playlists: Playlist[];
   currentTrackId: string | null;
+  currentTrack?: Track | null;
   isPlaying: boolean;
   telemetry: AudioTelemetry;
   coverPalette: CoverPalette;
@@ -470,6 +480,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   tracks,
   playlists,
   currentTrackId,
+  currentTrack,
   isPlaying,
   telemetry,
   coverPalette,
@@ -1213,6 +1224,16 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           ? [heroHandle]
           : [];
   const heroUid = viewingRemote ? viewingRemote.uid : uid;
+  const activeNowPlaying = viewingRemote
+    ? viewingRemote.nowPlaying ?? null
+    : privacy.showNowPlaying && isPlaying && currentTrack
+      ? {
+          title: currentTrack.title,
+          artist: currentTrack.artist,
+          coverUrl: currentTrack.coverUrl ?? null,
+          source: currentTrack.source,
+        }
+      : null;
   const ownActiveBadges = useMemo(() => {
     const ownedPool = ownOwnedBadges.length > 0 ? ownOwnedBadges : ownBadges;
     if (custom.equippedBadges !== null && custom.equippedBadges !== undefined) {
@@ -1968,6 +1989,31 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         </div>,
                         document.body
                       )}
+                  </div>
+                )}
+
+                {activeNowPlaying && (
+                  <div className="mt-1.5 flex items-center gap-2 text-[12px] text-white/60 min-w-0 max-w-md">
+                    <span className="inline-flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
+                      <span
+                        className="w-[2px] rounded-full animate-pulse"
+                        style={{ height: "7px", backgroundColor: accentHex }}
+                      />
+                      <span
+                        className="w-[2px] rounded-full animate-pulse"
+                        style={{ height: "11px", animationDelay: "160ms", backgroundColor: accentHex }}
+                      />
+                      <span
+                        className="w-[2px] rounded-full animate-pulse"
+                        style={{ height: "6px", animationDelay: "320ms", backgroundColor: accentHex }}
+                      />
+                    </span>
+                    <span className="text-white/40 shrink-0">
+                      {isRu ? "Слушает" : "Listening to"}
+                    </span>
+                    <span className="text-white/75 truncate">
+                      {activeNowPlaying.artist} — {activeNowPlaying.title}
+                    </span>
                   </div>
                 )}
 
@@ -3125,6 +3171,13 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                     en: "Show liked tracks",
                     descRu: "Гости профиля и веб-страницы увидят ваши лайки",
                     descEn: "Visitors can browse your liked tracks in profile and web view",
+                  },
+                  {
+                    key: "showNowPlaying",
+                    ru: "Показывать текущий трек",
+                    en: "Show currently playing",
+                    descRu: "Гости профиля увидят, что у вас играет прямо сейчас",
+                    descEn: "Visitors can see what track you are currently listening to",
                   },
                   {
                     key: "hideClaimedHandles",

@@ -119,6 +119,11 @@ pub fn update_playlist_cover(
 #[tauri::command]
 pub fn read_image_data_url(path: String) -> Result<String, String> {
     use base64::Engine;
+    const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if meta.len() > MAX_IMAGE_BYTES {
+        return Err("Image file is too large (max 20 MB)".to_string());
+    }
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
     let ext = std::path::Path::new(&path)
         .extension()
@@ -1034,10 +1039,10 @@ fn pick_best_candidate(
         .filter(|best| score_track_match(best, target_title, target_artist, target_dur_ms) >= 20)
 }
 
-async fn resolve_spotify_tracks_cross_platform(
+async fn resolve_tracks_cross_platform_indexed(
     state: &AppState,
-    raw_tracks: Vec<Track>,
-) -> Vec<Track> {
+    raw_tracks: Vec<(usize, Track)>,
+) -> Vec<(usize, Track)> {
     let ym_token = state
         .db
         .get_credentials(SourceKind::Yandex)
@@ -1069,7 +1074,7 @@ async fn resolve_spotify_tracks_cross_platform(
     let sem = Arc::new(tokio::sync::Semaphore::new(6));
     let mut join_set = tokio::task::JoinSet::new();
 
-    for (idx, tr) in raw_tracks.into_iter().enumerate() {
+    for (idx, tr) in raw_tracks {
         let permit_sem = Arc::clone(&sem);
         let http = state.http.clone();
         let ym_tok = ym_token.clone();
@@ -1124,7 +1129,107 @@ async fn resolve_spotify_tracks_cross_platform(
         }
     }
     ordered.sort_by_key(|(idx, _)| *idx);
-    ordered.into_iter().map(|(_, t)| t).collect()
+    ordered
+}
+
+async fn resolve_spotify_tracks_cross_platform(
+    state: &AppState,
+    raw_tracks: Vec<Track>,
+) -> Vec<Track> {
+    let indexed: Vec<(usize, Track)> = raw_tracks.into_iter().enumerate().collect();
+    resolve_tracks_cross_platform_indexed(state, indexed)
+        .await
+        .into_iter()
+        .map(|(_, t)| t)
+        .collect()
+}
+
+#[tauri::command]
+pub async fn import_shared_playlist_tracks(
+    state: State<'_, AppState>,
+    name: String,
+    cover_url: Option<String>,
+    tracks: Vec<Track>,
+) -> Result<(Playlist, usize, usize), String> {
+    let limited: Vec<Track> = tracks.into_iter().take(250).collect();
+    let total_input = limited.len();
+    if total_input == 0 {
+        return Err("Playlist has no tracks".to_string());
+    }
+
+    let ym_connected = state.db.get_credentials(SourceKind::Yandex).ok().flatten().is_some();
+    let vk_connected = state.db.get_credentials(SourceKind::Vk).ok().flatten().is_some();
+    let yt_connected = state.db.get_credentials(SourceKind::YouTube).ok().flatten().is_some();
+    let sc_connected = state.db.get_credentials(SourceKind::SoundCloud).ok().flatten().is_some();
+
+    let mut slots: Vec<Option<Track>> = vec![None; total_input];
+    let mut need_resolve: Vec<(usize, Track)> = Vec::new();
+
+    for (idx, tr) in limited.into_iter().enumerate() {
+        let is_connected = match tr.source {
+            SourceKind::Yandex => ym_connected,
+            SourceKind::Vk => vk_connected,
+            SourceKind::YouTube => yt_connected,
+            SourceKind::SoundCloud => sc_connected,
+            SourceKind::Local | SourceKind::Spotify => false,
+        };
+        if tr.source != SourceKind::Local && !tr.external_id.trim().is_empty() && is_connected {
+            slots[idx] = Some(tr);
+        } else {
+            need_resolve.push((idx, tr));
+        }
+    }
+
+    if !need_resolve.is_empty() {
+        let resolved = resolve_tracks_cross_platform_indexed(&state, need_resolve).await;
+        for (idx, tr) in resolved {
+            if idx < slots.len() {
+                slots[idx] = Some(tr);
+            }
+        }
+    }
+
+    let mut merged: Vec<Track> = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+    for tr in slots.into_iter().flatten() {
+        if seen_ids.insert(tr.id.clone()) {
+            merged.push(tr);
+        }
+    }
+
+    if merged.is_empty() {
+        return Err("No matching tracks found on connected platforms or SoundCloud".to_string());
+    }
+
+    state.db.upsert_tracks(&merged)?;
+
+    let clean_name = {
+        let t = name.trim();
+        if t.is_empty() { "Shared Playlist".to_string() } else { t.chars().take(80).collect() }
+    };
+    let safe_cover = cover_url
+        .filter(|u| u.starts_with("https://"))
+        .or_else(|| merged.iter().find_map(|t| t.cover_url.clone()));
+
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let pl = Playlist {
+        id: format!("mix_shared_{}", ts),
+        name: clean_name,
+        source: SourceKind::Local,
+        track_count: merged.len(),
+        cover_url: safe_cover,
+        description: Some("Shared Awase Playlist".to_string()),
+        preview_covers: Vec::new(),
+    };
+    state.db.upsert_playlist(&pl)?;
+    for tr in &merged {
+        let _ = state.db.add_track_to_playlist(&pl.id, tr);
+    }
+
+    Ok((pl, merged.len(), total_input))
 }
 
 #[tauri::command]
@@ -1409,6 +1514,11 @@ pub async fn profile_api_request(
     };
     let parsed: Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
     let host = parsed.host_str().unwrap_or("").to_string();
+    if parsed.scheme() != "https"
+        || (host != "awase.duckdns.org" && host != "awase-profiles.awase-music.workers.dev")
+    {
+        return Err("Forbidden profile API host".to_string());
+    }
 
     let send_raw = |client: reqwest::Client,
                     u: String,
@@ -1644,7 +1754,9 @@ pub async fn profile_api_request(
             }
         }
 
-        let (win_client, status, total_opt, first_bytes) = winner.unwrap();
+        let Some((win_client, status, total_opt, first_bytes)) = winner else {
+            return Err("Profile server unreachable".to_string());
+        };
         if !is_get {
             return Ok((status, String::from_utf8_lossy(&first_bytes).into_owned()));
         }
@@ -1832,7 +1944,11 @@ pub fn set_gaming_mode(_enabled: bool) {
 
 #[tauri::command]
 pub fn open_external_url(url: String) -> Result<(), String> {
-    open_system_browser(&url)
+    let parsed = url::Url::parse(url.trim()).map_err(|e| e.to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Only http/https URLs are allowed".to_string());
+    }
+    open_system_browser(parsed.as_str())
 }
 
 #[tauri::command]
@@ -2249,6 +2365,12 @@ pub async fn fetch_cover_bytes(
 ) -> Result<(Vec<u8>, &'static str), String> {
     use sha2::{Digest, Sha256};
 
+    const MAX_COVER_BYTES: usize = 10 * 1024 * 1024;
+    let parsed = url::Url::parse(url).map_err(|_| "Invalid cover URL".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Unsupported cover URL scheme".to_string());
+    }
+
     let covers_dir = cache_dir.join("covers");
     std::fs::create_dir_all(&covers_dir).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
@@ -2257,15 +2379,21 @@ pub async fn fetch_cover_bytes(
     let file_path = covers_dir.join(format!("{}.img", key));
 
     let bytes = if file_path.exists() {
-        std::fs::read(&file_path).map_err(|e| e.to_string())?
+        let data = std::fs::read(&file_path).map_err(|e| e.to_string())?;
+        if data.len() > MAX_COVER_BYTES {
+            return Err("Cover image too large".to_string());
+        }
+        data
     } else {
         let mut fetched_opt = soundcloud::fetch_stream_bytes(http, url).await.ok();
-        if fetched_opt.as_ref().map(|b| b.len() < 128).unwrap_or(true) && url.contains("-t500x500") {
+        if fetched_opt.as_ref().map(|b| b.len() < 128 || b.len() > MAX_COVER_BYTES).unwrap_or(true)
+            && url.contains("-t500x500")
+        {
             let fallback_url = url.replace("-t500x500", "-large");
             fetched_opt = soundcloud::fetch_stream_bytes(http, &fallback_url).await.ok();
         }
         let fetched = match fetched_opt {
-            Some(b) if b.len() >= 128 => b,
+            Some(b) if b.len() >= 128 && b.len() <= MAX_COVER_BYTES => b,
             _ => {
                 let resp = http
                     .get(url)
@@ -2276,9 +2404,15 @@ pub async fn fetch_cover_bytes(
                 if !resp.status().is_success() {
                     return Err(format!("Cover HTTP {}", resp.status()));
                 }
+                if resp.content_length().map(|l| l > MAX_COVER_BYTES as u64).unwrap_or(false) {
+                    return Err("Cover image exceeds 10 MB limit".to_string());
+                }
                 let b = resp.bytes().await.map_err(|e| e.to_string())?.to_vec();
                 if b.len() < 128 {
                     return Err("Empty cover image".to_string());
+                }
+                if b.len() > MAX_COVER_BYTES {
+                    return Err("Cover image exceeds 10 MB limit".to_string());
                 }
                 b
             }
@@ -2651,7 +2785,7 @@ pub async fn download_and_install_update(
     let mut resp = state
         .http
         .get(&url)
-        .header("User-Agent", "Awase/0.4.2")
+        .header("User-Agent", concat!("Awase/", env!("CARGO_PKG_VERSION")))
         .send()
         .await
         .map_err(|e| e.to_string())?;

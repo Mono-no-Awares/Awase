@@ -78,6 +78,8 @@ const DEFAULT_PREFS: AppPreferences = {
   shareCardEnabled: true,
   wrappedEnabled: true,
   cacheAutoCleanDays: 0,
+  taskbarPlayer: false,
+  taskbarPlayerPosition: "left",
   lastSeenVersion: "",
   discordRpc: true,
   discordAppId: "",
@@ -102,6 +104,19 @@ function hexToRgbTriplet(hex: string): string {
     }
   }
   return "226 232 240";
+}
+
+function hexToRgbTuple(hex: string): [number, number, number] {
+  const clean = hex.replace("#", "").trim();
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+      return [r, g, b];
+    }
+  }
+  return [34, 211, 238];
 }
 
 const FONT_SIZE_MAP: Record<FontScale, string> = {
@@ -613,7 +628,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.5.1") {
+        if (seenVer !== "0.5.2") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -1262,6 +1277,46 @@ export const App: React.FC = () => {
       await api.resumePlayback().catch(() => {});
     }
   }, [currentTrack, tracks, telemetry.isPlaying, handlePlayTrack]);
+
+  useEffect(() => {
+    api
+      .setTaskbarWidgetConfig(
+        Boolean(preferences.taskbarPlayer),
+        preferences.taskbarPlayerPosition ?? "left"
+      )
+      .catch(() => {});
+  }, [preferences.taskbarPlayer, preferences.taskbarPlayerPosition]);
+
+  useEffect(() => {
+    if (!preferences.taskbarPlayer) return;
+    api
+      .updateTaskbarWidgetTrack(
+        currentTrack?.title || "Awase",
+        currentTrack?.artist || "",
+        hexToRgbTuple(activePalette.primary),
+        hexToRgbTuple(activePalette.secondary)
+      )
+      .catch(() => {});
+  }, [
+    preferences.taskbarPlayer,
+    currentTrack?.id,
+    currentTrack?.title,
+    currentTrack?.artist,
+    activePalette.primary,
+    activePalette.secondary,
+  ]);
+
+  useEffect(() => {
+    const unlistenTb = listen<string>("awase://taskbar-action", (event) => {
+      if (event.payload === "prev") void handlePrev();
+      else if (event.payload === "next") void handleNext();
+      else if (event.payload === "toggle") void handleTogglePlay();
+      else if (event.payload === "focus") void api.showMainWindow().catch(() => {});
+    });
+    return () => {
+      unlistenTb.then((fn) => fn());
+    };
+  }, [handlePrev, handleNext, handleTogglePlay]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2805,11 +2860,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.1"
+        version="0.5.2"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.1" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.2" }));
         }}
       />
       <UpdateModal

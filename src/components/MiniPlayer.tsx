@@ -27,6 +27,8 @@ interface MiniPlayerProps {
   onExpand: () => void;
 }
 
+type GamingCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
 function fmtMiniDur(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(s / 60);
@@ -52,6 +54,24 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
   const [hovered, setHovered] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [altHeld, setAltHeld] = useState(false);
+  const [gamingMode, setGamingMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("awase_mini_gaming_mode") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [gamingCorner, setGamingCorner] = useState<GamingCorner>(() => {
+    try {
+      const v = localStorage.getItem("awase_mini_gaming_corner");
+      if (v === "top-left" || v === "top-right" || v === "bottom-left" || v === "bottom-right") {
+        return v;
+      }
+    } catch {}
+    return "top-left";
+  });
+  const wasGamingRef = useRef(false);
   const [showQueue, setShowQueue] = useState<boolean>(() => {
     try {
       return localStorage.getItem("awase_mini_show_queue") === "1";
@@ -166,25 +186,65 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   }, []);
 
   const edgeIntensity = telemetry.isPlaying ? 0.45 + telemetry.peak * 0.55 : 0.15;
-  const panelExpanded = settingsOpen || showQueue;
+  const panelExpanded = settingsOpen || (!gamingMode && showQueue);
 
   useEffect(() => {
+    if (gamingMode) {
+      wasGamingRef.current = true;
+      if (panelExpanded) {
+        api.setMiniPlayerSize(348, 316).catch(() => {});
+        api.setMiniPlayerIgnoreCursor(false).catch(() => {});
+      } else {
+        api.setMiniPlayerGamingMode(true, gamingCorner).catch(() => {});
+      }
+      return;
+    }
+    if (wasGamingRef.current) {
+      wasGamingRef.current = false;
+      api.setMiniPlayerGamingMode(false, gamingCorner).catch(() => {});
+    }
     api.setMiniPlayerSize(404, panelExpanded ? 316 : 78).catch(() => {});
-  }, [panelExpanded]);
+  }, [gamingMode, gamingCorner, panelExpanded]);
+
+  useEffect(() => {
+    if (!gamingMode || settingsOpen) {
+      setAltHeld(false);
+      return;
+    }
+    let active = true;
+    const id = window.setInterval(() => {
+      api
+        .pollGamingControls()
+        .then(([held, action]) => {
+          if (!active) return;
+          setAltHeld((prev) => (prev === held ? prev : held));
+          if (action === -1) onPrev();
+          else if (action === 1) onNext();
+          else if (action === 2) onTogglePlay();
+        })
+        .catch(() => {});
+    }, 120);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [gamingMode, settingsOpen, onPrev, onNext, onTogglePlay]);
 
   const upcomingTracks = queue.slice(queueIndex + 1, queueIndex + 20);
+  const showControls = gamingMode ? altHeld || settingsOpen : hovered || !telemetry.isPlaying || settingsOpen;
 
   return (
     <div
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className="relative h-screen w-screen bg-[#050507] text-white flex flex-col justify-between overflow-hidden select-none"
+      className="relative h-screen w-screen bg-[#050507] text-white flex flex-col justify-between overflow-hidden select-none transition-opacity duration-150"
       style={{
+        opacity: gamingMode && !altHeld && !settingsOpen ? 0.78 : 1,
         backgroundImage: `
           radial-gradient(circle at 14% 50%, ${coverPalette.glow}, transparent 52%),
           radial-gradient(circle at 88% 50%, ${coverPalette.secondary}26, transparent 52%)
         `,
-        boxShadow: `inset 0 0 0 1px rgba(255,255,255,0.12), inset 0 -2px 18px -2px ${coverPalette.primary}${Math.round(
+        boxShadow: `inset 0 0 0 1px rgba(255,255,255,${gamingMode && altHeld ? "0.24" : "0.12"}), inset 0 -2px 18px -2px ${coverPalette.primary}${Math.round(
           edgeIntensity * 140
         )
           .toString(16)
@@ -200,13 +260,13 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       />
 
       <div
-        data-tauri-drag-region
-        className="h-[74px] shrink-0 flex items-center justify-between gap-2.5 px-3.5"
+        data-tauri-drag-region={!gamingMode || altHeld}
+        className={`${gamingMode && !panelExpanded ? "h-[54px] px-2.5 gap-2" : "h-[74px] px-3.5 gap-2.5"} shrink-0 flex items-center justify-between`}
       >
-        <div data-tauri-drag-region className="flex items-center gap-2.5 min-w-0 flex-1">
+        <div data-tauri-drag-region={!gamingMode || altHeld} className="flex items-center gap-2.5 min-w-0 flex-1">
           <div
-            data-tauri-drag-region
-            className="w-11 h-11 rounded-full overflow-hidden bg-[#121318] border border-white/[0.16] shrink-0 flex items-center justify-center transition-transform duration-300"
+            data-tauri-drag-region={!gamingMode || altHeld}
+            className={`${gamingMode && !panelExpanded ? "w-9 h-9" : "w-11 h-11"} rounded-full overflow-hidden bg-[#121318] border border-white/[0.16] shrink-0 flex items-center justify-center transition-transform duration-300`}
             style={{
               boxShadow: telemetry.isPlaying ? `0 0 20px -2px ${coverPalette.glow}` : "none",
               transform: telemetry.isPlaying ? `scale(${1 + telemetry.peak * 0.06})` : "scale(1)",
@@ -220,18 +280,18 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
                 className="w-full h-full object-cover pointer-events-none"
               />
             ) : (
-              <SourceIcon source={meta.id} size={18} />
+              <SourceIcon source={meta.id} size={gamingMode ? 15 : 18} />
             )}
           </div>
-          <div data-tauri-drag-region className="min-w-0 flex-1">
+          <div data-tauri-drag-region={!gamingMode || altHeld} className="min-w-0 flex-1">
             <div
-              data-tauri-drag-region
+              data-tauri-drag-region={!gamingMode || altHeld}
               className="text-xs font-semibold text-white truncate leading-tight"
             >
               {currentTrack ? currentTrack.title : "Awase"}
             </div>
             <div
-              data-tauri-drag-region
+              data-tauri-drag-region={!gamingMode || altHeld}
               className="text-[11px] text-slate-300/85 truncate leading-tight mt-0.5"
             >
               {currentTrack
@@ -245,24 +305,29 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
 
         <div className="relative flex items-center shrink-0">
           <div
-            data-tauri-drag-region
-            className={`flex items-center px-1 transition-all duration-200 ${
-              hovered || !telemetry.isPlaying || settingsOpen
+            data-tauri-drag-region={!gamingMode || altHeld}
+            className={`flex items-center gap-1.5 px-1 transition-all duration-200 ${
+              showControls
                 ? "opacity-0 scale-90 pointer-events-none w-0 px-0 overflow-hidden"
                 : "opacity-100 scale-100"
             }`}
           >
-            <canvas ref={canvasRef} className="w-[72px] h-[26px] block pointer-events-none" />
+            {gamingMode && (
+              <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/[0.1] text-[9px] font-mono font-semibold tracking-wider text-white/60">
+                ALT
+              </span>
+            )}
+            <canvas ref={canvasRef} className={`${gamingMode ? "w-[48px] h-[22px]" : "w-[72px] h-[26px]"} block pointer-events-none`} />
           </div>
 
           <div
             className={`flex items-center gap-0.5 transition-all duration-200 ${
-              hovered || !telemetry.isPlaying || settingsOpen
+              showControls
                 ? "opacity-100 scale-100"
                 : "opacity-0 scale-90 pointer-events-none w-0 overflow-hidden"
             }`}
           >
-            {currentTrack && (
+            {currentTrack && !gamingMode && (
               <button
                 type="button"
                 onClick={() => onToggleLike(currentTrack.id)}
@@ -354,6 +419,73 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
             <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
               {isRu ? "Настройки мини-плеера" : "Mini Player Settings"}
             </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !gamingMode;
+              setGamingMode(next);
+              if (next) {
+                setSettingsOpen(false);
+                setShowQueue(false);
+              }
+              try {
+                localStorage.setItem("awase_mini_gaming_mode", next ? "1" : "0");
+              } catch {}
+            }}
+            className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.07] text-left cursor-pointer"
+          >
+            <div className="pr-2">
+              <div className="text-xs font-medium text-white">
+                {isRu ? "Игровой режим" : "Gaming Mode"}
+              </div>
+              <div className="text-[10.5px] text-white/45 leading-snug">
+                {isRu
+                  ? "В углу сквозь клики. Зажмите Alt для управления или Alt + ← / → / ↓"
+                  : "Click-through corner HUD. Hold Alt to click or Alt + ← / → / ↓"}
+              </div>
+            </div>
+            <span className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${gamingMode ? "bg-cyanpulse" : "bg-white/20"}`}>
+              <span className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${gamingMode ? "translate-x-3.5" : "translate-x-0"}`} />
+            </span>
+          </button>
+
+          <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] space-y-1.5">
+            <div className="text-[10.5px] font-medium text-white/60">
+              {isRu ? "Угол экрана для игрового режима" : "Gaming HUD Corner"}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { id: "top-left", ru: "↖ Сверху слева", en: "↖ Top Left" },
+                  { id: "top-right", ru: "↗ Сверху справа", en: "↗ Top Right" },
+                  { id: "bottom-left", ru: "↙ Снизу слева", en: "↙ Bottom Left" },
+                  { id: "bottom-right", ru: "↘ Снизу справа", en: "↘ Bottom Right" },
+                ] as const
+              ).map((c) => {
+                const active = gamingCorner === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setGamingCorner(c.id);
+                      try {
+                        localStorage.setItem("awase_mini_gaming_corner", c.id);
+                      } catch {}
+                    }}
+                    className={`px-2 py-1.5 rounded-lg text-[10.5px] font-medium border transition-colors cursor-pointer ${
+                      active
+                        ? "bg-white text-[#050507] border-white"
+                        : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-300"
+                    }`}
+                  >
+                    {isRu ? c.ru : c.en}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <button

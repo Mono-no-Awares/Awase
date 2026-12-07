@@ -7,6 +7,7 @@ mod local_scanner;
 mod lyrics;
 mod models;
 mod providers;
+mod taskbar_widget;
 
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -310,6 +311,10 @@ pub fn run() {
                     != Some("0"),
             );
 
+            let taskbar_widget = taskbar_widget::TaskbarWidgetManager::new(
+                app.handle().clone(),
+                Arc::clone(&engine),
+            );
             app.manage(AppState {
                 db,
                 engine,
@@ -318,6 +323,7 @@ pub fn run() {
                 play_seq: AtomicU64::new(0),
                 close_to_tray,
                 saved_window_rect: Mutex::new(None),
+                taskbar_widget,
             });
 
             if let Some(win) = app.get_webview_window("main") {
@@ -505,7 +511,10 @@ pub fn run() {
             commands::get_process_memory_mb,
             commands::trim_memory,
             commands::show_main_window,
-            commands::set_gaming_mode,
+            commands::set_mini_player_gaming_mode,
+            commands::poll_gaming_controls,
+            commands::set_taskbar_widget_config,
+            commands::update_taskbar_widget_track,
             commands::get_network_bypass_settings,
             commands::set_network_bypass_settings,
             commands::open_external_url,

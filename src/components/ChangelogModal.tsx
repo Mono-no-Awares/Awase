@@ -11,31 +11,31 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Статус «Слушает» в профилях Awase",
-    desc: "В шапке профиля отображается аккуратный статус текущего трека, если он не скрыт в настройках приватности (включён по умолчанию и работает без лишней нагрузки на сервер).",
+    title: "Игровой режим в мини-плеере",
+    desc: "Закрепляйте мини-плеер в любом углу экрана — он пропускает случайные клики и не перехватывает фокус в играх. Управляйте музыкой через Alt + ← / → / ↓ или просто зажав Alt.",
   },
   {
-    title: "Кроссплатформенный обмен плейлистами",
-    desc: "Любым плейлистом теперь можно поделиться одной ссылкой (/p/...) или кодом: получатель импортирует подборку с авто-подбором треков под свои подключённые сервисы.",
+    title: "Плеер на панели задач Windows",
+    desc: "Включается в настройках: лёгкий компактный виджет прямо на панели задач с обложкой, названием трека, живым визуализатором и кнопками переключения при наведении.",
   },
   {
-    title: "Защита лидерборда и патч безопасности",
-    desc: "Время прослушивания больше не засчитывается при выключенном звуке или громкости 0%, усилена серверная и клиентская валидация URL, протокола awase-cover и размеров изображений, а API профилей оптимизирован под высокий онлайн.",
+    title: "Новые фичи и оптимизация",
+    desc: "Поддержка «Слушает» в профилях, обмен плейлистами по короткой ссылке и максимальная экономия оперативной памяти.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Now Playing Status in Awase Profiles",
-    desc: "Profiles subtly display what the listener is currently playing right beneath their handle, with a default-on privacy toggle and zero database overhead.",
+    title: "Gaming Mode for Mini Player",
+    desc: "Pin the mini player to any corner of your screen with full click-through so it never gets in the way during games. Control playback anytime with Alt + ← / → / ↓ or by holding Alt.",
   },
   {
-    title: "Cross-Platform Shared Playlists",
-    desc: "Share any playlist with a single link (/p/...) or code — recipients automatically import and match tracks across their connected streaming services.",
+    title: "Windows Taskbar Player",
+    desc: "Optional ultra-light taskbar widget in Settings featuring live track info, cover accent colors, a smooth spectrum visualizer, and quick controls on hover.",
   },
   {
-    title: "Security Hardening & Anti-AFK Protection",
-    desc: "Playtime counters no longer accrue while muted or at zero volume, strict URL/protocol/size validation was added across IPC and awase-cover, and the Profiles API was tuned for 1000+ concurrent listeners.",
+    title: "Profiles, Playlists & Polish",
+    desc: "Now Playing status on profiles, one-click playlist sharing links, and continued focus on keeping RAM usage super low.",
   },
 ];
 

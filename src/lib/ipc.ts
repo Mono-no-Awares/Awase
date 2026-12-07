@@ -67,6 +67,23 @@ export const api = {
     invoke<void>("set_mini_player_ignore_cursor", { ignore }),
   setMiniPlayerSize: (width: number, height: number) =>
     invoke<void>("set_mini_player_size", { width, height }),
+  setMiniPlayerGamingMode: (enabled: boolean, corner: string) =>
+    invoke<void>("set_mini_player_gaming_mode", { enabled, corner }),
+  pollGamingControls: () => invoke<[boolean, number]>("poll_gaming_controls"),
+  setTaskbarWidgetConfig: (enabled: boolean, position: "left" | "right") =>
+    invoke<void>("set_taskbar_widget_config", { enabled, position }),
+  updateTaskbarWidgetTrack: (
+    title: string,
+    artist: string,
+    primaryRgb: [number, number, number],
+    secondaryRgb: [number, number, number]
+  ) =>
+    invoke<void>("update_taskbar_widget_track", {
+      title,
+      artist,
+      primaryRgb,
+      secondaryRgb,
+    }),
   isForegroundFullscreen: () => invoke<boolean>("is_foreground_fullscreen"),
   pollFullscreenArrowKeys: () => invoke<number>("poll_fullscreen_arrow_keys"),
   getAudioDevices: () => invoke<AudioDevice[]>("get_audio_devices"),

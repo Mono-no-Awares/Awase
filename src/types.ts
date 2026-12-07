@@ -125,6 +125,8 @@ export interface AppPreferences {
   profileAnthemAutoplay?: boolean;
   cacheAutoCleanDays?: number;
   closeToTray?: boolean;
+  taskbarPlayer?: boolean;
+  taskbarPlayerPosition?: "left" | "right";
   lastSeenVersion?: string;
   discordRpc: boolean;
   discordAppId: string;

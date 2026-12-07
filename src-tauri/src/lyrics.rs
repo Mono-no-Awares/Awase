@@ -268,7 +268,7 @@ async fn fetch_lrclib_get(
     let mut req = client
         .get("https://lrclib.net/api/get")
         .query(&[("artist_name", artist), ("track_name", title)])
-        .header("User-Agent", "Awase/0.3.0")
+        .header("User-Agent", concat!("Awase/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(8));
     if duration_ms > 0 {
         req = req.query(&[("duration", dur_sec.as_str())]);
@@ -280,7 +280,7 @@ async fn fetch_lrclib_get(
             let mut bp_req = bp
                 .get("https://lrclib.net/api/get")
                 .query(&[("artist_name", artist), ("track_name", title)])
-                .header("User-Agent", "Awase/0.3.0")
+                .header("User-Agent", concat!("Awase/", env!("CARGO_PKG_VERSION")))
                 .timeout(Duration::from_secs(8));
             if duration_ms > 0 {
                 bp_req = bp_req.query(&[("duration", dur_sec.as_str())]);
@@ -319,7 +319,7 @@ async fn fetch_lrclib_search(
     let resp = match client
         .get("https://lrclib.net/api/search")
         .query(&[("q", q.as_str())])
-        .header("User-Agent", "Awase/0.3.0")
+        .header("User-Agent", concat!("Awase/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(8))
         .send()
         .await
@@ -329,7 +329,7 @@ async fn fetch_lrclib_search(
             let bp = crate::providers::bypass_client(client);
             bp.get("https://lrclib.net/api/search")
                 .query(&[("q", q.as_str())])
-                .header("User-Agent", "Awase/0.3.0")
+                .header("User-Agent", concat!("Awase/", env!("CARGO_PKG_VERSION")))
                 .timeout(Duration::from_secs(8))
                 .send()
                 .await

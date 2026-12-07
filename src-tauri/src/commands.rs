@@ -25,6 +25,7 @@ pub struct AppState {
     pub play_seq: AtomicU64,
     pub close_to_tray: AtomicBool,
     pub saved_window_rect: Mutex<Option<(i32, i32, u32, u32, bool)>>,
+    pub taskbar_widget: Arc<crate::taskbar_widget::TaskbarWidgetManager>,
 }
 
 #[tauri::command]
@@ -542,6 +543,7 @@ pub fn set_mini_player_mode(
         }
         let _ = win.set_always_on_top(true);
     } else {
+        set_window_noactivate(&win, false);
         let _ = win.set_ignore_cursor_events(false);
         let _ = win.set_always_on_top(false);
         let _ = win.set_min_size(Some(tauri::LogicalSize::new(960.0, 620.0)));
@@ -605,16 +607,194 @@ pub fn set_mini_player_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(),
     Ok(())
 }
 
+fn set_window_noactivate(win: &tauri::WebviewWindow, enable: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        extern "system" {
+            fn GetWindowLongPtrW(hwnd: isize, n_index: i32) -> isize;
+            fn SetWindowLongPtrW(hwnd: isize, n_index: i32, dw_new_long: isize) -> isize;
+            fn SetWindowPos(hwnd: isize, hwnd_insert_after: isize, x: i32, y: i32, cx: i32, cy: i32, u_flags: u32) -> i32;
+        }
+        const GWL_EXSTYLE: i32 = -20;
+        const WS_EX_NOACTIVATE: isize = 0x08000000;
+        const SWP_NOMOVE: u32 = 0x0002;
+        const SWP_NOSIZE: u32 = 0x0001;
+        const SWP_NOZORDER: u32 = 0x0004;
+        const SWP_NOACTIVATE: u32 = 0x0010;
+        const SWP_FRAMECHANGED: u32 = 0x0020;
+
+        if let Ok(hwnd) = win.hwnd() {
+            unsafe {
+                let h = hwnd.0 as isize;
+                let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+                let next = if enable {
+                    ex | WS_EX_NOACTIVATE
+                } else {
+                    ex & !WS_EX_NOACTIVATE
+                };
+                if next != ex {
+                    SetWindowLongPtrW(h, GWL_EXSTYLE, next);
+                    SetWindowPos(h, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (win, enable);
+}
+
+#[cfg(target_os = "windows")]
+static GAMING_PREV_ALT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[tauri::command]
-pub fn set_mini_player_size(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.set_size(tauri::LogicalSize::new(width.max(240.0), height.max(68.0)));
+pub fn set_mini_player_gaming_mode(
+    app: AppHandle,
+    enabled: bool,
+    corner: String,
+) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+    #[cfg(target_os = "windows")]
+    GAMING_PREV_ALT.store(false, std::sync::atomic::Ordering::SeqCst);
+
+    if enabled {
+        set_window_noactivate(&win, true);
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(260.0, 52.0)));
+        let _ = win.set_size(tauri::LogicalSize::new(304.0, 58.0));
+        if let Ok(Some(mon)) = win.current_monitor() {
+            let scale = mon.scale_factor();
+            let mon_pos = mon.position();
+            let mon_size = mon.size();
+            let w_phys = (304.0 * scale) as i32;
+            let h_phys = (58.0 * scale) as i32;
+            let margin_x = (14.0 * scale) as i32;
+            let margin_top = (14.0 * scale) as i32;
+            let margin_bot = (56.0 * scale) as i32;
+            let (x, y) = match corner.as_str() {
+                "top-right" => (
+                    mon_pos.x + mon_size.width as i32 - w_phys - margin_x,
+                    mon_pos.y + margin_top,
+                ),
+                "bottom-left" => (
+                    mon_pos.x + margin_x,
+                    mon_pos.y + mon_size.height as i32 - h_phys - margin_bot,
+                ),
+                "bottom-right" => (
+                    mon_pos.x + mon_size.width as i32 - w_phys - margin_x,
+                    mon_pos.y + mon_size.height as i32 - h_phys - margin_bot,
+                ),
+                _ => (mon_pos.x + margin_x, mon_pos.y + margin_top),
+            };
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_ignore_cursor_events(true);
+    } else {
+        let _ = win.set_ignore_cursor_events(false);
+        set_window_noactivate(&win, false);
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(320.0, 68.0)));
+        let _ = win.set_size(tauri::LogicalSize::new(404.0, 78.0));
+        if let Ok(Some(mon)) = win.current_monitor() {
+            let scale = mon.scale_factor();
+            let mon_pos = mon.position();
+            let mon_size = mon.size();
+            let w_phys = (404.0 * scale) as i32;
+            let x = mon_pos.x + ((mon_size.width as i32 - w_phys) / 2).max(0);
+            let y = mon_pos.y + (14.0 * scale) as i32;
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+        let _ = win.set_always_on_top(true);
     }
     Ok(())
 }
 
 #[tauri::command]
-pub fn is_foreground_fullscreen() -> bool {
+pub fn poll_gaming_controls(app: AppHandle) -> (bool, i8) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static PREV_LEFT: AtomicBool = AtomicBool::new(false);
+        static PREV_RIGHT: AtomicBool = AtomicBool::new(false);
+        static PREV_DOWN: AtomicBool = AtomicBool::new(false);
+
+        extern "system" {
+            fn GetAsyncKeyState(v_key: i32) -> i16;
+        }
+        unsafe {
+            let alt_now = (GetAsyncKeyState(0x12) as u16 & 0x8000) != 0;
+            let prev_alt = GAMING_PREV_ALT.swap(alt_now, Ordering::Relaxed);
+            if alt_now != prev_alt {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.set_ignore_cursor_events(!alt_now);
+                }
+            }
+            if !alt_now {
+                PREV_LEFT.store(false, Ordering::Relaxed);
+                PREV_RIGHT.store(false, Ordering::Relaxed);
+                PREV_DOWN.store(false, Ordering::Relaxed);
+                return (false, 0);
+            }
+            let left_now = (GetAsyncKeyState(0x25) as u16 & 0x8000) != 0;
+            let right_now = (GetAsyncKeyState(0x27) as u16 & 0x8000) != 0;
+            let down_now = (GetAsyncKeyState(0x28) as u16 & 0x8000) != 0;
+            let left_edge = left_now && !PREV_LEFT.swap(left_now, Ordering::Relaxed);
+            let right_edge = right_now && !PREV_RIGHT.swap(right_now, Ordering::Relaxed);
+            let down_edge = down_now && !PREV_DOWN.swap(down_now, Ordering::Relaxed);
+            let action = if left_edge {
+                -1
+            } else if right_edge {
+                1
+            } else if down_edge {
+                2
+            } else {
+                0
+            };
+            return (true, action);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        (false, 0)
+    }
+}
+
+#[tauri::command]
+pub fn set_taskbar_widget_config(
+    state: State<'_, AppState>,
+    enabled: bool,
+    position: String,
+) -> Result<(), String> {
+    state.taskbar_widget.set_config(enabled, position);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn update_taskbar_widget_track(
+    state: State<'_, AppState>,
+    title: String,
+    artist: String,
+    primary_rgb: [u8; 3],
+    secondary_rgb: [u8; 3],
+) {
+    state.taskbar_widget.update_track(crate::taskbar_widget::TaskbarTrackInfo {
+        title,
+        artist,
+        primary_rgb,
+        secondary_rgb,
+    });
+}
+
+#[tauri::command]
+pub fn set_mini_player_size(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_size(tauri::LogicalSize::new(width.max(240.0), height.max(52.0)));
+    }
+    Ok(())
+}
+
+pub(crate) fn is_foreground_fullscreen_impl() -> bool {
     #[cfg(target_os = "windows")]
     {
         #[repr(C)]
@@ -677,6 +857,11 @@ pub fn is_foreground_fullscreen() -> bool {
     {
         false
     }
+}
+
+#[tauri::command]
+pub fn is_foreground_fullscreen() -> bool {
+    is_foreground_fullscreen_impl()
 }
 
 #[tauri::command]
@@ -1939,10 +2124,6 @@ pub fn trim_memory() {
 }
 
 #[tauri::command]
-pub fn set_gaming_mode(_enabled: bool) {
-}
-
-#[tauri::command]
 pub fn open_external_url(url: String) -> Result<(), String> {
     let parsed = url::Url::parse(url.trim()).map_err(|e| e.to_string())?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -2691,7 +2872,7 @@ pub async fn check_for_updates(state: State<'_, AppState>) -> Result<UpdateCheck
     let resp = state
         .http
         .get("https://api.github.com/repos/Mono-no-Awares/Awase/releases/latest")
-        .header("User-Agent", "Awase/0.1.0")
+        .header("User-Agent", concat!("Awase/", env!("CARGO_PKG_VERSION")))
         .send()
         .await
         .map_err(|e| e.to_string())?;

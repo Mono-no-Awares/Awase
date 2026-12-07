@@ -25,7 +25,6 @@ pub struct AppState {
     pub play_seq: AtomicU64,
     pub close_to_tray: AtomicBool,
     pub saved_window_rect: Mutex<Option<(i32, i32, u32, u32, bool)>>,
-    pub taskbar_widget: Arc<crate::taskbar_widget::TaskbarWidgetManager>,
 }
 
 #[tauri::command]
@@ -761,35 +760,6 @@ pub fn poll_gaming_controls(app: AppHandle) -> (bool, i8) {
 }
 
 #[tauri::command]
-pub fn set_taskbar_widget_config(
-    state: State<'_, AppState>,
-    enabled: bool,
-    position: String,
-) -> Result<(), String> {
-    state.taskbar_widget.set_config(enabled, position);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn update_taskbar_widget_track(
-    state: State<'_, AppState>,
-    title: String,
-    artist: String,
-    primary_rgb: [u8; 3],
-    secondary_rgb: [u8; 3],
-    cover_rgba: Option<Vec<u8>>,
-) {
-    let valid_cover = cover_rgba.filter(|v| v.len() == 4096);
-    state.taskbar_widget.update_track(crate::taskbar_widget::TaskbarTrackInfo {
-        title,
-        artist,
-        primary_rgb,
-        secondary_rgb,
-        cover_rgba: valid_cover,
-    });
-}
-
-#[tauri::command]
 pub fn set_mini_player_size(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.set_size(tauri::LogicalSize::new(width.max(240.0), height.max(52.0)));
@@ -797,7 +767,8 @@ pub fn set_mini_player_size(app: AppHandle, width: f64, height: f64) -> Result<(
     Ok(())
 }
 
-pub(crate) fn is_foreground_fullscreen_impl() -> bool {
+#[tauri::command]
+pub fn is_foreground_fullscreen() -> bool {
     #[cfg(target_os = "windows")]
     {
         #[repr(C)]
@@ -860,11 +831,6 @@ pub(crate) fn is_foreground_fullscreen_impl() -> bool {
     {
         false
     }
-}
-
-#[tauri::command]
-pub fn is_foreground_fullscreen() -> bool {
-    is_foreground_fullscreen_impl()
 }
 
 #[tauri::command]

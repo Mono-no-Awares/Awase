@@ -12,15 +12,15 @@ interface ChangelogModalProps {
 const ITEMS_RU = [
   {
     title: "Игровой режим в мини-плеере",
-    desc: "Закрепляйте мини-плеер в любом углу экрана — он пропускает случайные клики и не перехватывает фокус в играх. Управляйте музыкой через Alt + ← / → / ↓ или просто зажав Alt.",
+    desc: "Закрепляйте мини-плеер в любом углу экрана — он пропускает случайные клики и не мешает в играх. Управляйте музыкой через Alt + ← / → / ↓ или просто зажав Alt.",
   },
   {
-    title: "Плеер на панели задач Windows",
-    desc: "Включается в настройках: лёгкий компактный виджет прямо на панели задач с обложкой, названием трека, живым визуализатором и кнопками переключения при наведении.",
+    title: "Профили и обмен плейлистами",
+    desc: "В профилях появился аккуратный статус «Слушает», а любым плейлистом теперь можно поделиться по короткой ссылке с автоподбором треков у друзей.",
   },
   {
-    title: "Новые фичи и оптимизация",
-    desc: "Поддержка «Слушает» в профилях, обмен плейлистами по короткой ссылке и максимальная экономия оперативной памяти.",
+    title: "Порядок в настройках и фиксы",
+    desc: "Автовоспроизведение гимна перенесено в раздел «Звук», время в лидерборде больше не копится при выключенном звуке, а защита и стабильность заметно подтянуты.",
   },
 ];
 
@@ -30,12 +30,12 @@ const ITEMS_EN = [
     desc: "Pin the mini player to any corner of your screen with full click-through so it never gets in the way during games. Control playback anytime with Alt + ← / → / ↓ or by holding Alt.",
   },
   {
-    title: "Windows Taskbar Player",
-    desc: "Optional ultra-light taskbar widget in Settings featuring live track info, cover accent colors, a smooth spectrum visualizer, and quick controls on hover.",
+    title: "Now Playing & Shareable Playlists",
+    desc: "Profiles now show what you're currently listening to, and you can share any playlist with a single link that automatically matches tracks on your friends' connected services.",
   },
   {
-    title: "Profiles, Playlists & Polish",
-    desc: "Now Playing status on profiles, one-click playlist sharing links, and continued focus on keeping RAM usage super low.",
+    title: "Settings Polish & Security Fixes",
+    desc: "Moved profile anthem autoplay to Sound settings, stopped counting muted playback toward the leaderboard, and tightened overall stability and security.",
   },
 ];
 

@@ -3358,7 +3358,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         {activeTab === "services" && (
           <div key="tab-services" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-[awaseViewEnter_220ms_cubic-bezier(0.22,1,0.36,1)_both]">
             {heroSources.length === 0 ? (
-              <div className="sm:col-span-2 lg:col-span-3 rounded-3xl border border-white/[0.07] bg-black/35 p-10 text-center space-y-3">
+              <div className="sm:col-span-2 lg:col-span-3 rounded-3xl awase-card p-10 text-center space-y-3">
                 <div className="text-sm text-slate-400">
                   {viewingRemote
                     ? isRu
@@ -3384,7 +3384,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 return (
                   <div
                     key={src}
-                    className="rounded-2xl border border-white/[0.08] bg-black/45 p-4 flex items-center justify-between gap-3"
+                    className="rounded-2xl awase-card awase-card-hover p-4 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center shrink-0">

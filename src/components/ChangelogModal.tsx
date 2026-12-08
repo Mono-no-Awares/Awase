@@ -12,22 +12,22 @@ interface ChangelogModalProps {
 const ITEMS_RU = [
   {
     title: "4 полноценные темы оформления",
-    desc: "Выбирайте между чистым OLED, «Жидким стеклом» с парящими панелями и системным размытием Windows, дышащей обложкой на весь фон или светлой темой с воздушными белыми карточками — оформление меняется по всему приложению.",
+    desc: "По умолчанию включена «Живая обложка» с дышащим фоном трека. Также доступны «Жидкое стекло» с парящими панелями, преломлением света и системным размытием Windows, чистый OLED и новая «Аниме» тема с мягким свечением — оформление единообразно меняется во всех окнах, выпадающих списках и на экране текста.",
   },
   {
-    title: "Улучшенные настройки и стабильный мини-плеер",
-    desc: "Удобная верхняя панель вкладок со статусами, галерея тем с живыми мини-превью, отдельная вкладка для Discord RPC и исправленное переключение мини-плеера без зависаний.",
+    title: "Исправленный мини-плеер и плавные детали",
+    desc: "Исправлен запуск мини-плеера, добавлено плавное раскрытие списка плейлистов в боковой панели, лёгкий 3D-параллакс логотипа без мерцания, удобные верхние вкладки настроек и отдельная вкладка для Discord RPC.",
   },
 ];
 
 const ITEMS_EN = [
   {
     title: "4 Distinct Full-App Themes",
-    desc: "Switch between OLED Obsidian, floating Liquid Glass with real Windows blur, breathing Ambient Cover across the whole backdrop, or crisp Porcelain Light — every view, drawer, and card updates consistently.",
+    desc: "Ambient Cover is now enabled by default with a breathing album backdrop. You can also switch to Liquid Glass with refractive floating panels and real Windows blur, pure OLED Obsidian, or the new Anime theme with soft neon glow — consistently applied across every drawer, menu, and lyrics view.",
   },
   {
-    title: "Refined Settings & Smoother Mini Player",
-    desc: "Clean top navigation tabs with quick status badges, an interactive theme gallery with live mini-previews, a dedicated Discord RPC tab, and rock-solid Mini Player transitions.",
+    title: "Fixed Mini Player & Smoother Details",
+    desc: "Fixed the Mini Player startup state, added smooth expand/collapse animation for sidebar playlists, added subtle flicker-free 3D parallax to the top-left Awase emblem, and refined Settings with top tabs and a dedicated Discord RPC tab.",
   },
 ];
 

@@ -41,46 +41,51 @@ export const AwaseLogoClassic: React.FC<IconProps> = ({ className = "", size = 2
   </svg>
 );
 
-export const AwaseLogo: React.FC<IconProps> = ({ className = "", size = 28 }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 36 36"
-    fill="none"
-    shapeRendering="geometricPrecision"
-    className={className}
-  >
-    <defs>
-      <linearGradient id="awaseBg" x1="4" y1="3" x2="32" y2="33" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#1B1829" />
-        <stop offset="100%" stopColor="#0D0E14" />
-      </linearGradient>
-      <linearGradient id="awaseWing" x1="18" y1="7" x2="27" y2="27" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#DDD6FE" />
-        <stop offset="100%" stopColor="#A78BFA" />
-      </linearGradient>
-    </defs>
-    <rect
-      x="1.5"
-      y="1.5"
-      width="33"
-      height="33"
-      rx="9.5"
-      fill="url(#awaseBg)"
-      stroke="rgba(196,181,253,0.28)"
-      strokeWidth="1.2"
-    />
-    <path
-      d="M18 7.2L8.8 27H13.1L18 15.6V7.2Z"
-      fill="#FFFFFF"
-    />
-    <path
-      d="M18 7.2L27.2 27H22.9L18 15.6V7.2Z"
-      fill="url(#awaseWing)"
-    />
-    <rect x="12.6" y="20.4" width="10.8" height="2.5" rx="1.25" fill="#F8FAFC" />
-  </svg>
-);
+export const AwaseLogo: React.FC<IconProps> = ({ className = "", size = 28 }) => {
+  const uid = React.useId().replace(/:/g, "");
+  const bgId = `awaseBg-${uid}`;
+  const wingId = `awaseWing-${uid}`;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 36 36"
+      fill="none"
+      shapeRendering="geometricPrecision"
+      className={className}
+    >
+      <defs>
+        <linearGradient id={bgId} x1="4" y1="3" x2="32" y2="33" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1B1829" />
+          <stop offset="100%" stopColor="#0D0E14" />
+        </linearGradient>
+        <linearGradient id={wingId} x1="18" y1="7" x2="27" y2="27" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#EDE9FE" />
+          <stop offset="100%" stopColor="#A78BFA" />
+        </linearGradient>
+      </defs>
+      <rect
+        x="1.5"
+        y="1.5"
+        width="33"
+        height="33"
+        rx="9.5"
+        fill={`url(#${bgId})`}
+        stroke="rgba(221,214,254,0.28)"
+        strokeWidth="1.15"
+      />
+      <path
+        d="M18 7.2L8.8 27H13.1L18 15.6V7.2Z"
+        fill="#F8FAFC"
+      />
+      <path
+        d="M18 7.2L27.2 27H22.9L18 15.6V7.2Z"
+        fill={`url(#${wingId})`}
+      />
+      <rect x="12.6" y="20.4" width="10.8" height="2.5" rx="1.25" fill="#F8FAFC" />
+    </svg>
+  );
+};
 
 export const IconStage: React.FC<IconProps> = ({ className = "", size = 19 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" shapeRendering="geometricPrecision" className={className}>

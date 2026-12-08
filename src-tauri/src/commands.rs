@@ -522,6 +522,8 @@ pub fn set_mini_player_mode(
         .get_webview_window("main")
         .ok_or_else(|| "Main window not found".to_string())?;
     if enabled {
+        set_window_noactivate(&win, false);
+        let _ = win.set_ignore_cursor_events(false);
         apply_window_backdrop(&win, "obsidian");
         let is_max = win.is_maximized().unwrap_or(false);
         let pos = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((120, 120));
@@ -542,6 +544,8 @@ pub fn set_mini_player_mode(
             let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
         }
         let _ = win.set_always_on_top(true);
+        let _ = win.show();
+        let _ = win.set_focus();
     } else {
         set_window_noactivate(&win, false);
         let _ = win.set_ignore_cursor_events(false);
@@ -563,13 +567,14 @@ pub fn set_mini_player_mode(
             .flatten()
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
             .and_then(|v| v.get("appTheme").and_then(|t| t.as_str()).map(|s| s.to_string()))
-            .unwrap_or_else(|| "obsidian".to_string());
-        let backdrop_mode = match saved_theme.as_str() {
-            "frosted" => "acrylic",
-            "daylight" => "daylight",
-            _ => "obsidian",
+            .unwrap_or_else(|| "aura".to_string());
+        let backdrop_mode = if saved_theme == "frosted" {
+            "acrylic"
+        } else {
+            "obsidian"
         };
         apply_window_backdrop(&win, backdrop_mode);
+        let _ = win.set_focus();
     }
     Ok(())
 }
@@ -3903,11 +3908,7 @@ pub fn apply_window_backdrop(win: &tauri::WebviewWindow, mode: &str) {
         if is_acrylic {
             let _ = win.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
         } else {
-            let color = match mode {
-                "daylight" => tauri::window::Color(243, 244, 247, 255),
-                _ => tauri::window::Color(5, 5, 7, 255),
-            };
-            let _ = win.set_background_color(Some(color));
+            let _ = win.set_background_color(Some(tauri::window::Color(5, 5, 7, 255)));
         }
 
         unsafe {
@@ -3948,7 +3949,7 @@ pub fn apply_window_backdrop(win: &tauri::WebviewWindow, mode: &str) {
             };
 
             if let Some(f) = dwm_set_attr {
-                let dark: u32 = if mode == "daylight" { 0 } else { 1 };
+                let dark: u32 = 1;
                 let _ = f(h, 20, &dark as *const u32 as *const std::ffi::c_void, 4);
             }
 
@@ -3975,7 +3976,7 @@ pub fn apply_window_backdrop(win: &tauri::WebviewWindow, mode: &str) {
                         let mut policy = AccentPolicy {
                             accent_state: 4,
                             accent_flags: 2,
-                            gradient_color: 0x550C0908,
+                            gradient_color: 0x3310121A,
                             animation_id: 0,
                         };
                         let mut data = WindowCompositionAttribData {
@@ -4004,15 +4005,6 @@ pub fn apply_window_backdrop(win: &tauri::WebviewWindow, mode: &str) {
                         cb_data: std::mem::size_of::<AccentPolicy>(),
                     };
                     let _ = wca(h, &mut data);
-                }
-                if let Some(ext) = dwm_extend {
-                    let margins = Margins {
-                        cx_left_width: 0,
-                        cx_right_width: 0,
-                        cy_top_height: 0,
-                        cy_bottom_height: 0,
-                    };
-                    let _ = ext(h, &margins);
                 }
             }
         }

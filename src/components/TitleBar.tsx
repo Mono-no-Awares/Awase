@@ -58,6 +58,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   const [searchOpen, setSearchOpen] = useState(false);
   const [profileHits, setProfileHits] = useState<ProfileSearchHit[]>([]);
   const [profileSearchBusy, setProfileSearchBusy] = useState(false);
+  const [logoTilt, setLogoTilt] = useState({ rx: 0, ry: 0, hover: false });
   const t = TRANSLATIONS[language];
 
   const expanded = searchOpen || searchQuery.length > 0;
@@ -139,11 +140,60 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       onDoubleClick={handleHeaderDoubleClick}
       className="h-14 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center px-4 border-b awase-chrome awase-topbar z-40"
     >
-      <div data-tauri-drag-region className="flex items-center gap-2.5">
-        <AwaseLogo size={26} />
-        <span className="font-display font-semibold tracking-wide text-base text-white">
-          Awase
-        </span>
+      <div data-tauri-drag-region className="flex items-center">
+        <div
+          data-tauri-drag-region
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1) - 0.5) * 2;
+            const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1) - 0.5) * 2;
+            setLogoTilt({
+              rx: -ny * 10,
+              ry: nx * 12,
+              hover: true,
+            });
+          }}
+          onMouseLeave={() => setLogoTilt({ rx: 0, ry: 0, hover: false })}
+          className="relative flex items-center gap-2.5 px-1.5 py-1 rounded-xl transform-gpu will-change-transform"
+          style={{
+            transform: `perspective(260px) rotateX(${logoTilt.rx.toFixed(2)}deg) rotateY(${logoTilt.ry.toFixed(2)}deg)`,
+            transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+        >
+          <div
+            data-tauri-drag-region
+            className="relative flex items-center justify-center shrink-0"
+            style={{
+              transform: logoTilt.hover
+                ? `translate3d(${(logoTilt.ry * 0.16).toFixed(2)}px, ${(-logoTilt.rx * 0.16).toFixed(2)}px, 8px)`
+                : "translate3d(0, 0, 0)",
+              transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            <span
+              className={`pointer-events-none absolute -inset-1.5 rounded-full blur-md transition-opacity duration-300 ${
+                logoTilt.hover ? "opacity-75" : "opacity-25"
+              }`}
+              style={{
+                background:
+                  "radial-gradient(circle, rgb(var(--awase-accent2-rgb) / 0.55), transparent 72%)",
+              }}
+            />
+            <AwaseLogo size={26} className="relative z-10 pointer-events-none" />
+          </div>
+          <span
+            data-tauri-drag-region
+            className="font-display font-semibold tracking-wide text-base text-white/95 pointer-events-none"
+            style={{
+              transform: logoTilt.hover
+                ? `translate3d(${(logoTilt.ry * 0.08).toFixed(2)}px, ${(-logoTilt.rx * 0.08).toFixed(2)}px, 4px)`
+                : "translate3d(0, 0, 0)",
+              transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            Awase
+          </span>
+        </div>
       </div>
 
       <form

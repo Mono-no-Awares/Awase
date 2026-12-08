@@ -72,6 +72,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
     return "top-left";
   });
   const wasGamingRef = useRef(false);
+  const miniMountedRef = useRef(false);
   const [showQueue, setShowQueue] = useState<boolean>(() => {
     try {
       return localStorage.getItem("awase_mini_show_queue") === "1";
@@ -191,6 +192,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   useEffect(() => {
     if (gamingMode) {
       wasGamingRef.current = true;
+      miniMountedRef.current = true;
       if (panelExpanded) {
         api.setMiniPlayerSize(348, 316).catch(() => {});
         api.setMiniPlayerIgnoreCursor(false).catch(() => {});
@@ -201,7 +203,17 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
     }
     if (wasGamingRef.current) {
       wasGamingRef.current = false;
+      miniMountedRef.current = true;
       api.setMiniPlayerGamingMode(false, gamingCorner).catch(() => {});
+      api.setMiniPlayerSize(404, panelExpanded ? 316 : 78).catch(() => {});
+      return;
+    }
+    if (!miniMountedRef.current) {
+      miniMountedRef.current = true;
+      if (panelExpanded) {
+        api.setMiniPlayerSize(404, 316).catch(() => {});
+      }
+      return;
     }
     api.setMiniPlayerSize(404, panelExpanded ? 316 : 78).catch(() => {});
   }, [gamingMode, gamingCorner, panelExpanded]);

@@ -359,12 +359,12 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
           ref={menusRef}
           className="relative flex items-center gap-2"
         >
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             {currentTrack && onShareCard && (
               <button
                 type="button"
                 onClick={onShareCard}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white/60 hover:text-white hover:bg-white/[0.08] transition-all duration-200 active:scale-95 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full awase-glass border text-xs font-medium text-white/75 hover:text-white transition-all duration-200 active:scale-95 cursor-pointer"
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="3" y="3" width="18" height="18" rx="4" />
@@ -377,14 +377,14 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             <button
               type="button"
               onClick={onOpenLyrics}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white/60 hover:text-white hover:bg-white/[0.08] transition-all duration-200 active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full awase-glass border text-xs font-medium text-white/75 hover:text-white transition-all duration-200 active:scale-95 cursor-pointer"
             >
               <IconLyrics size={14} className="opacity-75" />
               <span>{language === "ru" ? "Текст" : "Lyrics"}</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <div className="relative">
               <button
                 type="button"
@@ -397,10 +397,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                       }
                     : undefined
                 }
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full awase-glass border text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
                   activeWave || openMenu === "wave"
-                    ? "bg-white/[0.1] text-white"
-                    : "text-white/60 hover:text-white hover:bg-white/[0.08]"
+                    ? "text-white border-[var(--awase-border-strong)]"
+                    : "text-white/75 hover:text-white"
                 }`}
               >
                 {waveLoading ? (
@@ -421,7 +421,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               </button>
 
             {openMenu === "wave" && (
-              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[184px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-[14px] awase-popover ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-1">
+              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[184px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-[14px] awase-popover p-1.5 z-50 space-y-1">
                 <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
                   {language === "ru" ? "Моя волна" : "My Wave"}
                 </div>
@@ -476,10 +476,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             <button
               type="button"
               onClick={() => setOpenMenu((m) => (m === "style" ? null : "style"))}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full awase-glass border text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
                 openMenu === "style"
-                  ? "bg-white/[0.1] text-white"
-                  : "text-white/60 hover:text-white hover:bg-white/[0.08]"
+                  ? "text-white border-[var(--awase-border-strong)]"
+                  : "text-white/75 hover:text-white"
               }`}
             >
               <IconSparkles size={14} className="opacity-75" />
@@ -491,7 +491,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             </button>
 
             {openMenu === "style" && (
-              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[200px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-2xl awase-popover ring-1 ring-white/[0.04] shadow-[0_22px_56px_rgba(0,0,0,0.88)] p-1.5 z-50 space-y-0.5">
+              <div className="awase-menu-pop absolute right-0 mt-2.5 w-max min-w-[200px] max-h-[calc(100vh-190px)] overflow-y-auto awase-scroll rounded-2xl awase-popover p-1.5 z-50 space-y-0.5">
                 <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/90">
                   {language === "ru" ? "Стиль визуализации" : "Visualizer Style"}
                 </div>
@@ -763,7 +763,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
                   </svg>
                 </button>
                 {openMenu === "playlist" && (
-                  <div className="awase-menu-pop absolute left-0 bottom-[calc(100%+46px)] w-64 rounded-2xl awase-popover shadow-[0_20px_50px_rgba(0,0,0,0.92)] p-2 z-50 space-y-1.5">
+                  <div className="awase-menu-pop absolute left-0 bottom-[calc(100%+46px)] w-64 rounded-2xl awase-popover p-2 z-50 space-y-1.5">
                     <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
                       {language === "ru" ? "Добавить в плейлист" : "Add to Playlist"}
                     </div>

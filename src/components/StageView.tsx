@@ -120,7 +120,7 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onSelectView("resonance")}
-                className="group inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-slate-200 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] backdrop-blur-md transition-all duration-200 active:scale-[0.98] cursor-pointer"
+                className="group inline-flex items-center gap-2 px-4 py-2 rounded-full awase-glass border text-xs sm:text-sm font-medium text-slate-100 hover:text-white transition-all duration-200 active:scale-[0.98] cursor-pointer"
               >
                 <IconResonance size={15} className="text-slate-300 group-hover:text-white transition-colors" />
                 <span>{t.openWave}</span>
@@ -200,10 +200,10 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
                     onSelectView("sources");
                   }
                 }}
-                className={`group relative rounded-xl px-3 py-2.5 text-left flex items-center gap-2.5 transition-all duration-200 cursor-pointer border ${
+                className={`group relative rounded-xl px-3 py-2.5 text-left flex items-center gap-2.5 awase-card awase-card-hover transition-all duration-200 cursor-pointer ${
                   connected
-                    ? "bg-white/[0.035] hover:bg-white/[0.065] border-white/[0.09] hover:border-white/[0.16]"
-                    : "bg-white/[0.015] hover:bg-white/[0.04] border-white/[0.05] opacity-55 hover:opacity-100"
+                    ? ""
+                    : "opacity-60 hover:opacity-100"
                 }`}
               >
                 <span

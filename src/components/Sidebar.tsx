@@ -267,8 +267,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           </div>
         </div>
 
-        {playlistsOpen && (
-          <>
+        <div
+          className={`flex-1 min-h-0 grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            playlistsOpen
+              ? "grid-rows-[1fr] opacity-100 mt-1"
+              : "grid-rows-[0fr] opacity-0 mt-0 pointer-events-none"
+          }`}
+        >
+          <div className="overflow-hidden min-h-0 flex flex-col">
             {creating && (
               <form onSubmit={handleSubmitPlaylist} className="mb-1.5 px-3 py-1 shrink-0 flex items-center gap-2.5">
                 <button
@@ -450,8 +456,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                   );
                 })}
             </div>
-          </>
-        )}
+          </div>
+        </div>
       </div>
 
       <div className="shrink-0 px-3 py-2 border-t border-white/[0.06] space-y-0.5">

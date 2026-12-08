@@ -24,6 +24,8 @@ import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import { CustomSelect } from "./CustomSelect";
 import { EqFader } from "./EqFader";
 import { EQ_PRESETS } from "./EqualizerPopover";
+import animeGirlCyan from "../assets/anime/girl-cyan.png";
+import animeGirlPink from "../assets/anime/girl-pink.png";
 import {
   AwaseLogo,
   IconCheck,
@@ -88,6 +90,24 @@ interface ThemePresetMeta {
 
 const THEME_PRESETS: ThemePresetMeta[] = [
   {
+    id: "aura",
+    nameRu: "Живая обложка",
+    nameEn: "Ambient Cover",
+    descRu: "Дышащая обложка трека на весь экран и мягкое стекло",
+    descEn: "Full-window breathing album aura with crystal cards",
+    badgeRu: "По умолчанию",
+    badgeEn: "Default",
+  },
+  {
+    id: "frosted",
+    nameRu: "Жидкое стекло",
+    nameEn: "Liquid Glass",
+    descRu: "Парящие линзы с преломлением света и блюром окон",
+    descEn: "Floating refractive glass panels with Windows blur",
+    badgeRu: "Преломление",
+    badgeEn: "Refractive",
+  },
+  {
     id: "obsidian",
     nameRu: "OLED Обсидиан",
     nameEn: "OLED Obsidian",
@@ -95,35 +115,17 @@ const THEME_PRESETS: ThemePresetMeta[] = [
     descEn: "Pure black OLED canvas with high-contrast glass",
   },
   {
-    id: "frosted",
-    nameRu: "Жидкое стекло",
-    nameEn: "Liquid Glass",
-    descRu: "Парящие панели и живое размытие окон Windows",
-    descEn: "Floating glass panels with real Windows acrylic blur",
-    badgeRu: "Блюр окна",
-    badgeEn: "Window Blur",
-  },
-  {
-    id: "aura",
-    nameRu: "Живая обложка",
-    nameEn: "Ambient Cover",
-    descRu: "Дышащая обложка трека на весь экран и мягкое стекло",
-    descEn: "Full-window breathing album aura with crystal cards",
-    badgeRu: "Динамика",
-    badgeEn: "Dynamic",
-  },
-  {
-    id: "daylight",
-    nameRu: "Светлый минимализм",
-    nameEn: "Porcelain Light",
-    descRu: "Светлое воздушное пространство с объёмными белыми карточками",
-    descEn: "Bright porcelain canvas with clean white elevated cards",
-    badgeRu: "Светлая",
-    badgeEn: "Light",
+    id: "anime",
+    nameRu: "Аниме",
+    nameEn: "Anime",
+    descRu: "Неоновая пастель с героями и мягким свечением",
+    descEn: "Soft pastel glow with stylized anime backdrop",
+    badgeRu: "Аниме",
+    badgeEn: "Anime",
   },
 ];
 
-const VALID_THEMES = new Set<string>(["obsidian", "frosted", "aura", "daylight"]);
+const VALID_THEMES = new Set<string>(["obsidian", "frosted", "aura", "anime"]);
 
 const SettingSwitch: React.FC<{
   checked: boolean;
@@ -171,30 +173,48 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
     return (
       <div
         data-surface="dark"
-        className="relative h-24 rounded-xl overflow-hidden border border-white/[0.2] p-2 flex flex-col gap-1.5"
+        className="relative h-24 rounded-xl overflow-hidden border border-white/[0.3] p-2 flex flex-col gap-1.5"
         style={{
           background:
-            "linear-gradient(135deg, rgba(56, 189, 248, 0.36), rgba(167, 139, 250, 0.32) 52%, rgba(244, 114, 182, 0.28))",
+            "linear-gradient(135deg, rgba(56, 189, 248, 0.34), rgba(167, 139, 250, 0.3) 50%, rgba(244, 114, 182, 0.26))",
         }}
       >
-        <div className="relative z-10 flex items-center justify-between px-1.5 py-1 rounded-lg bg-white/[0.14] border border-white/[0.22] backdrop-blur-md shadow-sm">
+        <div
+          className="relative z-10 flex items-center justify-between px-1.5 py-1 rounded-lg border border-white/[0.38] backdrop-blur-md"
+          style={{
+            background: "linear-gradient(135deg, rgba(255,255,255,0.22), rgba(255,255,255,0.06))",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.45), -1px 0 6px rgba(56,189,248,0.28)",
+          }}
+        >
           <div className="flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-white/85" />
-            <span className="w-8 h-1 rounded-full bg-white/55" />
+            <span className="w-1.5 h-1.5 rounded-full bg-white/90" />
+            <span className="w-8 h-1 rounded-full bg-white/65" />
           </div>
-          <span className="w-6 h-1 rounded-full bg-white/35" />
+          <span className="w-6 h-1 rounded-full bg-white/45" />
         </div>
         <div className="relative z-10 flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div className="rounded-lg bg-white/[0.12] border border-white/[0.2] p-1 space-y-1 backdrop-blur-md shadow-sm">
-            <div className="w-full h-1.5 rounded bg-white/80" />
-            <div className="w-3/4 h-1 rounded bg-white/35" />
-            <div className="w-2/3 h-1 rounded bg-white/25" />
+          <div
+            className="rounded-lg border border-white/[0.32] p-1 space-y-1 backdrop-blur-md"
+            style={{
+              background: "linear-gradient(155deg, rgba(255,255,255,0.18), rgba(255,255,255,0.05))",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.38)",
+            }}
+          >
+            <div className="w-full h-1.5 rounded bg-white/85" />
+            <div className="w-3/4 h-1 rounded bg-white/45" />
+            <div className="w-2/3 h-1 rounded bg-white/30" />
           </div>
-          <div className="rounded-lg bg-white/[0.12] border border-white/[0.22] p-1.5 flex flex-col justify-between backdrop-blur-md shadow-sm">
-            <div className="w-1/2 h-1.5 rounded bg-white/65" />
+          <div
+            className="rounded-lg border border-white/[0.34] p-1.5 flex flex-col justify-between backdrop-blur-md"
+            style={{
+              background: "linear-gradient(145deg, rgba(255,255,255,0.2), rgba(255,255,255,0.06))",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.42), 1px 0 8px rgba(244,114,182,0.24)",
+            }}
+          >
+            <div className="w-1/2 h-1.5 rounded bg-white/75" />
             <div className="grid grid-cols-2 gap-1">
-              <div className="h-4 rounded bg-white/[0.14] border border-white/[0.2]" />
-              <div className="h-4 rounded bg-white/[0.14] border border-white/[0.2]" />
+              <div className="h-4 rounded bg-white/[0.18] border border-white/[0.28]" />
+              <div className="h-4 rounded bg-white/[0.18] border border-white/[0.28]" />
             </div>
           </div>
         </div>
@@ -238,48 +258,42 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
     );
   }
 
-  if (themeId === "daylight") {
+  if (themeId === "anime") {
     return (
       <div
         data-surface="dark"
-        className="relative h-24 rounded-xl overflow-hidden border p-2 flex flex-col gap-1.5"
+        className="relative h-24 rounded-xl overflow-hidden border border-pink-300/30 p-2 flex flex-col gap-1.5 bg-[#0B0814]"
         style={{
-          backgroundColor: "#F3F4F7",
-          borderColor: "rgba(15, 23, 42, 0.14)",
+          backgroundImage:
+            "radial-gradient(circle at 20% 24%, rgba(56, 189, 248, 0.28), transparent 55%), radial-gradient(circle at 80% 78%, rgba(244, 114, 182, 0.34), transparent 58%)",
         }}
       >
-        <div
-          className="flex items-center justify-between px-1.5 py-1 rounded-md border"
-          style={{
-            backgroundColor: "#FFFFFF",
-            borderColor: "rgba(15, 23, 42, 0.08)",
-          }}
-        >
-          <span className="w-9 h-1 rounded-full" style={{ backgroundColor: "#0F172A" }} />
-          <span className="w-5 h-1 rounded-full" style={{ backgroundColor: "#CBD5E1" }} />
+        <img
+          src={animeGirlCyan}
+          alt=""
+          className="pointer-events-none absolute left-1 bottom-0 h-16 w-auto object-contain opacity-65"
+          style={{ filter: "drop-shadow(0 0 6px rgba(56, 189, 248, 0.7))" }}
+        />
+        <img
+          src={animeGirlPink}
+          alt=""
+          className="pointer-events-none absolute right-1 bottom-0 h-20 w-auto object-contain opacity-75"
+          style={{ filter: "drop-shadow(0 0 6px rgba(244, 114, 182, 0.75))" }}
+        />
+        <div className="relative z-10 flex items-center justify-between px-1.5 py-1 rounded-md bg-[#120D1F]/70 border border-pink-300/25 backdrop-blur-sm">
+          <span className="w-9 h-1 rounded-full bg-pink-200/80" />
+          <span className="w-5 h-1 rounded-full bg-violet-200/45" />
         </div>
-        <div className="flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div
-            className="rounded-md border p-1 space-y-1"
-            style={{
-              backgroundColor: "#FFFFFF",
-              borderColor: "rgba(15, 23, 42, 0.08)",
-            }}
-          >
-            <div className="w-full h-1.5 rounded" style={{ backgroundColor: "#7C3AED" }} />
-            <div className="w-3/4 h-1 rounded" style={{ backgroundColor: "#94A3B8" }} />
+        <div className="relative z-10 flex-1 grid grid-cols-[32%_1fr] gap-1.5">
+          <div className="rounded-md bg-[#120D1F]/65 border border-pink-300/20 p-1 space-y-1 backdrop-blur-sm">
+            <div className="w-full h-1.5 rounded bg-pink-400/90" />
+            <div className="w-3/4 h-1 rounded bg-white/40" />
           </div>
-          <div
-            className="rounded-md border p-1.5 flex flex-col justify-between shadow-sm"
-            style={{
-              backgroundColor: "#FFFFFF",
-              borderColor: "rgba(15, 23, 42, 0.08)",
-            }}
-          >
-            <div className="w-1/2 h-1.5 rounded" style={{ backgroundColor: "#0F172A" }} />
+          <div className="rounded-md bg-[#161026]/65 border border-pink-300/25 p-1.5 flex flex-col justify-between backdrop-blur-sm">
+            <div className="w-1/2 h-1.5 rounded bg-white/80" />
             <div className="grid grid-cols-2 gap-1">
-              <div className="h-4 rounded" style={{ backgroundColor: "#F1F5F9" }} />
-              <div className="h-4 rounded" style={{ backgroundColor: "#F1F5F9" }} />
+              <div className="h-4 rounded bg-pink-400/15 border border-pink-300/25" />
+              <div className="h-4 rounded bg-violet-400/15 border border-violet-300/25" />
             </div>
           </div>
         </div>
@@ -413,10 +427,10 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const t = TRANSLATIONS[preferences.language];
   const getStatus = (src: SourceKind) => statuses.find((s) => s.source === src);
   const connectedCount = statuses.filter((s) => s.connected).length;
-  const rawAppTheme = preferences.appTheme ?? "obsidian";
+  const rawAppTheme = preferences.appTheme ?? "aura";
   const activeAppTheme: AppTheme = (VALID_THEMES.has(rawAppTheme)
     ? rawAppTheme
-    : "obsidian") as AppTheme;
+    : "aura") as AppTheme;
 
   const toggleExpand = (src: SourceKind) => {
     setExpanded((prev) => (prev === src ? null : src));

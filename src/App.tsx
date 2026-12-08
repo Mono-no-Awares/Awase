@@ -46,6 +46,9 @@ import { QueueDrawer } from "./components/QueueDrawer";
 import { EqualizerPopover } from "./components/EqualizerPopover";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { PlayerDock } from "./components/PlayerDock";
+import animeGirlCyan from "./assets/anime/girl-cyan.png";
+import animeGirlPink from "./assets/anime/girl-pink.png";
+import animeGirlViolet from "./assets/anime/girl-violet.png";
 
 const INITIAL_TELEMETRY: AudioTelemetry = {
   isPlaying: false,
@@ -75,7 +78,7 @@ const DEFAULT_PREFS: AppPreferences = {
   bgColor: "#050507",
   coverAdaptiveTheme: true,
   themeMode: "static",
-  appTheme: "obsidian",
+  appTheme: "aura",
   motionStyle: "silk",
   shareCardEnabled: true,
   wrappedEnabled: true,
@@ -106,21 +109,7 @@ function hexToRgbTriplet(hex: string): string {
   return "226 232 240";
 }
 
-function darkenHexForLight(hex: string): string {
-  const clean = hex.replace("#", "").trim();
-  if (clean.length !== 6) return "#6D28D9";
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  if ([r, g, b].some(Number.isNaN)) return "#6D28D9";
-  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-  if (lum <= 138) return hex;
-  const scale = 128 / Math.max(lum, 1);
-  const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n * scale))).toString(16).padStart(2, "0");
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-}
-
-const VALID_THEMES = new Set(["obsidian", "frosted", "aura", "daylight"]);
+const VALID_THEMES = new Set(["obsidian", "frosted", "aura", "anime"]);
 
 const FONT_SIZE_MAP: Record<FontScale, string> = {
   sm: "14.5px",
@@ -817,19 +806,19 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(id);
   }, [currentTrack?.id]);
 
-  const rawTheme = preferences.appTheme ?? "obsidian";
-  const activeTheme = (VALID_THEMES.has(rawTheme) ? rawTheme : "obsidian") as
+  const rawTheme = preferences.appTheme ?? "aura";
+  const activeTheme = (VALID_THEMES.has(rawTheme) ? rawTheme : "aura") as
     | "obsidian"
     | "frosted"
     | "aura"
-    | "daylight";
+    | "anime";
 
   const STATIC_AWASE_PALETTE: CoverPalette =
-    activeTheme === "daylight"
+    activeTheme === "anime"
       ? {
-          primary: "#7C3AED",
-          secondary: "#4F46E5",
-          glow: "rgba(124, 58, 237, 0.24)",
+          primary: "#F472B6",
+          secondary: "#A78BFA",
+          glow: "rgba(244, 114, 182, 0.34)",
         }
       : {
           primary: "#C4B5FD",
@@ -840,18 +829,12 @@ export const App: React.FC = () => {
   const activePalette: CoverPalette =
     preferences.themeMode === "static"
       ? STATIC_AWASE_PALETTE
-      : activeTheme === "daylight"
-        ? {
-            primary: darkenHexForLight(coverPalette.primary),
-            secondary: darkenHexForLight(coverPalette.secondary),
-            glow: coverPalette.glow,
-          }
-        : coverPalette;
+      : coverPalette;
 
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
     if (!miniPlayerRef.current) {
-      const backdropMode = activeTheme === "frosted" ? "acrylic" : activeTheme;
+      const backdropMode = activeTheme === "frosted" ? "acrylic" : "obsidian";
       api.setWindowBackdrop(backdropMode).catch(() => {});
     }
   }, [activeTheme]);
@@ -863,16 +846,16 @@ export const App: React.FC = () => {
         ? STATIC_AWASE_PALETTE.primary
         : useCover
           ? activePalette.primary
-          : activeTheme === "daylight"
-            ? "#7C3AED"
+          : activeTheme === "anime"
+            ? "#F472B6"
             : "#E2E8F0";
     const activeAccent2 =
       preferences.themeMode === "static"
         ? STATIC_AWASE_PALETTE.secondary
         : useCover
           ? activePalette.secondary
-          : activeTheme === "daylight"
-            ? "#4F46E5"
+          : activeTheme === "anime"
+            ? "#A78BFA"
             : "#A78BFA";
     document.documentElement.style.setProperty("--awase-accent-rgb", hexToRgbTriplet(activeAccent));
     document.documentElement.style.setProperty("--awase-accent2-rgb", hexToRgbTriplet(activeAccent2));
@@ -1732,9 +1715,18 @@ export const App: React.FC = () => {
   }, [tracks]);
 
   const toggleMiniPlayer = useCallback(async (next: boolean) => {
+    if (next) {
+      setMiniPlayer(true);
+      try {
+        await api.setMiniPlayerMode(true);
+      } catch {
+        setMiniPlayer(false);
+      }
+      return;
+    }
     try {
-      await api.setMiniPlayerMode(next);
-      setMiniPlayer(next);
+      await api.setMiniPlayerMode(false);
+      setMiniPlayer(false);
     } catch {}
   }, []);
 
@@ -1749,6 +1741,11 @@ export const App: React.FC = () => {
       unlisten?.();
     };
   }, [toggleMiniPlayer]);
+
+  const auraCoverUrl = useMemo(
+    () => resolveCoverUrl(currentTrack?.coverUrl ?? null),
+    [currentTrack?.coverUrl]
+  );
 
   if (miniPlayer) {
     return (
@@ -1769,13 +1766,18 @@ export const App: React.FC = () => {
     );
   }
 
-  const auraCoverUrl = useMemo(
-    () => resolveCoverUrl(currentTrack?.coverUrl ?? null),
-    [currentTrack?.coverUrl]
-  );
-
   return (
     <div className="h-screen w-screen flex flex-col awase-app-shell overflow-hidden relative">
+      <svg width="0" height="0" className="fixed pointer-events-none" aria-hidden="true">
+        <defs>
+          <filter id="awase-liquid-refract" x="-8%" y="-8%" width="116%" height="116%" colorInterpolationFilters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.014 0.022" numOctaves="2" seed="7" result="noise" />
+            <feGaussianBlur in="noise" stdDeviation="2.5" result="smoothNoise" />
+            <feDisplacementMap in="SourceGraphic" in2="smoothNoise" scale="11" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </defs>
+      </svg>
+
       {activeTheme === "aura" && (
         <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
           {auraCoverUrl ? (
@@ -1797,6 +1799,64 @@ export const App: React.FC = () => {
             style={{
               background:
                 "radial-gradient(circle at 50% 35%, rgba(7, 7, 11, 0.25), rgba(7, 7, 11, 0.78) 88%)",
+            }}
+          />
+        </div>
+      )}
+
+      {activeTheme === "anime" && (
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.2), transparent 52%), radial-gradient(circle at 82% 24%, rgba(167, 139, 250, 0.22), transparent 54%), radial-gradient(circle at 65% 84%, rgba(244, 114, 182, 0.22), transparent 56%)",
+            }}
+          />
+          <img
+            src={animeGirlViolet}
+            alt=""
+            className="absolute right-[14%] top-[44px] h-[38vh] w-auto object-contain opacity-[0.26] awase-anime-float-slow select-none"
+            style={{
+              filter:
+                "drop-shadow(0 0 12px rgba(167, 139, 250, 0.7)) drop-shadow(0 0 32px rgba(139, 92, 246, 0.48)) blur(0.45px)",
+              WebkitMaskImage:
+                "radial-gradient(ellipse 84% 84% at 54% 48%, rgba(0,0,0,0.95) 45%, rgba(0,0,0,0.4) 76%, transparent 98%)",
+              maskImage:
+                "radial-gradient(ellipse 84% 84% at 54% 48%, rgba(0,0,0,0.95) 45%, rgba(0,0,0,0.4) 76%, transparent 98%)",
+            }}
+          />
+          <img
+            src={animeGirlCyan}
+            alt=""
+            className="absolute left-3 bottom-[76px] h-[46vh] w-auto object-contain opacity-[0.42] awase-anime-float select-none"
+            style={{
+              filter:
+                "drop-shadow(0 0 10px rgba(56, 189, 248, 0.75)) drop-shadow(0 0 28px rgba(56, 189, 248, 0.5)) blur(0.35px)",
+              WebkitMaskImage:
+                "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.72) 15%, rgba(0,0,0,0.96) 36%, rgba(0,0,0,0.96) 90%, transparent 100%)",
+              maskImage:
+                "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.72) 15%, rgba(0,0,0,0.96) 36%, rgba(0,0,0,0.96) 90%, transparent 100%)",
+            }}
+          />
+          <img
+            src={animeGirlPink}
+            alt=""
+            className="absolute right-4 bottom-[74px] h-[56vh] w-auto object-contain opacity-[0.46] awase-anime-float-alt select-none"
+            style={{
+              filter:
+                "drop-shadow(0 0 10px rgba(244, 114, 182, 0.78)) drop-shadow(0 0 30px rgba(244, 114, 182, 0.52)) blur(0.35px)",
+              WebkitMaskImage:
+                "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.76) 14%, rgba(0,0,0,0.96) 34%, rgba(0,0,0,0.96) 92%, transparent 100%)",
+              maskImage:
+                "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.76) 14%, rgba(0,0,0,0.96) 34%, rgba(0,0,0,0.96) 92%, transparent 100%)",
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 42%, rgba(11, 8, 20, 0.14), rgba(11, 8, 20, 0.72) 86%)",
             }}
           />
         </div>

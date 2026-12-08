@@ -332,7 +332,7 @@ pub fn run() {
                     .flatten()
                     .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
                     .and_then(|v| v.get("appTheme").and_then(|t| t.as_str()).map(|s| s.to_string()))
-                    .unwrap_or_else(|| "obsidian".to_string());
+                    .unwrap_or_else(|| "aura".to_string());
                 let backdrop_mode = if initial_theme == "frosted" {
                     "acrylic"
                 } else {

@@ -25,7 +25,7 @@ import { CustomSelect } from "./CustomSelect";
 import { EqFader } from "./EqFader";
 import { EQ_PRESETS } from "./EqualizerPopover";
 import animeGirlCyan from "../assets/anime/girl-cyan.png";
-import animeGirlPink from "../assets/anime/girl-pink.png";
+import animeGirlViolet from "../assets/anime/girl-violet.png";
 import {
   AwaseLogo,
   IconCheck,
@@ -99,33 +99,26 @@ const THEME_PRESETS: ThemePresetMeta[] = [
     badgeEn: "Default",
   },
   {
-    id: "frosted",
-    nameRu: "Жидкое стекло",
-    nameEn: "Liquid Glass",
-    descRu: "Парящие линзы с преломлением света и блюром окон",
-    descEn: "Floating refractive glass panels with Windows blur",
-    badgeRu: "Преломление",
-    badgeEn: "Refractive",
-  },
-  {
     id: "obsidian",
     nameRu: "OLED Обсидиан",
     nameEn: "OLED Obsidian",
     descRu: "Глубокий чёрный OLED-фон и строгий контраст",
     descEn: "Pure black OLED canvas with high-contrast glass",
+    badgeRu: "Контраст",
+    badgeEn: "True Black",
   },
   {
     id: "anime",
     nameRu: "Аниме",
     nameEn: "Anime",
-    descRu: "Неоновая пастель с героями и мягким свечением",
-    descEn: "Soft pastel glow with stylized anime backdrop",
+    descRu: "Мягкий фиолетово-лавандовый стиль с аниме-персонажами",
+    descEn: "Soft lavender twilight palette with anime characters",
     badgeRu: "Аниме",
     badgeEn: "Anime",
   },
 ];
 
-const VALID_THEMES = new Set<string>(["obsidian", "frosted", "aura", "anime"]);
+const VALID_THEMES = new Set<string>(["obsidian", "aura", "anime"]);
 
 const SettingSwitch: React.FC<{
   checked: boolean;
@@ -169,59 +162,6 @@ const SettingRow: React.FC<{
 );
 
 const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
-  if (themeId === "frosted") {
-    return (
-      <div
-        data-surface="dark"
-        className="relative h-24 rounded-xl overflow-hidden border border-white/[0.3] p-2 flex flex-col gap-1.5"
-        style={{
-          background:
-            "linear-gradient(135deg, rgba(56, 189, 248, 0.34), rgba(167, 139, 250, 0.3) 50%, rgba(244, 114, 182, 0.26))",
-        }}
-      >
-        <div
-          className="relative z-10 flex items-center justify-between px-1.5 py-1 rounded-lg border border-white/[0.38] backdrop-blur-md"
-          style={{
-            background: "linear-gradient(135deg, rgba(255,255,255,0.22), rgba(255,255,255,0.06))",
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.45), -1px 0 6px rgba(56,189,248,0.28)",
-          }}
-        >
-          <div className="flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-white/90" />
-            <span className="w-8 h-1 rounded-full bg-white/65" />
-          </div>
-          <span className="w-6 h-1 rounded-full bg-white/45" />
-        </div>
-        <div className="relative z-10 flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div
-            className="rounded-lg border border-white/[0.32] p-1 space-y-1 backdrop-blur-md"
-            style={{
-              background: "linear-gradient(155deg, rgba(255,255,255,0.18), rgba(255,255,255,0.05))",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.38)",
-            }}
-          >
-            <div className="w-full h-1.5 rounded bg-white/85" />
-            <div className="w-3/4 h-1 rounded bg-white/45" />
-            <div className="w-2/3 h-1 rounded bg-white/30" />
-          </div>
-          <div
-            className="rounded-lg border border-white/[0.34] p-1.5 flex flex-col justify-between backdrop-blur-md"
-            style={{
-              background: "linear-gradient(145deg, rgba(255,255,255,0.2), rgba(255,255,255,0.06))",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.42), 1px 0 8px rgba(244,114,182,0.24)",
-            }}
-          >
-            <div className="w-1/2 h-1.5 rounded bg-white/75" />
-            <div className="grid grid-cols-2 gap-1">
-              <div className="h-4 rounded bg-white/[0.18] border border-white/[0.28]" />
-              <div className="h-4 rounded bg-white/[0.18] border border-white/[0.28]" />
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (themeId === "aura") {
     return (
       <div
@@ -262,38 +202,36 @@ const ThemeMiniPreview: React.FC<{ themeId: AppTheme }> = ({ themeId }) => {
     return (
       <div
         data-surface="dark"
-        className="relative h-24 rounded-xl overflow-hidden border border-pink-300/30 p-2 flex flex-col gap-1.5 bg-[#0B0814]"
+        className="relative h-24 rounded-xl overflow-hidden border border-violet-300/25 p-2 flex flex-col gap-1.5 bg-[#0B0A14]"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 20% 24%, rgba(56, 189, 248, 0.28), transparent 55%), radial-gradient(circle at 80% 78%, rgba(244, 114, 182, 0.34), transparent 58%)",
+            "radial-gradient(circle at 20% 24%, rgba(147, 197, 253, 0.22), transparent 55%), radial-gradient(circle at 80% 78%, rgba(167, 139, 250, 0.26), transparent 58%)",
         }}
       >
         <img
           src={animeGirlCyan}
           alt=""
-          className="pointer-events-none absolute left-1 bottom-0 h-16 w-auto object-contain opacity-65"
-          style={{ filter: "drop-shadow(0 0 6px rgba(56, 189, 248, 0.7))" }}
+          className="pointer-events-none absolute left-1 bottom-0 h-16 w-auto object-contain opacity-80"
         />
         <img
-          src={animeGirlPink}
+          src={animeGirlViolet}
           alt=""
-          className="pointer-events-none absolute right-1 bottom-0 h-20 w-auto object-contain opacity-75"
-          style={{ filter: "drop-shadow(0 0 6px rgba(244, 114, 182, 0.75))" }}
+          className="pointer-events-none absolute right-0 bottom-0 h-20 w-auto object-contain opacity-85"
         />
-        <div className="relative z-10 flex items-center justify-between px-1.5 py-1 rounded-md bg-[#120D1F]/70 border border-pink-300/25 backdrop-blur-sm">
-          <span className="w-9 h-1 rounded-full bg-pink-200/80" />
-          <span className="w-5 h-1 rounded-full bg-violet-200/45" />
+        <div className="relative z-10 flex items-center justify-between px-1.5 py-1 rounded-md bg-[#12111E]/75 border border-violet-300/20 backdrop-blur-sm">
+          <span className="w-9 h-1 rounded-full bg-violet-200/80" />
+          <span className="w-5 h-1 rounded-full bg-slate-300/45" />
         </div>
         <div className="relative z-10 flex-1 grid grid-cols-[32%_1fr] gap-1.5">
-          <div className="rounded-md bg-[#120D1F]/65 border border-pink-300/20 p-1 space-y-1 backdrop-blur-sm">
-            <div className="w-full h-1.5 rounded bg-pink-400/90" />
+          <div className="rounded-md bg-[#12111E]/70 border border-violet-300/15 p-1 space-y-1 backdrop-blur-sm">
+            <div className="w-full h-1.5 rounded bg-violet-400/90" />
             <div className="w-3/4 h-1 rounded bg-white/40" />
           </div>
-          <div className="rounded-md bg-[#161026]/65 border border-pink-300/25 p-1.5 flex flex-col justify-between backdrop-blur-sm">
+          <div className="rounded-md bg-[#161524]/70 border border-violet-300/20 p-1.5 flex flex-col justify-between backdrop-blur-sm">
             <div className="w-1/2 h-1.5 rounded bg-white/80" />
             <div className="grid grid-cols-2 gap-1">
-              <div className="h-4 rounded bg-pink-400/15 border border-pink-300/25" />
-              <div className="h-4 rounded bg-violet-400/15 border border-violet-300/25" />
+              <div className="h-4 rounded bg-violet-400/15 border border-violet-300/20" />
+              <div className="h-4 rounded bg-indigo-400/15 border border-indigo-300/20" />
             </div>
           </div>
         </div>
@@ -571,7 +509,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {THEME_PRESETS.map((theme) => {
                     const selected = activeAppTheme === theme.id;
                     const badge = isRu ? theme.badgeRu : theme.badgeEn;
@@ -579,7 +517,13 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       <button
                         key={theme.id}
                         type="button"
-                        onClick={() => onUpdatePreferences({ ...preferences, appTheme: theme.id })}
+                        onClick={() =>
+                          onUpdatePreferences({
+                            ...preferences,
+                            appTheme: theme.id,
+                            ...(theme.id === "aura" ? { themeMode: "adaptive" } : {}),
+                          })
+                        }
                         className={`group text-left rounded-2xl p-3 border transition-all duration-200 cursor-pointer space-y-2.5 ${
                           selected
                             ? "bg-white/[0.09] border-cyanpulse shadow-[0_0_0_1px_rgb(var(--awase-accent-rgb)/0.35)]"
@@ -639,7 +583,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                         type="button"
                         onClick={() => onUpdatePreferences({ ...preferences, themeMode: "static" })}
                         className={`py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-                          (preferences.themeMode ?? "static") === "static"
+                          (preferences.themeMode ?? "adaptive") === "static"
                             ? "bg-white/[0.15] text-white"
                             : "text-slate-300 hover:text-white"
                         }`}
@@ -651,7 +595,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                         type="button"
                         onClick={() => onUpdatePreferences({ ...preferences, themeMode: "adaptive" })}
                         className={`py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-                          preferences.themeMode === "adaptive"
+                          (preferences.themeMode ?? "adaptive") === "adaptive"
                             ? "bg-white/[0.15] text-white"
                             : "text-slate-300 hover:text-white"
                         }`}

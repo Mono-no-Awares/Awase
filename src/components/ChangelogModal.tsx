@@ -11,23 +11,23 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "4 полноценные темы оформления",
-    desc: "По умолчанию включена «Живая обложка» с дышащим фоном трека. Также доступны «Жидкое стекло» с парящими панелями, преломлением света и системным размытием Windows, чистый OLED и новая «Аниме» тема с мягким свечением — оформление единообразно меняется во всех окнах, выпадающих списках и на экране текста.",
+    title: "Три обновлённые темы оформления",
+    desc: "По умолчанию включена «Живая обложка» с дышащим фоном трека и адаптивными акцентами. Также доступны строгий «OLED Обсидиан» и обновлённая «Аниме» тема в мягких лавандовых тонах с разными персонажами на вкладках.",
   },
   {
-    title: "Исправленный мини-плеер и плавные детали",
-    desc: "Исправлен запуск мини-плеера, добавлено плавное раскрытие списка плейлистов в боковой панели, лёгкий 3D-параллакс логотипа без мерцания, удобные верхние вкладки настроек и отдельная вкладка для Discord RPC.",
+    title: "Профиль, мини-плеер и удобные детали",
+    desc: "В профиле теперь можно нажать на текущий трек «Слушает», чтобы сразу найти его в поиске. Исправлен мини-плеер, добавлено плавное раскрытие плейлистов, автосброс кнопки полного экрана при уменьшении окна, верхние вкладки настроек и отдельный раздел Discord RPC.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "4 Distinct Full-App Themes",
-    desc: "Ambient Cover is now enabled by default with a breathing album backdrop. You can also switch to Liquid Glass with refractive floating panels and real Windows blur, pure OLED Obsidian, or the new Anime theme with soft neon glow — consistently applied across every drawer, menu, and lyrics view.",
+    title: "Three Refined App Themes",
+    desc: "Ambient Cover is enabled by default with a breathing album backdrop and cover-adaptive accents. You can also switch to pure OLED Obsidian or the updated lavender-twilight Anime theme with per-tab character scenes.",
   },
   {
-    title: "Fixed Mini Player & Smoother Details",
-    desc: "Fixed the Mini Player startup state, added smooth expand/collapse animation for sidebar playlists, added subtle flicker-free 3D parallax to the top-left Awase emblem, and refined Settings with top tabs and a dedicated Discord RPC tab.",
+    title: "Profiles, Mini Player & Polish",
+    desc: "Click a user's Listening to track in Awase Profile to search for it right away. Fixed Mini Player startup, added smooth sidebar playlist collapse, automatic fullscreen button reset when resizing down, top Settings tabs, and a dedicated Discord RPC tab.",
   },
 ];
 

@@ -464,6 +464,7 @@ interface AwaseProfileViewProps {
   remoteTarget?: { uid: number; nonce: number } | null;
   ownProfileNonce?: number;
   onOpenLeaderboard?: () => void;
+  onSearchTrack?: (query: string) => void;
   anthemAutoplay?: boolean;
 }
 
@@ -491,6 +492,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   onOpenArtist,
   onOpenSources,
   onOpenLeaderboard,
+  onSearchTrack,
   remoteTarget,
   ownProfileNonce,
   anthemAutoplay = true,
@@ -1994,28 +1996,32 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 )}
 
                 {activeNowPlaying && (
-                  <div className="mt-1.5 flex items-center gap-2 text-[12px] text-white/60 min-w-0 max-w-md">
-                    <span className="inline-flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
-                      <span
-                        className="w-[2px] rounded-full animate-pulse"
-                        style={{ height: "7px", backgroundColor: accentHex }}
-                      />
-                      <span
-                        className="w-[2px] rounded-full animate-pulse"
-                        style={{ height: "11px", animationDelay: "160ms", backgroundColor: accentHex }}
-                      />
-                      <span
-                        className="w-[2px] rounded-full animate-pulse"
-                        style={{ height: "6px", animationDelay: "320ms", backgroundColor: accentHex }}
-                      />
-                    </span>
-                    <span className="text-white/40 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const q = `${activeNowPlaying.artist} ${activeNowPlaying.title}`.trim();
+                      if (q) onSearchTrack?.(q);
+                    }}
+                    className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 -ml-2 rounded-lg text-[12px] text-white/60 hover:text-white hover:bg-white/[0.06] transition-all duration-150 cursor-pointer max-w-full sm:max-w-md text-left group"
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: accentHex,
+                        boxShadow: `0 0 8px ${accentHex}`,
+                      }}
+                    />
+                    <span className="text-white/45 shrink-0">
                       {isRu ? "Слушает" : "Listening to"}
                     </span>
-                    <span className="text-white/75 truncate">
+                    <span className="text-white/80 group-hover:text-white group-hover:underline decoration-white/30 underline-offset-[3px] truncate transition-colors">
                       {activeNowPlaying.artist} — {activeNowPlaying.title}
                     </span>
-                  </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-white/40 group-hover:text-white/85 shrink-0 transition-colors">
+                      <IconSearch size={11} />
+                      <span>{isRu ? "Найти" : "Find"}</span>
+                    </span>
+                  </button>
                 )}
 
                 {heroBio && (

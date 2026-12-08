@@ -77,7 +77,7 @@
 - **Dynamic Island, Edge Glow & Gaming Mini Player** — Top-centered floating island with live spectrum bars, bass-reactive Edge Glow, and an Always-on-Top **Mini Player** featuring a click-through **Gaming Mode** corner HUD (`Alt` + arrows).
 - **Awase Profiles, Badges & Leaderboard** — SoundCloud-verified profiles with an interactive avatar/banner cropper, up to 5 equippable hover badges (including the **OG** badge for the first 100 users), live Now Playing presence, profile search (`@username` / `#uid`), web share links (`awase://u/...`), cross-platform playlist sharing (`awase://p/...`), and a global listening leaderboard.
 - **Awase Wrapped & Galaxy Map** — Listening statistics (`This Week` / `All Time`) plus an interactive constellation map of your library where you can pan, zoom, and click any star to play.
-- **4 Distinct Full-App Themes** — Choose between **Ambient Cover** (default breathing track artwork backdrop), **Liquid Glass** (floating refractive panels + real Windows Acrylic blur), **OLED Obsidian**, and **Anime** (soft neon pastel glow), paired with **Cover-Adaptive** accents, font previews, and motion presets (`Fluid`, `Snappy`, `Silk`).
+- **3 Distinct Full-App Themes** — Choose between **Ambient Cover** (default breathing track artwork backdrop), **OLED Obsidian**, and **Anime** (soft lavender twilight aesthetic with per-tab character scenes), paired with **Cover-Adaptive** accents, font previews, and motion presets (`Fluid`, `Snappy`, `Silk`).
 - **Desktop Integration & Updates** — Native **Discord Rich Presence**, minimize-to-tray on close, Windows startup launch toggle, automatic background update checks, auto-installed `yt-dlp` / `ffmpeg` when needed, and full `.json` settings + listening stats backup/restore.
 
 ---

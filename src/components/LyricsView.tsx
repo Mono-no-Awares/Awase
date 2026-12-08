@@ -278,7 +278,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col overflow-hidden awase-lyrics-bg transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      data-surface="dark"
+      className={`fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#06070a] transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open
           ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
           : "opacity-0 translate-y-6 scale-[0.98] pointer-events-none"
@@ -287,7 +288,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         backgroundImage: `
           radial-gradient(circle at 22% 48%, ${coverPalette.glow}, transparent 56%),
           radial-gradient(circle at 76% 30%, ${coverPalette.secondary}26, transparent 54%),
-          linear-gradient(155deg, ${coverPalette.primary}14 0%, transparent 52%, rgba(5, 5, 7, 0.22) 100%)
+          linear-gradient(155deg, ${coverPalette.primary}18 0%, rgba(7, 8, 12, 0.25) 52%, rgba(5, 5, 7, 0.35) 100%)
         `,
       }}
     >
@@ -300,7 +301,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="w-9 h-9 rounded-full awase-glass border flex items-center justify-center text-white/85 hover:text-white transition-all active:scale-95 cursor-pointer"
+          className="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.1] backdrop-blur-xl flex items-center justify-center text-white/80 hover:text-white transition-all active:scale-95 cursor-pointer"
         >
           <IconChevronDown size={16} />
         </button>
@@ -318,10 +319,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                   }
                 : undefined
             }
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border backdrop-blur-xl text-[11px] font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
               kineticMode
-                ? "text-white backdrop-blur-xl"
-                : "awase-glass text-white/85 hover:text-white"
+                ? "text-white"
+                : "bg-white/[0.07] hover:bg-white/[0.14] border-white/[0.1] text-white/80 hover:text-white"
             }`}
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -333,7 +334,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             <button
               type="button"
               onClick={onShareCard}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full awase-glass border text-[11px] font-medium text-white/85 hover:text-white transition-all duration-200 active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.1] backdrop-blur-xl text-[11px] font-medium text-white/80 hover:text-white transition-all duration-200 active:scale-95 cursor-pointer"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="4" />
@@ -344,7 +345,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             </button>
           )}
           {lyrics?.synced && (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full awase-glass border text-[11px] font-medium text-white/85">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/[0.1] backdrop-blur-xl text-[11px] font-medium text-white/80">
               <button
                 type="button"
                 onClick={() => setOffsetMs((o) => o - 250)}
@@ -370,7 +371,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       {kineticMode ? (
         <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-between px-8 md:px-16 pb-8 max-w-5xl w-full mx-auto">
           <div
-            className={`flex items-center gap-3.5 px-4 py-2 rounded-full awase-glass border mt-2 transition-opacity duration-500 ${
+            className={`flex items-center gap-3.5 px-4 py-2 rounded-full bg-black/40 border border-white/[0.08] backdrop-blur-xl mt-2 transition-opacity duration-500 ${
               kineticIdle ? "opacity-0 pointer-events-none" : "opacity-100"
             }`}
           >
@@ -527,7 +528,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           </div>
 
           <div
-            className={`w-full max-w-xl rounded-2xl awase-glass border px-5 py-3 space-y-2 transition-opacity duration-500 ${
+            className={`w-full max-w-xl rounded-2xl bg-black/45 border border-white/[0.08] backdrop-blur-xl px-5 py-3 space-y-2 transition-opacity duration-500 ${
               kineticIdle ? "opacity-0 pointer-events-none" : "opacity-100"
             }`}
           >

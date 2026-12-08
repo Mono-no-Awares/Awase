@@ -77,7 +77,7 @@ const DEFAULT_PREFS: AppPreferences = {
   accentColor: "#E2E8F0",
   bgColor: "#050507",
   coverAdaptiveTheme: true,
-  themeMode: "static",
+  themeMode: "adaptive",
   appTheme: "aura",
   motionStyle: "silk",
   shareCardEnabled: true,
@@ -109,7 +109,96 @@ function hexToRgbTriplet(hex: string): string {
   return "226 232 240";
 }
 
-const VALID_THEMES = new Set(["obsidian", "frosted", "aura", "anime"]);
+const VALID_THEMES = new Set(["obsidian", "aura", "anime"]);
+
+const ANIME_TAB_SCENES: Record<
+  ActiveView,
+  {
+    src: string | null;
+    posClass: string;
+    sizeClass: string;
+    opacityClass: string;
+    floatClass: string;
+    flipX?: boolean;
+    glowBg: string;
+  }
+> = {
+  stage: {
+    src: animeGirlViolet,
+    posClass: "right-0 bottom-[72px]",
+    sizeClass: "h-[54vh] max-h-[480px]",
+    opacityClass: "opacity-[0.84]",
+    floatClass: "awase-anime-float-slow",
+    glowBg:
+      "radial-gradient(circle at 80% 72%, rgba(167, 139, 250, 0.15), transparent 54%), radial-gradient(circle at 22% 22%, rgba(196, 181, 253, 0.12), transparent 50%)",
+  },
+  resonance: {
+    src: null,
+    posClass: "",
+    sizeClass: "",
+    opacityClass: "",
+    floatClass: "",
+    glowBg:
+      "radial-gradient(circle at 74% 66%, rgba(167, 139, 250, 0.15), transparent 54%), radial-gradient(circle at 22% 28%, rgba(147, 197, 253, 0.11), transparent 50%)",
+  },
+  library: {
+    src: animeGirlCyan,
+    posClass: "right-5 bottom-[72px]",
+    sizeClass: "h-[60vh] max-h-[530px]",
+    opacityClass: "opacity-[0.84]",
+    floatClass: "awase-anime-float",
+    glowBg:
+      "radial-gradient(circle at 80% 70%, rgba(147, 197, 253, 0.13), transparent 54%), radial-gradient(circle at 24% 24%, rgba(167, 139, 250, 0.12), transparent 50%)",
+  },
+  mixes: {
+    src: animeGirlPink,
+    posClass: "right-0 bottom-[72px]",
+    sizeClass: "h-[52vh] max-h-[460px]",
+    opacityClass: "opacity-[0.82]",
+    floatClass: "awase-anime-float-alt",
+    flipX: true,
+    glowBg:
+      "radial-gradient(circle at 80% 72%, rgba(196, 181, 253, 0.14), transparent 54%), radial-gradient(circle at 24% 24%, rgba(147, 197, 253, 0.11), transparent 50%)",
+  },
+  sc_profile: {
+    src: null,
+    posClass: "",
+    sizeClass: "",
+    opacityClass: "",
+    floatClass: "",
+    glowBg:
+      "radial-gradient(circle at 78% 28%, rgba(196, 181, 253, 0.13), transparent 52%), radial-gradient(circle at 22% 76%, rgba(167, 139, 250, 0.12), transparent 50%)",
+  },
+  sources: {
+    src: animeGirlCyan,
+    posClass: "right-5 bottom-[72px]",
+    sizeClass: "h-[58vh] max-h-[510px]",
+    opacityClass: "opacity-[0.82]",
+    floatClass: "awase-anime-float",
+    glowBg:
+      "radial-gradient(circle at 80% 70%, rgba(147, 197, 253, 0.13), transparent 54%), radial-gradient(circle at 22% 24%, rgba(196, 181, 253, 0.11), transparent 50%)",
+  },
+  wrapped: {
+    src: animeGirlPink,
+    posClass: "right-0 bottom-[72px]",
+    sizeClass: "h-[50vh] max-h-[440px]",
+    opacityClass: "opacity-[0.78]",
+    floatClass: "awase-anime-float-alt",
+    flipX: true,
+    glowBg:
+      "radial-gradient(circle at 80% 68%, rgba(167, 139, 250, 0.14), transparent 54%), radial-gradient(circle at 24% 24%, rgba(196, 181, 253, 0.11), transparent 50%)",
+  },
+  leaderboard: {
+    src: animeGirlPink,
+    posClass: "right-0 bottom-[72px]",
+    sizeClass: "h-[50vh] max-h-[440px]",
+    opacityClass: "opacity-[0.78]",
+    floatClass: "awase-anime-float-alt",
+    flipX: true,
+    glowBg:
+      "radial-gradient(circle at 80% 68%, rgba(167, 139, 250, 0.14), transparent 54%), radial-gradient(circle at 24% 24%, rgba(147, 197, 253, 0.11), transparent 50%)",
+  },
+};
 
 const FONT_SIZE_MAP: Record<FontScale, string> = {
   sm: "14.5px",
@@ -141,8 +230,6 @@ export const App: React.FC = () => {
   const [onboardingActive, setOnboardingActive] = useState(false);
   const onboardingCheckedRef = useRef(false);
   const [miniPlayer, setMiniPlayer] = useState(false);
-  const miniPlayerRef = useRef(false);
-  miniPlayerRef.current = miniPlayer;
   const [dspEffect, setDspEffect] = useState(0);
   const [crossfadeSecs, setCrossfadeSecs] = useState(0);
   const crossfadeTriggeredRef = useRef<string | null>(null);
@@ -314,6 +401,7 @@ export const App: React.FC = () => {
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<RepeatMode>("off");
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const lastFullscreenEnterRef = useRef<number>(0);
   const [queueOpen, setQueueOpen] = useState(false);
   const [eqOpen, setEqOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
@@ -396,9 +484,76 @@ export const App: React.FC = () => {
     try {
       const win = getCurrentWindow();
       const next = !(await win.isFullscreen());
+      if (next) {
+        lastFullscreenEnterRef.current = Date.now();
+      }
       await win.setFullscreen(next);
       setIsFullscreen(next);
     } catch {}
+  }, []);
+
+  useEffect(() => {
+    const win = getCurrentWindow();
+    let active = true;
+    let unlistenResized: (() => void) | null = null;
+    let unlistenMoved: (() => void) | null = null;
+
+    const syncFullscreen = async () => {
+      if (!active) return;
+      try {
+        const nativeFs = await win.isFullscreen();
+        if (!active) return;
+        if (!nativeFs) {
+          setIsFullscreen(false);
+          return;
+        }
+        if (Date.now() - lastFullscreenEnterRef.current < 350) {
+          setIsFullscreen(true);
+          return;
+        }
+        const smallerThanScreen =
+          window.innerWidth < window.screen.width - 60 ||
+          window.innerHeight < window.screen.height - 60;
+        if (smallerThanScreen) {
+          await win.setFullscreen(false);
+          if (active) setIsFullscreen(false);
+        } else {
+          setIsFullscreen(true);
+        }
+      } catch {}
+    };
+
+    const onWindowResize = () => {
+      void syncFullscreen();
+    };
+
+    void syncFullscreen();
+    win
+      .onResized(() => {
+        void syncFullscreen();
+      })
+      .then((fn) => {
+        if (active) unlistenResized = fn;
+        else fn();
+      })
+      .catch(() => {});
+    win
+      .onMoved(() => {
+        void syncFullscreen();
+      })
+      .then((fn) => {
+        if (active) unlistenMoved = fn;
+        else fn();
+      })
+      .catch(() => {});
+    window.addEventListener("resize", onWindowResize);
+
+    return () => {
+      active = false;
+      unlistenResized?.();
+      unlistenMoved?.();
+      window.removeEventListener("resize", onWindowResize);
+    };
   }, []);
 
   useEffect(() => {
@@ -809,16 +964,15 @@ export const App: React.FC = () => {
   const rawTheme = preferences.appTheme ?? "aura";
   const activeTheme = (VALID_THEMES.has(rawTheme) ? rawTheme : "aura") as
     | "obsidian"
-    | "frosted"
     | "aura"
     | "anime";
 
   const STATIC_AWASE_PALETTE: CoverPalette =
     activeTheme === "anime"
       ? {
-          primary: "#F472B6",
+          primary: "#C4B5FD",
           secondary: "#A78BFA",
-          glow: "rgba(244, 114, 182, 0.34)",
+          glow: "rgba(167, 139, 250, 0.30)",
         }
       : {
           primary: "#C4B5FD",
@@ -833,10 +987,6 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
-    if (!miniPlayerRef.current) {
-      const backdropMode = activeTheme === "frosted" ? "acrylic" : "obsidian";
-      api.setWindowBackdrop(backdropMode).catch(() => {});
-    }
   }, [activeTheme]);
 
   useEffect(() => {
@@ -847,7 +997,7 @@ export const App: React.FC = () => {
         : useCover
           ? activePalette.primary
           : activeTheme === "anime"
-            ? "#F472B6"
+            ? "#C4B5FD"
             : "#E2E8F0";
     const activeAccent2 =
       preferences.themeMode === "static"
@@ -1768,16 +1918,6 @@ export const App: React.FC = () => {
 
   return (
     <div className="h-screen w-screen flex flex-col awase-app-shell overflow-hidden relative">
-      <svg width="0" height="0" className="fixed pointer-events-none" aria-hidden="true">
-        <defs>
-          <filter id="awase-liquid-refract" x="-8%" y="-8%" width="116%" height="116%" colorInterpolationFilters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency="0.014 0.022" numOctaves="2" seed="7" result="noise" />
-            <feGaussianBlur in="noise" stdDeviation="2.5" result="smoothNoise" />
-            <feDisplacementMap in="SourceGraphic" in2="smoothNoise" scale="11" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
-        </defs>
-      </svg>
-
       {activeTheme === "aura" && (
         <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
           {auraCoverUrl ? (
@@ -1804,63 +1944,37 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {activeTheme === "anime" && (
-        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.2), transparent 52%), radial-gradient(circle at 82% 24%, rgba(167, 139, 250, 0.22), transparent 54%), radial-gradient(circle at 65% 84%, rgba(244, 114, 182, 0.22), transparent 56%)",
-            }}
-          />
-          <img
-            src={animeGirlViolet}
-            alt=""
-            className="absolute right-[14%] top-[44px] h-[38vh] w-auto object-contain opacity-[0.26] awase-anime-float-slow select-none"
-            style={{
-              filter:
-                "drop-shadow(0 0 12px rgba(167, 139, 250, 0.7)) drop-shadow(0 0 32px rgba(139, 92, 246, 0.48)) blur(0.45px)",
-              WebkitMaskImage:
-                "radial-gradient(ellipse 84% 84% at 54% 48%, rgba(0,0,0,0.95) 45%, rgba(0,0,0,0.4) 76%, transparent 98%)",
-              maskImage:
-                "radial-gradient(ellipse 84% 84% at 54% 48%, rgba(0,0,0,0.95) 45%, rgba(0,0,0,0.4) 76%, transparent 98%)",
-            }}
-          />
-          <img
-            src={animeGirlCyan}
-            alt=""
-            className="absolute left-3 bottom-[76px] h-[46vh] w-auto object-contain opacity-[0.42] awase-anime-float select-none"
-            style={{
-              filter:
-                "drop-shadow(0 0 10px rgba(56, 189, 248, 0.75)) drop-shadow(0 0 28px rgba(56, 189, 248, 0.5)) blur(0.35px)",
-              WebkitMaskImage:
-                "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.72) 15%, rgba(0,0,0,0.96) 36%, rgba(0,0,0,0.96) 90%, transparent 100%)",
-              maskImage:
-                "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.72) 15%, rgba(0,0,0,0.96) 36%, rgba(0,0,0,0.96) 90%, transparent 100%)",
-            }}
-          />
-          <img
-            src={animeGirlPink}
-            alt=""
-            className="absolute right-4 bottom-[74px] h-[56vh] w-auto object-contain opacity-[0.46] awase-anime-float-alt select-none"
-            style={{
-              filter:
-                "drop-shadow(0 0 10px rgba(244, 114, 182, 0.78)) drop-shadow(0 0 30px rgba(244, 114, 182, 0.52)) blur(0.35px)",
-              WebkitMaskImage:
-                "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.76) 14%, rgba(0,0,0,0.96) 34%, rgba(0,0,0,0.96) 92%, transparent 100%)",
-              maskImage:
-                "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.76) 14%, rgba(0,0,0,0.96) 34%, rgba(0,0,0,0.96) 92%, transparent 100%)",
-            }}
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(circle at 50% 42%, rgba(11, 8, 20, 0.14), rgba(11, 8, 20, 0.72) 86%)",
-            }}
-          />
-        </div>
-      )}
+      {activeTheme === "anime" && (() => {
+        const scene = ANIME_TAB_SCENES[activeView] ?? ANIME_TAB_SCENES.stage;
+        return (
+          <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+            <div
+              className="absolute inset-0 transition-all duration-500"
+              style={{ background: scene.glowBg }}
+            />
+            {scene.src && (
+              <div
+                key={activeView}
+                className={`absolute ${scene.posClass} awase-anime-enter select-none`}
+              >
+                <div style={scene.flipX ? { transform: "scaleX(-1)" } : undefined}>
+                  <img
+                    src={scene.src}
+                    alt=""
+                    className={`${scene.sizeClass} w-auto object-contain ${scene.opacityClass} ${scene.floatClass} select-none`}
+                    style={{
+                      WebkitMaskImage:
+                        "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.92) 7%, #000 18%)",
+                      maskImage:
+                        "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.92) 7%, #000 18%)",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <div
         className={`fixed inset-0 z-[80] flex flex-col items-center justify-center gap-5 bg-[#050507] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -1869,7 +1983,7 @@ export const App: React.FC = () => {
             : "opacity-0 scale-[1.03] pointer-events-none"
         }`}
         style={{
-          backgroundColor: activeTheme === "frosted" ? "rgba(7, 8, 12, 0.78)" : "var(--awase-void)",
+          backgroundColor: "var(--awase-void)",
           backgroundImage:
             "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.16), transparent 62%)",
         }}
@@ -2146,6 +2260,12 @@ export const App: React.FC = () => {
               ownProfileNonce={ownProfileNonce}
               anthemAutoplay={preferences.profileAnthemAutoplay !== false}
               onOpenLeaderboard={() => setActiveView("leaderboard")}
+              onSearchTrack={(query) => {
+                const clean = query.replace(/^[@#]+/, "").trim();
+                if (!clean) return;
+                setSearchQuery(clean);
+                void handleSearchSubmit(clean);
+              }}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
               onOpenArtist={handleOpenArtist}

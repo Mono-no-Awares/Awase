@@ -25,8 +25,8 @@ export const EqFader: React.FC<EqFaderProps> = ({ label, value, onChange }) => {
   const centerDiff = pct - zeroPct;
 
   return (
-    <div className="flex flex-col items-center gap-1.5 py-1">
-      <span className="text-[11px] font-semibold text-cyanpulse tabular-nums">
+    <div className="flex flex-col items-center gap-1 py-0.5">
+      <span className="text-[10.5px] font-mono font-medium text-white/80 tabular-nums">
         {value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1)}
       </span>
 
@@ -50,29 +50,30 @@ export const EqFader: React.FC<EqFaderProps> = ({ label, value, onChange }) => {
           onChange(next);
         }}
         onDoubleClick={() => onChange(0)}
-        className="relative h-32 w-10 flex items-center justify-center cursor-pointer touch-none group"
+        className="relative h-24 w-10 flex items-center justify-center cursor-pointer touch-none group"
       >
-        <div className="w-2 h-full rounded-full bg-white/[0.1] group-hover:bg-white/[0.15] transition-colors" />
+        <div className="w-[3px] h-full rounded-full bg-white/[0.12] group-hover:bg-white/[0.2] transition-colors" />
         <div
-          className="absolute left-2 right-2 h-[1px] bg-white/[0.25] pointer-events-none"
+          className="absolute left-3 right-3 h-[1px] bg-white/[0.28] pointer-events-none"
           style={{ bottom: `${zeroPct}%` }}
         />
 
         <div
-          className="absolute w-2 rounded-full bg-cyanpulse pointer-events-none"
+          className="absolute w-[3px] rounded-full bg-cyanpulse pointer-events-none"
           style={{
             bottom: centerDiff >= 0 ? `${zeroPct}%` : `${pct}%`,
             height: `${Math.abs(centerDiff)}%`,
+            boxShadow: "0 0 10px rgba(var(--awase-accent-rgb), 0.55)",
           }}
         />
 
         <div
-          className="absolute w-4.5 h-4.5 rounded-full bg-white border-2 border-cyanpulse shadow-[0_0_12px_rgba(var(--awase-accent-rgb),0.55)] pointer-events-none transition-transform duration-75 group-hover:scale-110"
-          style={{ bottom: `calc(${pct}% - 9px)` }}
+          className="absolute w-3.5 h-3.5 rounded-full bg-white border-2 border-cyanpulse shadow-[0_0_12px_rgba(var(--awase-accent-rgb),0.55)] pointer-events-none transition-transform duration-100 group-hover:scale-125"
+          style={{ bottom: `calc(${pct}% - 7px)` }}
         />
       </div>
 
-      <span className="text-[11px] font-medium text-slate-300">{label}</span>
+      <span className="text-[10px] font-medium text-white/45">{label}</span>
     </div>
   );
 };

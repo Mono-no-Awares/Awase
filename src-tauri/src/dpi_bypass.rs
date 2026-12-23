@@ -143,15 +143,13 @@ async fn connect_target(target: &str) -> std::io::Result<TcpStream> {
     };
 
     if let Some(addrs) = cached_addrs {
-        for addr in addrs.into_iter().take(4) {
-            if let Ok(Ok(s)) = tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(addr)).await {
-                return Ok(s);
-            }
+        if let Ok(s) = race_connect(&addrs).await {
+            return Ok(s);
         }
         cache.lock().remove(target);
     }
 
-    let resolved = tokio::time::timeout(Duration::from_secs(3), tokio::net::lookup_host(target))
+    let resolved = tokio::time::timeout(Duration::from_millis(2500), tokio::net::lookup_host(target))
         .await
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "dns timeout"))??;
     let mut addrs: Vec<SocketAddr> = resolved
@@ -176,14 +174,30 @@ async fn connect_target(target: &str) -> std::io::Result<TcpStream> {
         guard.insert(target.to_string(), (Instant::now(), addrs.clone()));
     }
 
-    let mut last_err = std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "no addresses");
-    for addr in addrs.into_iter().take(4) {
-        match tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(addr)).await {
-            Ok(Ok(s)) => return Ok(s),
-            Ok(Err(e)) => last_err = e,
-            Err(_) => {
-                last_err = std::io::Error::new(std::io::ErrorKind::TimedOut, "connect timeout");
+    race_connect(&addrs).await
+}
+
+async fn race_connect(addrs: &[SocketAddr]) -> std::io::Result<TcpStream> {
+    if addrs.is_empty() {
+        return Err(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "no addresses"));
+    }
+    let mut set = tokio::task::JoinSet::new();
+    for &addr in addrs.iter().take(4) {
+        set.spawn(async move {
+            tokio::time::timeout(Duration::from_millis(2500), TcpStream::connect(addr))
+                .await
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "connect timeout"))?
+        });
+    }
+    let mut last_err = std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "connect failed");
+    while let Some(res) = set.join_next().await {
+        match res {
+            Ok(Ok(stream)) => {
+                set.abort_all();
+                return Ok(stream);
             }
+            Ok(Err(e)) => last_err = e,
+            Err(_) => {}
         }
     }
     Err(last_err)
@@ -378,7 +392,7 @@ async fn handle_socks5_client(mut client: TcpStream) -> std::io::Result<()> {
         upstream.flush().await?;
     }
 
-    let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+    let _ = tokio::io::copy_bidirectional_with_sizes(&mut client, &mut upstream, 65536, 65536).await;
     Ok(())
 }
 
@@ -392,9 +406,9 @@ pub fn get_http_client() -> Client {
     let mut builder = Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         .tcp_nodelay(true)
-        .pool_max_idle_per_host(32)
-        .pool_idle_timeout(Duration::from_secs(90))
-        .connect_timeout(Duration::from_secs(6))
+        .pool_max_idle_per_host(48)
+        .pool_idle_timeout(Duration::from_secs(120))
+        .connect_timeout(Duration::from_secs(4))
         .timeout(Duration::from_secs(25));
 
     if mode == MODE_DPI {

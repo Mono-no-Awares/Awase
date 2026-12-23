@@ -158,7 +158,7 @@ export const TRANSLATIONS: Record<
     nothingFound: "Ничего не найдено",
     nothingFoundSub: "Попробуйте другой запрос или переключите вкладку сервиса выше.",
     connectionsHeader: "Настройки и подключения",
-    connectionsSub: "Подключайте сервисы, меняйте внешний вид, нижний визуализатор и эквалайзер.",
+    connectionsSub: "Подключайте сервисы, настраивайте тему, визуализатор и эквалайзер.",
     appearanceHeader: "Интерфейс и язык",
     languageLabel: "Язык",
     fontSizeLabel: "Размер текста",
@@ -211,7 +211,7 @@ export const TRANSLATIONS: Record<
     selectAll: "Выбрать все",
     deselectAll: "Снять выбор",
     deleteSelected: "Удалить выбранные",
-    clearLibrary: "Удалить все",
+    clearLibrary: "Удалить всё",
     confirmClearLibrary: "Подтвердить удаление?",
     filterInList: "Фильтр по названию или артисту...",
     colTitle: "Трек / Исполнитель",
@@ -241,7 +241,7 @@ export const TRANSLATIONS: Record<
     spotifyPremiumNote:
       "Импорт переносит треки из публичного плейлиста и автоматически находит их на подключённых сервисах или SoundCloud.",
     scHint:
-      "1) Нажмите «Войти в SoundCloud» (если профиль приватный) или вставьте свой ник/ссылку (например soundcloud.com/yourname) -> 2) Нажмите «Привязать профиль» -> 3) Нажмите «Загрузить лайки».",
+      "1) Нажмите «Войти в SoundCloud» (если профиль приватный) или вставьте свой ник/ссылку (например soundcloud.com/yourname) → 2) Нажмите «Привязать профиль» → 3) Нажмите «Загрузить лайки».",
     openSoundCloud: "Войти в SoundCloud",
     openDashboard: "Создать Client ID",
     exportBackup: "Экспорт настроек",

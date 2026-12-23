@@ -523,6 +523,18 @@ enum AudioCommand {
         bitrate_kbps: u32,
         reply: SyncSender<Result<(), String>>,
     },
+    PlaySource {
+        track_id: String,
+        source: Box<dyn Source<Item = f32> + Send>,
+        sample_rate: u32,
+        channels: u16,
+        total_ms: u64,
+        buffered_pct: Arc<AtomicU8>,
+        cancel_handle: crate::streaming::StreamCancelHandle,
+        codec_label: String,
+        bitrate_kbps: u32,
+        reply: SyncSender<Result<(), String>>,
+    },
     Pause,
     Resume,
     Stop,
@@ -549,6 +561,7 @@ pub struct AudioEngine {
     muted: Arc<AtomicBool>,
     crossfade_secs: Arc<AtomicU8>,
     unreported_play_ms: Arc<AtomicU64>,
+    buffered_pct: Arc<Mutex<Arc<AtomicU8>>>,
     fft_planner: Mutex<FftPlanner<f32>>,
 }
 
@@ -594,6 +607,7 @@ impl AudioEngine {
         let muted = Arc::new(AtomicBool::new(initial_muted));
         let crossfade_secs = Arc::new(AtomicU8::new(0));
         let unreported_play_ms = Arc::new(AtomicU64::new(0));
+        let buffered_pct = Arc::new(Mutex::new(Arc::new(AtomicU8::new(100))));
 
         let (tx, rx) = mpsc::channel::<AudioCommand>();
 
@@ -611,11 +625,13 @@ impl AudioEngine {
         let muted_t = Arc::clone(&muted);
         let crossfade_t = Arc::clone(&crossfade_secs);
         let unreported_play_ms_t = Arc::clone(&unreported_play_ms);
+        let buffered_pct_t = Arc::clone(&buffered_pct);
 
         std::thread::spawn(move || {
             let mut stream_pair = OutputStream::try_default().ok();
             let mut active_sink: Option<Arc<Sink>> = None;
             let mut active_telemetry_flag: Option<Arc<AtomicBool>> = None;
+            let mut active_stream_cancel: Option<crate::streaming::StreamCancelHandle> = None;
             let fade_gen = Arc::new(AtomicU64::new(0));
             let mut ended_notified = true;
             let mut active_tick = std::time::Instant::now();
@@ -686,6 +702,9 @@ impl AudioEngine {
                                 );
                                 let my_fade_gen = fade_gen.fetch_add(1, Ordering::SeqCst) + 1;
                                 let cf_secs = crossfade_t.load(Ordering::Relaxed).min(8) as u64;
+                                if let Some(prev_cancel) = active_stream_cancel.take() {
+                                    prev_cancel.cancel();
+                                }
                                 if let Some(old) = active_sink.take() {
                                     let cur_vol = old.volume();
                                     if cf_secs > 0 && !old.is_paused() && cur_vol > 0.01 {
@@ -728,6 +747,100 @@ impl AudioEngine {
                                 } else {
                                     fade_sink(&sink, 0.0, eff_vol, 5, 14);
                                 }
+                                *buffered_pct_t.lock() = Arc::new(AtomicU8::new(100));
+                                active_sink = Some(sink);
+                                active_telemetry_flag = Some(next_telemetry_flag);
+                                last_played_frames = 0;
+                                *current_track_id_t.lock() = Some(track_id);
+                                position_ms_t.store(0, Ordering::SeqCst);
+                                duration_ms_t.store(total_ms, Ordering::SeqCst);
+                                sample_rate_hz_t.store(sr, Ordering::SeqCst);
+                                *channels_t.lock() = ch;
+                                *codec_t.lock() = codec_label.to_uppercase();
+                                bitrate_kbps_t.store(br, Ordering::SeqCst);
+                                is_playing_t.store(true, Ordering::SeqCst);
+                                ended_notified = false;
+                                Ok(())
+                            })();
+                            let _ = reply.send(res);
+                        }
+                        AudioCommand::PlaySource {
+                            track_id,
+                            source: f32_src,
+                            sample_rate: sr,
+                            channels: ch,
+                            total_ms,
+                            buffered_pct: buf_pct_arc,
+                            cancel_handle,
+                            codec_label,
+                            bitrate_kbps: br,
+                            reply,
+                        } => {
+                            let res = (|| -> Result<(), String> {
+                                if stream_pair.is_none() {
+                                    stream_pair = OutputStream::try_default().ok();
+                                }
+                                let (_, handle) = stream_pair
+                                    .as_ref()
+                                    .ok_or_else(|| "No audio output stream available".to_string())?;
+                                if let Some(prev_flag) = active_telemetry_flag.take() {
+                                    prev_flag.store(false, Ordering::Relaxed);
+                                }
+                                if let Some(prev_cancel) = active_stream_cancel.take() {
+                                    prev_cancel.cancel();
+                                }
+                                let next_telemetry_flag = Arc::new(AtomicBool::new(true));
+                                let dsp_src = DspSpectrumSource::new(
+                                    f32_src,
+                                    Arc::clone(&shared_t),
+                                    Arc::clone(&next_telemetry_flag),
+                                );
+                                let my_fade_gen = fade_gen.fetch_add(1, Ordering::SeqCst) + 1;
+                                let cf_secs = crossfade_t.load(Ordering::Relaxed).min(8) as u64;
+                                if let Some(old) = active_sink.take() {
+                                    let cur_vol = old.volume();
+                                    if cf_secs > 0 && !old.is_paused() && cur_vol > 0.01 {
+                                        let steps = (cf_secs * 25) as u32;
+                                        std::thread::spawn(move || {
+                                            fade_sink(&old, cur_vol, 0.0, steps, 40);
+                                            old.stop();
+                                        });
+                                    } else {
+                                        if !old.is_paused() && cur_vol > 0.01 {
+                                            fade_sink(&old, cur_vol, 0.0, 5, 16);
+                                        }
+                                        old.stop();
+                                    }
+                                }
+                                let sink = Arc::new(Sink::try_new(handle).map_err(|e| e.to_string())?);
+                                let cur_effect = shared_t.lock().dsp_effect;
+                                sink.set_speed(dsp_speed_for(cur_effect));
+                                let eff_vol = if muted_t.load(Ordering::SeqCst) {
+                                    0.0
+                                } else {
+                                    *volume_t.lock()
+                                };
+                                sink.set_volume(0.0);
+                                sink.append(dsp_src);
+                                if cf_secs > 0 && eff_vol > 0.01 {
+                                    let fade_s = Arc::clone(&sink);
+                                    let fade_g = Arc::clone(&fade_gen);
+                                    let steps = (cf_secs * 25) as u32;
+                                    std::thread::spawn(move || {
+                                        for i in 1..=steps {
+                                            if fade_g.load(Ordering::SeqCst) != my_fade_gen {
+                                                return;
+                                            }
+                                            let t = i as f32 / steps as f32;
+                                            fade_s.set_volume(eff_vol * t);
+                                            std::thread::sleep(Duration::from_millis(40));
+                                        }
+                                    });
+                                } else {
+                                    fade_sink(&sink, 0.0, eff_vol, 5, 14);
+                                }
+                                *buffered_pct_t.lock() = buf_pct_arc;
+                                active_stream_cancel = Some(cancel_handle);
                                 active_sink = Some(sink);
                                 active_telemetry_flag = Some(next_telemetry_flag);
                                 last_played_frames = 0;
@@ -775,6 +888,10 @@ impl AudioEngine {
                             if let Some(prev_flag) = active_telemetry_flag.take() {
                                 prev_flag.store(false, Ordering::Relaxed);
                             }
+                            if let Some(prev_cancel) = active_stream_cancel.take() {
+                                prev_cancel.cancel();
+                            }
+                            *buffered_pct_t.lock() = Arc::new(AtomicU8::new(100));
                             ended_notified = true;
                             if let Some(s) = active_sink.take() {
                                 let cur_vol = s.volume();
@@ -905,6 +1022,7 @@ impl AudioEngine {
             muted,
             crossfade_secs,
             unreported_play_ms,
+            buffered_pct,
             fft_planner: Mutex::new(FftPlanner::new()),
         })
     }
@@ -935,7 +1053,40 @@ impl AudioEngine {
             .lock()
             .send(AudioCommand::SetDevice(name.to_string(), tx))
             .map_err(|e| e.to_string())?;
-        rx.recv().map_err(|e| e.to_string())?
+        rx.recv_timeout(Duration::from_secs(4))
+            .map_err(|_| "Audio engine timeout".to_string())?
+    }
+
+    pub fn play_source(
+        &self,
+        track_id: &str,
+        source: Box<dyn Source<Item = f32> + Send>,
+        sample_rate: u32,
+        channels: u16,
+        total_ms: u64,
+        buffered_pct: Arc<AtomicU8>,
+        cancel_handle: crate::streaming::StreamCancelHandle,
+        codec_label: &str,
+        bitrate_kbps: u32,
+    ) -> Result<(), String> {
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.cmd_tx
+            .lock()
+            .send(AudioCommand::PlaySource {
+                track_id: track_id.to_string(),
+                source,
+                sample_rate,
+                channels,
+                total_ms,
+                buffered_pct,
+                cancel_handle,
+                codec_label: codec_label.to_string(),
+                bitrate_kbps,
+                reply: tx,
+            })
+            .map_err(|e| e.to_string())?;
+        rx.recv_timeout(Duration::from_secs(4))
+            .map_err(|_| "Audio engine timeout".to_string())?
     }
 
     pub fn play_file(
@@ -958,7 +1109,8 @@ impl AudioEngine {
                 reply: tx,
             })
             .map_err(|e| e.to_string())?;
-        rx.recv().map_err(|e| e.to_string())?
+        rx.recv_timeout(Duration::from_secs(4))
+            .map_err(|_| "Audio engine timeout".to_string())?
     }
 
     pub fn pause(&self) {
@@ -979,7 +1131,8 @@ impl AudioEngine {
             .lock()
             .send(AudioCommand::Seek(position_ms, tx))
             .map_err(|e| e.to_string())?;
-        rx.recv().map_err(|e| e.to_string())?
+        rx.recv_timeout(Duration::from_secs(4))
+            .map_err(|_| "Audio engine timeout".to_string())?
     }
 
     pub fn set_volume(&self, volume: f32) {
@@ -1059,6 +1212,7 @@ impl AudioEngine {
             rms_left: if playing { rms_l } else { 0.0 },
             rms_right: if playing { rms_r } else { 0.0 },
             peak: if playing { peak } else { 0.0 },
+            buffered_pct: self.buffered_pct.lock().load(Ordering::Relaxed),
         }
     }
 

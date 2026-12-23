@@ -71,6 +71,13 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
     } catch {}
     return "top-left";
   });
+  const [gamingOpacity, setGamingOpacity] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem("awase_mini_gaming_opacity"));
+      if (v === 0.65 || v === 0.8 || v === 1) return v;
+    } catch {}
+    return 0.8;
+  });
   const wasGamingRef = useRef(false);
   const miniMountedRef = useRef(false);
   const [showQueue, setShowQueue] = useState<boolean>(() => {
@@ -203,7 +210,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       wasGamingRef.current = true;
       miniMountedRef.current = true;
       if (panelExpanded) {
-        api.setMiniPlayerSize(348, 316).catch(() => {});
+        api.setMiniPlayerSize(380, 358).catch(() => {});
         api.setMiniPlayerIgnoreCursor(false).catch(() => {});
       } else {
         api.setMiniPlayerGamingMode(true, gamingCorner).catch(() => {});
@@ -214,17 +221,17 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       wasGamingRef.current = false;
       miniMountedRef.current = true;
       api.setMiniPlayerGamingMode(false, gamingCorner).catch(() => {});
-      api.setMiniPlayerSize(404, panelExpanded ? 316 : 78).catch(() => {});
+      api.setMiniPlayerSize(404, panelExpanded ? 358 : 78).catch(() => {});
       return;
     }
     if (!miniMountedRef.current) {
       miniMountedRef.current = true;
       if (panelExpanded) {
-        api.setMiniPlayerSize(404, 316).catch(() => {});
+        api.setMiniPlayerSize(404, 358).catch(() => {});
       }
       return;
     }
-    api.setMiniPlayerSize(404, panelExpanded ? 316 : 78).catch(() => {});
+    api.setMiniPlayerSize(404, panelExpanded ? 358 : 78).catch(() => {});
   }, [gamingMode, gamingCorner, panelExpanded]);
 
   useEffect(() => {
@@ -260,7 +267,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       onMouseLeave={() => setHovered(false)}
       className="relative h-screen w-screen bg-[#050507] text-white flex flex-col justify-between overflow-hidden select-none transition-opacity duration-150"
       style={{
-        opacity: gamingMode && !altHeld && !settingsOpen ? 0.78 : 1,
+        opacity: gamingMode && !altHeld && !settingsOpen ? gamingOpacity : 1,
         backgroundImage: `
           radial-gradient(circle at 14% 50%, ${coverPalette.glow}, transparent 52%),
           radial-gradient(circle at 88% 50%, ${coverPalette.secondary}26, transparent 52%)
@@ -443,11 +450,18 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       </div>
 
       {settingsOpen && (
-        <div className="flex-1 min-h-0 border-t border-white/[0.08] px-3.5 py-2.5 space-y-2 overflow-y-auto awase-scroll-thin bg-black/35">
+        <div className="flex-1 min-h-0 border-t border-white/[0.08] px-3.5 py-2.5 space-y-2.5 overflow-y-auto awase-scroll-thin bg-black/35">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
               {isRu ? "Настройки мини-плеера" : "Mini Player Settings"}
             </span>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              className="px-2.5 py-1 rounded-full bg-white text-[#050507] text-[10.5px] font-semibold hover:brightness-95 active:scale-95 transition-all cursor-pointer"
+            >
+              {isRu ? "Готово" : "Done"}
+            </button>
           </div>
 
           <button
@@ -456,7 +470,6 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
               const next = !gamingMode;
               setGamingMode(next);
               if (next) {
-                setSettingsOpen(false);
                 setShowQueue(false);
               }
               try {
@@ -467,12 +480,12 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
           >
             <div className="pr-2">
               <div className="text-xs font-medium text-white">
-                {isRu ? "Игровой режим" : "Gaming Mode"}
+                {isRu ? "Игровой режим (оверлей)" : "Gaming Mode (HUD)"}
               </div>
               <div className="text-[10.5px] text-white/45 leading-snug">
                 {isRu
-                  ? "В углу сквозь клики. Зажмите Alt для управления или Alt + ← / → / ↓"
-                  : "Click-through corner HUD. Hold Alt to click or Alt + ← / → / ↓"}
+                  ? "Нажмите «Готово», чтобы закрепить в углу. Управление: зажмите Alt или Alt + ← / → / ↓"
+                  : "Press Done to dock in corner. Control: hold Alt or Alt + ← / → / ↓"}
               </div>
             </div>
             <span className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${gamingMode ? "bg-cyanpulse" : "bg-white/20"}`}>
@@ -480,9 +493,14 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
             </span>
           </button>
 
-          <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] space-y-1.5">
-            <div className="text-[10.5px] font-medium text-white/60">
-              {isRu ? "Угол экрана для игрового режима" : "Gaming HUD Corner"}
+          <div className={`p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] space-y-2 transition-opacity ${gamingMode ? "opacity-100" : "opacity-55"}`}>
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] font-medium text-white/70">
+                {isRu ? "Позиция на экране" : "Screen Corner"}
+              </span>
+              <span className="text-[10px] text-white/40">
+                {isRu ? "Прозрачность" : "Opacity"}
+              </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {(
@@ -511,6 +529,30 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
                     }`}
                   >
                     {isRu ? c.ru : c.en}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+              {([0.65, 0.8, 1] as const).map((op) => {
+                const active = gamingOpacity === op;
+                return (
+                  <button
+                    key={op}
+                    type="button"
+                    onClick={() => {
+                      setGamingOpacity(op);
+                      try {
+                        localStorage.setItem("awase_mini_gaming_opacity", String(op));
+                      } catch {}
+                    }}
+                    className={`py-1 rounded-lg text-[10.5px] font-medium border transition-colors cursor-pointer ${
+                      active
+                        ? "bg-white text-[#050507] border-white"
+                        : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-300"
+                    }`}
+                  >
+                    {Math.round(op * 100)}%
                   </button>
                 );
               })}

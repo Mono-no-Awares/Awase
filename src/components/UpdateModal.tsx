@@ -249,8 +249,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               <span className="text-slate-200 font-medium">
                 {pct >= 100
                   ? isRu
-                    ? "Запуск установщика..."
-                    : "Launching installer..."
+                    ? "Установка обновления..."
+                    : "Installing update..."
                   : isRu
                     ? "Загрузка обновления..."
                     : "Downloading update..."}

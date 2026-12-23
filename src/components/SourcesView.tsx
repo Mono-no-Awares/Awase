@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type {
   AppLanguage,
   AppPreferences,
@@ -122,6 +123,233 @@ const THEME_PRESETS: ThemePresetMeta[] = [
   },
 ];
 
+const ZapretCard: React.FC<{ isRu: boolean }> = ({ isRu }) => {
+  const [status, setStatus] = useState<{
+    externalRunning: boolean;
+    awaseManagedRunning: boolean;
+    configuredDir: string;
+    hasValidBinaries: boolean;
+    binaryName: string;
+    domainsInjected: boolean;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
+
+  const showMsg = (text: string, isError = false) => {
+    setFeedback({ text, isError });
+    window.setTimeout(() => {
+      setFeedback((prev) => (prev?.text === text ? null : prev));
+    }, 4500);
+  };
+
+  const refreshStatus = React.useCallback(() => {
+    api
+      .getZapretStatus()
+      .then(setStatus)
+      .catch(() => {});
+  }, []);
+
+  React.useEffect(() => {
+    refreshStatus();
+  }, [refreshStatus]);
+
+  const handlePickFolder = async () => {
+    try {
+      const picked = await openDialog({
+        directory: true,
+        multiple: false,
+      });
+      if (typeof picked === "string" && picked.trim()) {
+        const next = await api.setZapretDir(picked);
+        setStatus(next);
+        if (!next.hasValidBinaries) {
+          showMsg(
+            isRu
+              ? "В выбранной папке не найден winws2.exe / winws.exe рядом с WinDivert64.sys"
+              : "winws2.exe / winws.exe with WinDivert64.sys not found in selected folder",
+            true
+          );
+        }
+      }
+    } catch (err) {
+      showMsg(String(err), true);
+    }
+  };
+
+  const handleInject = async () => {
+    setBusy(true);
+    try {
+      const added = await api.injectZapretDomains();
+      showMsg(
+        added > 0
+          ? isRu
+            ? `Добавлено ${added} доменов SoundCloud в list-general-user.txt`
+            : `Added ${added} SoundCloud domains to list-general-user.txt`
+          : isRu
+            ? "Домены SoundCloud уже добавлены в ваш Zapret"
+            : "SoundCloud domains are already in your Zapret list"
+      );
+      refreshStatus();
+    } catch (err) {
+      showMsg(String(err), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleManaged = async () => {
+    setBusy(true);
+    try {
+      if (status?.awaseManagedRunning) {
+        await api.stopZapretMusic();
+        showMsg(isRu ? "Музыкальный Zapret остановлен" : "Music-only Zapret stopped");
+      } else {
+        await api.startZapretMusic();
+        showMsg(
+          isRu
+            ? "Zapret (только музыка, TCP 443) запущен"
+            : "Zapret (music-only, TCP 443) started"
+        );
+      }
+      window.setTimeout(refreshStatus, 600);
+    } catch (err) {
+      const msg = String(err);
+      if (msg.includes("EXTERNAL_RUNNING")) {
+        showMsg(
+          isRu
+            ? "Ваш Zapret уже запущен — второй экземпляр не запускаем, чтобы не конфликтовать с играми"
+            : "Your Zapret is already running — skipping a second instance to avoid conflicts"
+        );
+      } else {
+        showMsg(msg, true);
+      }
+      refreshStatus();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const badgeText = status?.externalRunning
+    ? isRu
+      ? "Ваш Zapret активен"
+      : "External Zapret active"
+    : status?.awaseManagedRunning
+      ? isRu
+        ? "Активен (только музыка)"
+        : "Active (music-only)"
+      : isRu
+        ? "Не запущен"
+        : "Stopped";
+
+  const badgeCls =
+    status?.externalRunning || status?.awaseManagedRunning
+      ? "bg-emerald-500/20 text-emerald-300"
+      : "bg-white/[0.08] text-slate-300";
+
+  return (
+    <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-white">
+              {isRu ? "Zapret (максимальная скорость · РФ)" : "Zapret (max speed · RU)"}
+            </span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${badgeCls}`}>
+              {badgeText}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+            {isRu
+              ? "Использует вашу папку Zapret (без игр и UDP). Если свой Zapret уже запущен — второй не стартует."
+              : "Uses your local Zapret folder (TCP 443 music only, no games/UDP). Won't spawn if yours is already running."}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={refreshStatus}
+          className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-[11px] text-slate-200 cursor-pointer transition-colors"
+        >
+          {isRu ? "Проверить" : "Check"}
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handlePickFolder()}
+          className="px-3 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.09] text-xs font-medium text-white cursor-pointer disabled:opacity-50 transition-colors"
+        >
+          {status?.configuredDir
+            ? isRu
+              ? "Сменить папку Zapret"
+              : "Change Zapret folder"
+            : isRu
+              ? "Выбрать папку Zapret"
+              : "Select Zapret folder"}
+        </button>
+
+      {status?.configuredDir && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleInject()}
+            className="px-3 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.09] text-xs font-medium text-slate-200 cursor-pointer disabled:opacity-50 transition-colors"
+          >
+            {status.domainsInjected
+              ? isRu
+                ? "Домены добавлены"
+                : "Domains added"
+              : isRu
+                ? "Добавить домены SoundCloud"
+                : "Add SoundCloud domains"}
+          </button>
+        )}
+
+        {status?.hasValidBinaries && !status.externalRunning && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleToggleManaged()}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50 transition-all ${
+              status.awaseManagedRunning
+                ? "bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200"
+                : "bg-cyanpulse text-[#050507] hover:brightness-110"
+            }`}
+          >
+            {status.awaseManagedRunning
+              ? isRu
+                ? "Остановить"
+                : "Stop"
+              : isRu
+                ? "Запустить (UAC · только музыка)"
+                : "Start (UAC · music only)"}
+          </button>
+        )}
+      </div>
+
+      {feedback && (
+        <div
+          className={`text-[11px] rounded-xl px-3 py-1.5 ${
+            feedback.isError
+              ? "bg-rose-500/15 text-rose-200 border border-rose-500/25"
+              : "bg-emerald-500/15 text-emerald-200 border border-emerald-500/25"
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {status?.configuredDir && (
+        <div className="text-[10.5px] font-mono text-slate-500 truncate">
+          {status.configuredDir}
+          {status.binaryName ? ` · ${status.binaryName}` : ""}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const VALID_THEMES = new Set<string>(["obsidian", "aura", "anime"]);
 
 const SettingSwitch: React.FC<{
@@ -133,14 +361,13 @@ const SettingSwitch: React.FC<{
     role="switch"
     aria-checked={checked}
     onClick={onToggle}
-    className={`relative w-10 h-[22px] rounded-full p-0.5 transition-colors duration-200 flex items-center shrink-0 cursor-pointer ${
+    className={`relative w-10 h-[22px] rounded-full transition-colors duration-200 shrink-0 cursor-pointer ${
       checked ? "bg-cyanpulse" : "bg-white/[0.16]"
     }`}
   >
     <span
-      className={`w-[18px] h-[18px] rounded-full bg-white shadow transition-transform duration-200 ${
-        checked ? "translate-x-[18px]" : "translate-x-0"
-      }`}
+      style={{ left: checked ? "calc(100% - 20px)" : "2px" }}
+      className="absolute top-[2px] w-[18px] h-[18px] rounded-full bg-white shadow transition-[left] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
     />
   </button>
 );
@@ -389,19 +616,15 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const networkStatusLabel =
     netBypass[0] === 2
       ? isRu
-        ? "Прокси"
-        : "Proxy"
+        ? "Свой прокси"
+        : "Custom Proxy"
       : netBypass[0] === 0 && (ruBypass[0] === 2 || (ruBypass[0] === 0 && !ruBypass[1]))
         ? isRu
-          ? "Прямое подключение"
-          : "Direct Connection"
-        : ruBypass[0] === 1 || (ruBypass[0] === 0 && ruBypass[1])
-          ? isRu
-            ? "DPI-сплит + 14 КБ обход"
-            : "DPI Split + 14 KB Bypass"
-          : isRu
-            ? "DPI-сплит"
-            : "DPI Split";
+          ? "Напрямую"
+          : "Direct"
+        : isRu
+          ? "Встроенный обход"
+          : "Built-in Bypass";
 
   const handleClearCache = async () => {
     setCacheClearing(true);
@@ -875,29 +1098,65 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             </div>
           )}
 
-          {settingsTab === "services" && (
-            <div className="space-y-3 awase-view-enter">
-              <div className="awase-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-white">
-                      {isRu ? "Доступ и скорость сервисов" : "Network & Stream Speed"}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/[0.08] text-slate-200">
-                      {networkStatusLabel}
-                    </span>
+          {settingsTab === "services" && (() => {
+            const connectedSources = SOURCE_ORDER.filter((s) => getStatus(s)?.connected);
+            const availableSources = SOURCE_ORDER.filter((s) => !getStatus(s)?.connected);
+            const orderedGroups = [
+              ...(connectedSources.length > 0
+                ? [{ key: "connected", label: isRu ? "Подключённые" : "Connected", items: connectedSources }]
+                : []),
+              ...(availableSources.length > 0
+                ? [{ key: "available", label: isRu ? "Доступные для подключения" : "Available to connect", items: availableSources }]
+                : []),
+            ];
+
+            return (
+            <div className="space-y-4 awase-view-enter">
+              <div className="awase-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-3 min-w-0">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-display font-semibold text-sm text-white">
+                        {isRu ? "Музыкальные сервисы" : "Music Services"}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-500/15 text-emerald-300 tabular-nums">
+                        {connectedSources.length} / {SOURCE_ORDER.length}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      {isRu
+                        ? `Сеть: ${networkStatusLabel}`
+                        : `Network: ${networkStatusLabel}`}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    {isRu
-                      ? "Автоматически определит, нужен ли обход блокировок в вашем регионе."
-                      : "Automatically picks direct speed or bypasses based on your region."}
+                  <div className="flex items-center gap-1.5">
+                    {SOURCE_ORDER.map((s) => {
+                      const active = getStatus(s)?.connected ?? false;
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => toggleExpand(s)}
+                          className={`relative w-8 h-8 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                            active
+                              ? "bg-white/[0.08] border-white/[0.14] hover:bg-white/[0.14]"
+                              : "bg-white/[0.02] border-white/[0.06] opacity-45 hover:opacity-85"
+                          }`}
+                        >
+                          <SourceIcon source={s} size={15} />
+                          {active && (
+                            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#0a0b0e]" />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 <button
                   type="button"
                   disabled={netCheckBusy}
                   onClick={() => void handleAutoCheckNetwork()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.09] hover:bg-white/[0.16] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <IconRefresh size={13} className={netCheckBusy ? "animate-spin" : ""} />
                   <span>
@@ -906,12 +1165,20 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                         ? "Проверка..."
                         : "Checking..."
                       : isRu
-                        ? "Автопроверка сети"
-                        : "Auto-Check Network"}
+                        ? "Проверить сеть"
+                        : "Check Network"}
                   </span>
                 </button>
               </div>
-              {SOURCE_ORDER.map((src) => {
+              {orderedGroups.map((group) => (
+                <div key={group.key} className="space-y-2">
+                  {connectedSources.length > 0 && availableSources.length > 0 && (
+                    <div className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                      {group.label}
+                    </div>
+                  )}
+                  <div className="space-y-2.5">
+              {group.items.map((src) => {
                 const meta = SOURCE_META[src];
                 const st = getStatus(src);
                 const isOpen = expanded === src;
@@ -1266,7 +1533,14 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   </div>
                 );
               })}
+                  </div>
+                </div>
+              ))}
 
+              <div className="pt-2 space-y-2.5">
+                <div className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  {isRu ? "Импорт по ссылке и файлу" : "Import by URL & File"}
+                </div>
               <div className="awase-card rounded-2xl p-5 space-y-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center shrink-0">
@@ -1365,8 +1639,10 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   </div>
                 </div>
               )}
+              </div>
             </div>
-          )}
+            );
+          })()}
 
           {settingsTab === "audio" && (
             <div className="space-y-4 awase-view-enter">
@@ -1694,29 +1970,48 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                         [
                           {
                             key: "rpcHideOnPause",
-                            label: isRu ? "Убирать статус на паузе" : "Hide RPC when Paused",
+                            label: isRu ? "Скрывать на паузе" : "Hide on Pause",
+                            hint: isRu
+                              ? "Полностью убирает статус из Discord, пока трек стоит на паузе"
+                              : "Completely clears your Discord status while playback is paused",
                             invertDefault: true,
                           },
                           {
                             key: "rpcShowIdle",
-                            label: isRu ? "Умный статус Idle" : "Smart Idle Status",
+                            label: isRu ? "Статус при простое" : "Idle Status",
+                            hint: isRu
+                              ? "Показывает, чем вы заняты в плеере, когда музыка не играет"
+                              : "Shows what view you're browsing when nothing is playing",
+                            invertDefault: true,
                           },
                           {
                             key: "rpcShowPaused",
                             label: isRu ? "Показывать паузу" : "Show When Paused",
+                            hint: isRu
+                              ? "Оставляет трек в профиле с пометкой Paused и текущим таймкодом"
+                              : "Keeps the track visible with a Paused label and timestamp",
                             invertDefault: true,
                           },
                           {
                             key: "rpcShowButtons",
                             label: isRu ? "Кнопки в профиле" : "Profile Buttons",
+                            hint: isRu
+                              ? "Добавляет ссылки «Открыть трек» и «Скачать Awase»"
+                              : "Adds clickable Open Track and Download Awase buttons",
                           },
                           {
                             key: "rpcShowTimestamps",
-                            label: isRu ? "Полоса времени" : "Progress Timestamps",
+                            label: isRu ? "Полоса времени" : "Progress Bar",
+                            hint: isRu
+                              ? "Отображает сколько прошло и сколько осталось до конца трека"
+                              : "Displays elapsed and remaining time in the Discord card",
                           },
                           {
                             key: "rpcShowSource",
-                            label: isRu ? "Источник в бейдже" : "Source Badge Text",
+                            label: isRu ? "Название площадки" : "Source Label",
+                            hint: isRu
+                              ? "Добавляет источник (SoundCloud, Yandex и др.) в подпись иконки"
+                              : "Shows the music source on the small icon tooltip",
                           },
                         ] as ReadonlyArray<{
                           key:
@@ -1727,6 +2022,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                             | "rpcShowTimestamps"
                             | "rpcShowSource";
                           label: string;
+                          hint: string;
                           invertDefault?: boolean;
                         }>
                       ).map((item) => {
@@ -1740,18 +2036,24 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                             onClick={() =>
                               onUpdatePreferences({ ...preferences, [item.key]: !checked })
                             }
-                            className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-black/25 hover:bg-white/[0.06] border border-white/[0.07] text-xs text-slate-200 transition-colors cursor-pointer"
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-black/25 hover:bg-white/[0.06] border border-white/[0.07] text-left transition-colors cursor-pointer"
                           >
-                            <span>{item.label}</span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-200 leading-tight">
+                                {item.label}
+                              </div>
+                              <div className="text-[10.5px] text-slate-400 leading-snug mt-0.5">
+                                {item.hint}
+                              </div>
+                            </div>
                             <span
-                              className={`w-8 h-[18px] rounded-full p-0.5 transition-colors flex items-center ${
+                              className={`relative w-8 h-[18px] rounded-full transition-colors shrink-0 ${
                                 checked ? "bg-cyanpulse" : "bg-white/[0.18]"
                               }`}
                             >
                               <span
-                                className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                                  checked ? "translate-x-3.5" : "translate-x-0"
-                                }`}
+                                style={{ left: checked ? "calc(100% - 16px)" : "2px" }}
+                                className="absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white shadow transition-[left] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
                               />
                             </span>
                           </button>
@@ -1759,7 +2061,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       })}
                     </div>
 
-                    {preferences.rpcShowIdle !== false && (
+                    {preferences.rpcShowIdle === true && (
                       <div className="space-y-1.5">
                         <div className="text-xs font-medium text-slate-200">
                           {isRu
@@ -1840,16 +2142,16 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                         </div>
                         <div className="text-[11.5px] text-slate-400 leading-snug mt-0.5">
                           {isRu
-                            ? "«Авто» выбирает быстрый прямой поток там, где нет блокировок, и включает ускоренный обход там, где он нужен."
-                            : "Auto uses full direct speed where unrestricted and enables high-speed bypasses only when needed."}
+                            ? "«Авто» использует максимальную скорость и включает обход только если провайдер режет поток. «Напрямую» — для VPN или своего Zapret. «Обход (РФ)» — без VPN и прав админа. «Прокси» — свой SOCKS5/HTTP."
+                            : "Auto uses full speed and enables bypass only if the ISP cuts the stream. Direct is best with VPN or Zapret. Bypass works without VPN or admin rights. Proxy uses your custom SOCKS5/HTTP server."}
                         </div>
                       </div>
                       <div className="inline-flex rounded-xl bg-black/35 border border-white/[0.08] p-1 shrink-0">
                         {(
                           [
                             { id: "auto", label: isRu ? "Авто" : "Auto" },
-                            { id: "direct", label: isRu ? "Прямой" : "Direct" },
-                            { id: "bypass", label: isRu ? "Обход" : "Bypass" },
+                            { id: "direct", label: isRu ? "Напрямую" : "Direct" },
+                            { id: "bypass", label: isRu ? "Обход (РФ)" : "Bypass" },
                             { id: "proxy", label: isRu ? "Прокси" : "Proxy" },
                           ] as const
                         ).map((opt) => (
@@ -2001,6 +2303,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       }}
                     />
                   </SettingRow>
+
+                  <ZapretCard isRu={isRu} />
                 </div>
               </div>
 
@@ -2198,7 +2502,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300 tabular-nums">
-                v{updateInfo?.currentVersion ?? "0.5.4"}
+                v{updateInfo?.currentVersion ?? "0.5.5"}
               </span>
               {updateInfo && (
                 <span
@@ -2217,7 +2521,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
               )}
             </div>
             <div className="text-xs text-slate-300 mt-0.5 truncate">
-              {isRu ? "Разработка: " : "Made by "}
+              {isRu ? "Разработчик: " : "Made by "}
               <span className="text-white font-medium">Mono no Aware</span>
             </div>
             {updateErr && <div className="text-[11px] text-rose-300 mt-0.5">{updateErr}</div>}

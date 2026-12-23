@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const DEFAULT_DISCORD_APP_ID: &str = "1575483583013982429";
 const AWASE_ICON_URL: &str =
-    "https://raw.githubusercontent.com/Mono-no-Awares/Awase/main/assets/rpc-icon.png?v=0.5.4";
+    "https://raw.githubusercontent.com/Mono-no-Awares/Awase/main/assets/rpc-icon.png?v=0.5.5";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,7 +36,7 @@ pub struct DiscordPresencePayload {
     pub lyric_line: Option<String>,
     #[serde(default)]
     pub rpc_style: String,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub rpc_show_idle: bool,
     #[serde(default)]
     pub rpc_show_paused: bool,
@@ -363,6 +363,7 @@ pub fn update_presence(opts: DiscordPresencePayload) {
         let app_ver = format!("Awase v{}", env!("CARGO_PKG_VERSION"));
         let mut act = json!({
             "type": 2,
+            "status_display_type": 2,
             "details": track_title,
             "state": truncate_str(&state_text, 120),
             "assets": {

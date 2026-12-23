@@ -82,6 +82,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const [kineticIdle, setKineticIdle] = useState(false);
   const idleTimerRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const lyricsMemCacheRef = useRef<Map<string, LyricsPayload>>(new Map());
   const syncRef = useRef({ pos: telemetry.positionMs, ts: performance.now() });
@@ -282,13 +283,44 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     if (!open || activeIdx < 0) return;
     const container = scrollContainerRef.current;
     const el = lineRefs.current[activeIdx];
-    if (container && el) {
-      const target = Math.max(
-        0,
-        el.offsetTop - container.clientHeight * 0.4 + el.clientHeight / 2
-      );
-      container.scrollTo({ top: target, behavior: "smooth" });
+    if (!container || !el) return;
+
+    const target = Math.max(
+      0,
+      el.offsetTop - container.clientHeight * 0.42 + el.clientHeight / 2
+    );
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
     }
+
+    const startTop = container.scrollTop;
+    const delta = target - startTop;
+    if (Math.abs(delta) < 1) {
+      container.scrollTop = target;
+      return;
+    }
+    const duration = Math.min(760, Math.max(460, Math.abs(delta) * 1.4));
+    const startTime = performance.now();
+
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 4);
+      container.scrollTop = startTop + delta * eased;
+      if (t < 1) {
+        scrollRafRef.current = requestAnimationFrame(step);
+      } else {
+        scrollRafRef.current = null;
+      }
+    };
+    scrollRafRef.current = requestAnimationFrame(step);
+
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
   }, [open, activeIdx]);
 
   const duration = telemetry.durationMs || currentTrack?.durationMs || 0;
@@ -795,7 +827,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className="space-y-6 py-14">
+            <div className="space-y-6 pt-[30vh] pb-[56vh]">
               {lyrics.lines.map((line, idx) => {
                 const isActive = lyrics.synced && idx === activeIdx;
                 const dist = activeIdx >= 0 ? Math.abs(idx - activeIdx) : 0;
@@ -847,13 +879,13 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                         commitSeek(Math.max(0, line.timeMs - offsetMs));
                       }
                     }}
-                    className={`block w-full text-left font-display text-[26px] sm:text-[30px] lg:text-[34px] font-bold leading-[1.3] tracking-[-0.02em] transition-all duration-300 ${
+                    className={`block w-full text-left origin-left font-display text-[26px] sm:text-[30px] lg:text-[34px] font-bold leading-[1.3] tracking-[-0.02em] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       line.timeMs !== null ? "cursor-pointer" : "cursor-default"
                     } ${
                       lyrics.synced
                         ? isActive
-                          ? "opacity-100"
-                          : inactiveTone
+                          ? "opacity-100 scale-100"
+                          : `${inactiveTone} scale-[0.96]`
                         : "text-white/85 hover:text-white"
                     }`}
                   >

@@ -7,6 +7,8 @@ mod local_scanner;
 mod lyrics;
 mod models;
 mod providers;
+mod streaming;
+mod zapret;
 
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -331,7 +333,7 @@ pub fn run() {
                 engine,
                 http,
                 cache_dir,
-                play_seq: AtomicU64::new(0),
+                play_seq: Arc::new(AtomicU64::new(0)),
                 close_to_tray,
                 saved_window_rect: Mutex::new(None),
             });
@@ -406,9 +408,11 @@ pub fn run() {
                         if let Ok(exe) = std::env::current_exe() {
                             let _ = std::process::Command::new(exe).arg("--restart").spawn();
                         }
+                        crate::zapret::stop_managed();
                         app_handle.exit(0);
                     }
                     "quit" => {
+                        crate::zapret::stop_managed();
                         app_handle.exit(0);
                     }
                     _ => {}
@@ -449,6 +453,7 @@ pub fn run() {
                     trim_process_tree_memory();
                     api.prevent_close();
                 } else {
+                    crate::zapret::stop_managed();
                     state.engine.stop();
                     window.app_handle().exit(0);
                 }
@@ -562,6 +567,11 @@ pub fn run() {
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             commands::set_window_backdrop,
+            commands::get_zapret_status,
+            commands::set_zapret_dir,
+            commands::inject_zapret_domains,
+            commands::start_zapret_music,
+            commands::stop_zapret_music,
         ])
         .run(tauri::generate_context!())
         .expect("error while running awase");

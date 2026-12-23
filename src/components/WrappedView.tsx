@@ -4,7 +4,6 @@ import type { CoverPalette } from "../lib/colorExtract";
 import { api } from "../lib/ipc";
 import { getSourceName, SOURCE_META } from "../lib/sources";
 import { CoverArt } from "./CoverArt";
-import { GalaxyMap } from "./GalaxyMap";
 import { IconPlay, IconResonance, SourceIcon } from "./AwaseIcons";
 
 interface WrappedViewProps {
@@ -29,11 +28,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   language,
   coverPalette,
   tracks,
-  currentTrack,
+  currentTrack: _currentTrack,
   onPlayTrack,
 }) => {
   const [period, setPeriod] = useState<"week" | "all">("week");
-  const [showGalaxy, setShowGalaxy] = useState(false);
   const [stats, setStats] = useState<WrappedStatsData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -105,83 +103,36 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setShowGalaxy((g) => !g)}
-            style={
-              showGalaxy
-                ? {
-                    backgroundColor: `${coverPalette.primary}22`,
-                    borderColor: `${coverPalette.primary}66`,
-                    boxShadow: `0 0 18px -4px ${coverPalette.glow}`,
-                  }
-                : {
-                    boxShadow: `0 0 16px -6px ${coverPalette.glow}`,
-                  }
-            }
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 cursor-pointer ${
-              showGalaxy
-                ? "text-white"
-                : "bg-white/[0.07] hover:bg-white/[0.12] border-white/[0.14] text-white"
-            }`}
-          >
-            {showGalaxy ? (
-              <span>←</span>
-            ) : (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ color: coverPalette.primary }}>
-                <path d="M12 3L14 9L20 11L14 13L12 19L10 13L4 11L10 9L12 3Z" />
-              </svg>
-            )}
-            <span>
-              {showGalaxy
-                ? isRu
-                  ? "Вернуться к статистике"
-                  : "Back to Stats"
-                : isRu
-                  ? "Карта галактики"
-                  : "Galaxy Map"}
-            </span>
-          </button>
-
-          {!showGalaxy && (
-            <div className="inline-flex items-center p-1 rounded-full bg-white/[0.06] border border-white/[0.1] gap-1">
-              <button
-                type="button"
-                onClick={() => setPeriod("week")}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer ${
-                  period === "week"
-                    ? "bg-white text-[#07080C] shadow"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                {isRu ? "За неделю" : "This Week"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriod("all")}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer ${
-                  period === "all"
-                    ? "bg-white text-[#07080C] shadow"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                {isRu ? "За всё время" : "All Time"}
-              </button>
-            </div>
-          )}
+          <div className="relative inline-grid grid-cols-2 p-1 rounded-full bg-white/[0.06] border border-white/[0.1]">
+            <span
+              style={{
+                transform: period === "week" ? "translateX(0%)" : "translateX(100%)",
+              }}
+              className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-white shadow transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none"
+            />
+            <button
+              type="button"
+              onClick={() => setPeriod("week")}
+              className={`relative z-10 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors duration-200 cursor-pointer whitespace-nowrap ${
+                period === "week" ? "text-[#07080C]" : "text-slate-300 hover:text-white"
+              }`}
+            >
+              {isRu ? "За неделю" : "This Week"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPeriod("all")}
+              className={`relative z-10 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors duration-200 cursor-pointer whitespace-nowrap ${
+                period === "all" ? "text-[#07080C]" : "text-slate-300 hover:text-white"
+              }`}
+            >
+              {isRu ? "За всё время" : "All Time"}
+            </button>
+          </div>
         </div>
       </div>
 
-      {showGalaxy ? (
-        <GalaxyMap
-          language={language}
-          tracks={tracks}
-          currentTrack={currentTrack}
-          coverPalette={coverPalette}
-          onPlayTrack={onPlayTrack}
-        />
-      ) : (
-      <>
+      <div key={period} className="space-y-6 awase-view-enter">
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="awase-card rounded-2xl p-5 space-y-1">
@@ -383,8 +334,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
           </div>
         </div>
       )}
-      </>
-      )}
+      </div>
     </div>
   );
 };

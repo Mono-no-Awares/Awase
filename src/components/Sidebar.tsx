@@ -61,6 +61,22 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [playlistsOpen, setPlaylistsOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("awase_sidebar_collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("awase_sidebar_collapsed", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  };
   const t = TRANSLATIONS[language];
 
   React.useEffect(() => {
@@ -111,7 +127,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   };
 
   return (
-    <aside className="w-56 shrink-0 border-r awase-chrome awase-sidebar flex flex-col overflow-hidden">
+    <aside
+      className={`${
+        collapsed ? "w-[68px]" : "w-56"
+      } shrink-0 border-r awase-chrome awase-sidebar flex flex-col overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}
+    >
       <div className="shrink-0 px-3 pt-3 pb-2.5 space-y-2 border-b border-white/[0.06]">
         <nav className="space-y-0.5">
           {navItems.map((item) => {
@@ -122,7 +142,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectView(item.id)}
-                className={`group relative w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer border ${
+                className={`group relative w-full flex items-center ${
+                  collapsed ? "justify-center px-0" : "gap-3 px-3"
+                } py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer border ${
                   active
                     ? "bg-white/[0.08] border-white/[0.09] text-white"
                     : "border-transparent text-slate-300 hover:text-white hover:bg-white/[0.05]"
@@ -138,13 +160,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 >
                   {item.icon}
                 </span>
-                <span className="truncate">{item.label}</span>
+                {!collapsed && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
         </nav>
 
-        <div>
+        <div className={collapsed ? "hidden" : ""}>
           <div className="px-3 py-1 flex items-center justify-between">
             <button
               type="button"
@@ -215,7 +237,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col px-3 pt-3 pb-3">
+      <div className={`flex-1 min-h-0 flex flex-col px-3 pt-3 pb-3 ${collapsed ? "hidden" : ""}`}>
         <div className="px-3 mb-1.5 flex items-center justify-between shrink-0">
           <button
             type="button"
@@ -476,7 +498,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         <button
           type="button"
           onClick={() => onSelectView("leaderboard")}
-          className={`group relative w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer ${
+          className={`group relative w-full flex items-center ${
+            collapsed ? "justify-center px-0" : "gap-3 px-3"
+          } py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer ${
             activeView === "leaderboard"
               ? "bg-white/[0.08] text-white"
               : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
@@ -505,14 +529,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
             <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
           </svg>
-          <span className="truncate">{language === "ru" ? "Лидерборд" : "Leaderboard"}</span>
+          {!collapsed && <span className="truncate">{language === "ru" ? "Лидерборд" : "Leaderboard"}</span>}
         </button>
 
         {wrappedEnabled && (
           <button
             type="button"
             onClick={() => onSelectView("wrapped")}
-            className={`group relative w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer ${
+            className={`group relative w-full flex items-center ${
+              collapsed ? "justify-center px-0" : "gap-3 px-3"
+            } py-2 rounded-xl text-[13.5px] font-medium transition-all duration-200 active:scale-[0.98] cursor-pointer ${
               activeView === "wrapped"
                 ? "bg-white/[0.08] text-white"
                 : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
@@ -539,9 +565,49 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               <path d="M13 17V5" />
               <path d="M8 17v-3" />
             </svg>
-            <span className="truncate">{language === "ru" ? "Статистика" : "Stats"}</span>
+            {!collapsed && <span className="truncate">{language === "ru" ? "Статистика" : "Stats"}</span>}
           </button>
         )}
+      </div>
+
+      <div className="shrink-0 px-3 py-2 border-t border-white/[0.06]">
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-label={
+            collapsed
+              ? language === "ru"
+                ? "Развернуть панель"
+                : "Expand sidebar"
+              : language === "ru"
+                ? "Свернуть панель"
+                : "Collapse sidebar"
+          }
+          className={`w-full flex items-center ${
+            collapsed ? "justify-center px-0" : "gap-3 px-3"
+          } py-1.5 rounded-xl text-[12px] font-medium text-slate-500 hover:text-slate-200 hover:bg-white/[0.04] transition-all duration-200 cursor-pointer`}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`shrink-0 transition-transform duration-300 ${collapsed ? "rotate-180" : ""}`}
+          >
+            <rect x="3" y="4" width="18" height="16" rx="2.5" />
+            <line x1="9" y1="4" x2="9" y2="20" />
+            <polyline points="14 9 11.5 12 14 15" />
+          </svg>
+          {!collapsed && (
+            <span className="truncate">
+              {language === "ru" ? "Свернуть" : "Collapse"}
+            </span>
+          )}
+        </button>
       </div>
     </aside>
   );

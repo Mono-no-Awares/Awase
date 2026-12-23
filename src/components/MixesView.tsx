@@ -431,7 +431,7 @@ export const MixesView: React.FC<MixesViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div key={mixFilter} className="space-y-6 awase-view-enter">
           {scNeedsOAuth && mixFilter === "soundcloud" && onLoginSoundCloud && (
             <div className="rounded-2xl border border-orange-500/25 bg-orange-500/[0.06] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">

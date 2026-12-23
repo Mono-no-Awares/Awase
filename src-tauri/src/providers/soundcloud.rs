@@ -15,13 +15,13 @@ const FAST_CHUNK_SIZE: usize = 512 * 1024;
 
 static RU_BYPASS_MODE: AtomicU8 = AtomicU8::new(0);
 static RU_TRIPPED: AtomicBool = AtomicBool::new(false);
-static THROTTLED_HOSTS: std::sync::OnceLock<parking_lot::Mutex<std::collections::HashSet<String>>> =
+static THROTTLED_HOSTS: std::sync::OnceLock<parking_lot::Mutex<std::collections::HashMap<String, std::time::Instant>>> =
     std::sync::OnceLock::new();
 static CACHED_CLIENT_ID: std::sync::OnceLock<parking_lot::Mutex<Option<String>>> =
     std::sync::OnceLock::new();
 
-fn throttled_hosts_store() -> &'static parking_lot::Mutex<std::collections::HashSet<String>> {
-    THROTTLED_HOSTS.get_or_init(|| parking_lot::Mutex::new(std::collections::HashSet::new()))
+fn throttled_hosts_store() -> &'static parking_lot::Mutex<std::collections::HashMap<String, std::time::Instant>> {
+    THROTTLED_HOSTS.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()))
 }
 
 fn url_host(url: &str) -> String {
@@ -36,7 +36,14 @@ fn is_host_throttled(url: &str) -> bool {
     if host.is_empty() {
         return RU_TRIPPED.load(Ordering::Relaxed);
     }
-    throttled_hosts_store().lock().contains(&host)
+    let mut guard = throttled_hosts_store().lock();
+    if let Some(ts) = guard.get(&host) {
+        if ts.elapsed() < Duration::from_secs(300) {
+            return true;
+        }
+        guard.remove(&host);
+    }
+    false
 }
 
 fn mark_host_throttled(url: &str) {
@@ -46,7 +53,7 @@ fn mark_host_throttled(url: &str) {
         if guard.len() > 64 {
             guard.clear();
         }
-        guard.insert(host);
+        guard.insert(host, std::time::Instant::now());
     }
     RU_TRIPPED.store(true, Ordering::Relaxed);
 }
@@ -322,8 +329,33 @@ pub async fn sync_likes(
     Ok(out)
 }
 
-static SC_WAVE_SEEN: std::sync::LazyLock<parking_lot::Mutex<std::collections::HashSet<String>>> =
-    std::sync::LazyLock::new(|| parking_lot::Mutex::new(std::collections::HashSet::new()));
+struct ScWaveSeen {
+    set: std::collections::HashSet<String>,
+    order: std::collections::VecDeque<String>,
+}
+
+impl ScWaveSeen {
+    fn new() -> Self {
+        Self {
+            set: std::collections::HashSet::new(),
+            order: std::collections::VecDeque::new(),
+        }
+    }
+
+    fn insert(&mut self, id: String) {
+        if self.set.insert(id.clone()) {
+            self.order.push_back(id);
+            while self.order.len() > 600 {
+                if let Some(old) = self.order.pop_front() {
+                    self.set.remove(&old);
+                }
+            }
+        }
+    }
+}
+
+static SC_WAVE_SEEN: std::sync::LazyLock<parking_lot::Mutex<ScWaveSeen>> =
+    std::sync::LazyLock::new(|| parking_lot::Mutex::new(ScWaveSeen::new()));
 
 pub fn load_wave_seen(ids: Vec<String>) {
     let mut g = SC_WAVE_SEEN.lock();
@@ -333,7 +365,9 @@ pub fn load_wave_seen(ids: Vec<String>) {
 }
 
 pub fn dump_wave_seen() -> Vec<String> {
-    SC_WAVE_SEEN.lock().iter().take(600).cloned().collect()
+    let g = SC_WAVE_SEEN.lock();
+    let start = g.order.len().saturating_sub(600);
+    g.order.iter().skip(start).cloned().collect()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -703,7 +737,9 @@ pub async fn fetch_my_wave(
     seed_ids: &[String],
 ) -> Result<Vec<Track>, String> {
     use rand::seq::SliceRandom;
-    let client = &crate::providers::bypass_client(client);
+    let direct_client = client.clone();
+    let bp_client = crate::providers::bypass_client(client);
+    let client = &bp_client;
 
     let mut active_cid = client_id.to_string();
     let mut seeds = seed_ids.to_vec();
@@ -711,15 +747,12 @@ pub async fn fetch_my_wave(
         let mut rng = rand::thread_rng();
         seeds.shuffle(&mut rng);
     }
-    seeds.truncate(4);
+    seeds.truncate(5);
 
     let mut collected = Vec::new();
     let mut seen: std::collections::HashSet<String> = {
-        let mut g = SC_WAVE_SEEN.lock();
-        if g.len() > 600 {
-            g.clear();
-        }
-        g.clone()
+        let g = SC_WAVE_SEEN.lock();
+        g.set.clone()
     };
     for s in seed_ids {
         seen.insert(s.clone());
@@ -727,21 +760,40 @@ pub async fn fetch_my_wave(
 
     for seed in seeds {
         let url = format!("{}/tracks/{}/related", SC_API, seed);
-        let mut resp = client
+        let mut resp = match client
             .get(&url)
-            .query(&[("client_id", active_cid.as_str()), ("limit", "12")])
+            .query(&[("client_id", active_cid.as_str()), ("limit", "25")])
+            .timeout(Duration::from_secs(6))
             .send()
             .await
-            .map_err(|e| e.to_string())?;
+        {
+            Ok(r) => r,
+            Err(_) => {
+                match direct_client
+                    .get(&url)
+                    .query(&[("client_id", active_cid.as_str()), ("limit", "25")])
+                    .timeout(Duration::from_secs(6))
+                    .send()
+                    .await
+                {
+                    Ok(r) => r,
+                    Err(_) => continue,
+                }
+            }
+        };
         if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
             if let Ok(fresh) = resolve_client_id(client, None).await {
                 active_cid = fresh;
-                resp = client
+                let Ok(retry_resp) = client
                     .get(&url)
-                    .query(&[("client_id", active_cid.as_str()), ("limit", "12")])
+                    .query(&[("client_id", active_cid.as_str()), ("limit", "25")])
+                    .timeout(Duration::from_secs(6))
                     .send()
                     .await
-                    .map_err(|e| e.to_string())?;
+                else {
+                    continue;
+                };
+                resp = retry_resp;
             }
         }
         if !resp.status().is_success() {
@@ -762,7 +814,10 @@ pub async fn fetch_my_wave(
     }
 
     if collected.is_empty() {
-        let fallback = search_tracks(client, &active_cid, "electronic chillwave").await?;
+        let fallback = match search_tracks(client, &active_cid, "electronic chillwave").await {
+            Ok(v) if !v.is_empty() => v,
+            _ => search_tracks(&direct_client, &active_cid, "electronic chillwave").await?,
+        };
         for t in fallback {
             let key = format!("{}|{}", t.title.trim().to_lowercase(), t.artist.trim().to_lowercase());
             if seen.insert(t.external_id.clone()) && seen.insert(key) {
@@ -1043,6 +1098,87 @@ fn looks_like_audio(bytes: &[u8]) -> bool {
     false
 }
 
+pub async fn resolve_progressive_url(
+    client: &Client,
+    client_id: &str,
+    track_id: &str,
+) -> Result<(String, bool), String> {
+    let client = &crate::providers::bypass_client(client);
+    let mut active_cid = client_id.to_string();
+    let track_url = format!("{}/tracks/{}", SC_API, track_id);
+    let mut resp = client
+        .get(&track_url)
+        .query(&[("client_id", active_cid.as_str())])
+        .timeout(Duration::from_secs(6))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
+        if let Ok(fresh_cid) = resolve_client_id(client, None).await {
+            active_cid = fresh_cid;
+            resp = client
+                .get(&track_url)
+                .query(&[("client_id", active_cid.as_str())])
+                .timeout(Duration::from_secs(6))
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+    if json.get("policy").and_then(|v| v.as_str()) == Some("BLOCK") {
+        return Err("[SC_UNAVAILABLE] Track unavailable".to_string());
+    }
+    let track_auth = json
+        .get("track_authorization")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let transcodings = json
+        .get("media")
+        .and_then(|m| m.get("transcodings"))
+        .and_then(|t| t.as_array())
+        .ok_or_else(|| "NO_PROGRESSIVE".to_string())?;
+    let prog = transcodings
+        .iter()
+        .find(|t| {
+            t.get("format")
+                .and_then(|f| f.get("protocol"))
+                .and_then(|p| p.as_str())
+                == Some("progressive")
+        })
+        .ok_or_else(|| "NO_PROGRESSIVE".to_string())?;
+    let stream_api = prog
+        .get("url")
+        .and_then(|u| u.as_str())
+        .ok_or_else(|| "NO_PROGRESSIVE".to_string())?;
+    let mut params = vec![("client_id", active_cid.as_str())];
+    if let Some(ref auth) = track_auth {
+        params.push(("track_authorization", auth.as_str()));
+    }
+    let s_resp = client
+        .get(stream_api)
+        .query(&params)
+        .timeout(Duration::from_secs(6))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !s_resp.status().is_success() {
+        return Err(format!("Stream HTTP {}", s_resp.status()));
+    }
+    let resolved: Value = s_resp.json().await.map_err(|e| e.to_string())?;
+    let final_url = resolved
+        .get("url")
+        .and_then(|u| u.as_str())
+        .ok_or_else(|| "NO_PROGRESSIVE".to_string())?
+        .to_string();
+    let mode = RU_BYPASS_MODE.load(Ordering::Relaxed);
+    let use_small = mode == 1 || (mode == 0 && is_host_throttled(&final_url));
+    Ok((final_url, use_small))
+}
+
 pub async fn resolve_and_download(
     client: &Client,
     cache_dir: &Path,
@@ -1156,7 +1292,7 @@ pub async fn resolve_and_download(
     });
 
     let mut candidates: Vec<&Value> = Vec::new();
-    for t in [hls_mpeg, hls_mp4, progressive].into_iter().flatten() {
+    for t in [progressive, hls_mpeg, hls_mp4].into_iter().flatten() {
         if !candidates.iter().any(|c| c.get("url") == t.get("url")) {
             candidates.push(t);
         }
@@ -1255,9 +1391,9 @@ async fn fetch_range_chunk(
 ) -> Result<(u16, Option<usize>, Vec<u8>), String> {
     let range_hdr = format!("bytes={}-{}", start, end);
     let req_timeout = if close_conn {
-        Duration::from_millis(2600)
+        Duration::from_millis(3500)
     } else {
-        Duration::from_secs(6)
+        Duration::from_secs(8)
     };
     let mut last_err = String::new();
     for attempt in 0..3 {
@@ -1364,37 +1500,56 @@ async fn fetch_stream_bytes_with_sem(
     }
 
     let send_timeout = if mode == 2 {
-        Duration::from_secs(8)
+        Duration::from_secs(10)
     } else {
-        Duration::from_millis(1800)
+        Duration::from_millis(3500)
     };
     let direct_res = tokio::time::timeout(
         send_timeout,
         client
             .get(url)
-            .timeout(Duration::from_secs(16))
             .send(),
     )
     .await;
 
-    if let Ok(Ok(resp)) = direct_res {
+    let mut stalled_small = false;
+    if let Ok(Ok(mut resp)) = direct_res {
         if resp.status().is_success() {
-            let body_wait = if mode == 2 {
-                Duration::from_secs(20)
-            } else if resp.content_length().unwrap_or(0) > 500_000 {
-                Duration::from_secs(6)
+            let expected_len = resp.content_length().unwrap_or(0) as usize;
+            let mut buf = Vec::with_capacity(expected_len.min(16 * 1024 * 1024));
+            let chunk_timeout = if mode == 2 {
+                Duration::from_secs(10)
             } else {
-                Duration::from_millis(2200)
+                Duration::from_millis(3200)
             };
-            if let Ok(b) = tokio::time::timeout(body_wait, resp.bytes()).await {
-                if let Ok(bytes) = b {
-                    return Ok(bytes.to_vec());
+            let mut stream_ok = true;
+            loop {
+                match tokio::time::timeout(chunk_timeout, resp.chunk()).await {
+                    Ok(Ok(Some(chunk))) => {
+                        buf.extend_from_slice(&chunk);
+                        if buf.len() > 120 * 1024 * 1024 {
+                            return Err("SoundCloud stream exceeds size limit".to_string());
+                        }
+                    }
+                    Ok(Ok(None)) => break,
+                    Ok(Err(_)) | Err(_) => {
+                        stream_ok = false;
+                        break;
+                    }
                 }
             }
+            if stream_ok && !buf.is_empty() {
+                return Ok(buf);
+            }
+            if buf.len() <= 32768 {
+                stalled_small = true;
+            }
         }
+    } else {
+        stalled_small = true;
     }
 
-    if mode == 0 {
+    if mode == 0 && stalled_small {
         mark_host_throttled(url);
         return download_via_range_chunks_with_sem(client, url, RANGE_CHUNK_SIZE, true, sem_14k).await;
     }
@@ -1410,7 +1565,7 @@ async fn fetch_stream_bytes_with_sem(
 }
 
 pub async fn fetch_stream_bytes(client: &Client, url: &str) -> Result<Vec<u8>, String> {
-    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(24));
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(12));
     fetch_stream_bytes_with_sem(client, url, sem).await
 }
 
@@ -1505,8 +1660,8 @@ async fn download_resolved_stream(
 
     let total_segs = seg_urls.len();
     let mut seg_buffers: Vec<Option<Vec<u8>>> = vec![None; total_segs];
-    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(16));
-    let shared_range_sem = std::sync::Arc::new(tokio::sync::Semaphore::new(24));
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(12));
+    let shared_range_sem = std::sync::Arc::new(tokio::sync::Semaphore::new(16));
     let mut set = tokio::task::JoinSet::new();
     for (idx, seg) in seg_urls.into_iter().enumerate() {
         let c = client.clone();

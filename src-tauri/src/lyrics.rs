@@ -614,7 +614,9 @@ pub async fn get_lyrics(
 
     let found = match (lrc_res, ym_res) {
         (Some(l), Some(y)) => {
-            if y.synced && !l.synced {
+            if source == "yandex" && y.synced {
+                Some(y)
+            } else if y.synced && !l.synced {
                 Some(y)
             } else if l.synced {
                 Some(l)

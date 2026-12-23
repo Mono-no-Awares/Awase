@@ -16,7 +16,11 @@ type InFlightTx = watch::Sender<Option<Result<PathBuf, String>>>;
 static IN_FLIGHT: OnceLock<Mutex<HashMap<String, InFlightTx>>> = OnceLock::new();
 
 pub fn bypass_client(fallback: &Client) -> Client {
-    if crate::dpi_bypass::get_mode() == crate::dpi_bypass::MODE_OFF {
+    let mode = crate::dpi_bypass::get_mode();
+    if mode == crate::dpi_bypass::MODE_OFF {
+        return fallback.clone();
+    }
+    if mode == crate::dpi_bypass::MODE_DPI && crate::zapret::is_external_running() {
         return fallback.clone();
     }
     crate::dpi_bypass::get_http_client()

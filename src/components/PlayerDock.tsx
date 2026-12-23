@@ -299,9 +299,15 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
             {formatDuration(displayPos)}
           </span>
           <div className="relative flex-1 py-2 flex items-center">
-            <div className="absolute inset-x-0 h-1.5 rounded-full bg-white/[0.16] overflow-hidden pointer-events-none">
+            <div className="absolute inset-x-0 h-1.5 rounded-full bg-white/[0.14] overflow-hidden pointer-events-none">
               <div
-                className="h-full rounded-full transition-none"
+                className="absolute inset-y-0 left-0 rounded-full bg-white/[0.18] transition-[width] duration-300 ease-out"
+                style={{
+                  width: `${Math.max(progress, Math.min(100, telemetry.bufferedPct ?? 100))}%`,
+                }}
+              />
+              <div
+                className="relative h-full rounded-full transition-none"
                 style={{
                   width: progress > 0 ? `calc(${progress}% + ${(6 - progress * 0.12).toFixed(2)}px)` : "0%",
                   backgroundColor: coverPalette.primary,

@@ -87,7 +87,7 @@ const DEFAULT_PREFS: AppPreferences = {
   discordRpc: true,
   discordAppId: "",
   rpcStyle: "detailed",
-  rpcShowIdle: true,
+  rpcShowIdle: false,
   rpcShowPaused: false,
   rpcHideOnPause: false,
   rpcShowButtons: true,
@@ -445,6 +445,7 @@ export const App: React.FC = () => {
   const [busySource, setBusySource] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "info" | "error" } | null>(null);
   const consecSkipRef = useRef(0);
+  const lastPlayInvokeAtRef = useRef(0);
   const waveSeenIdsRef = useRef<Set<string>>(new Set());
   const lastRpcTrackIdRef = useRef<string | null>(null);
   const lastRpcPosRef = useRef<{ pos: number; ts: number }>({ pos: 0, ts: 0 });
@@ -612,18 +613,16 @@ export const App: React.FC = () => {
 
   const refreshLibrary = useCallback(async () => {
     try {
-      const [allTracks, allPlaylists, srcStatuses, localFolders, recent] = await Promise.all([
+      const [allTracks, allPlaylists, srcStatuses, localFolders] = await Promise.all([
         api.getLibraryTracks(),
         api.getPlaylists(),
         api.getSourceStatuses(),
         api.getLocalFolders(),
-        api.getRecentPlayedTracks(16).catch(() => [] as Track[]),
       ]);
       setTracks(allTracks);
       setPlaylists(allPlaylists);
       setStatuses(srcStatuses);
       setFolders(localFolders);
-      if (recent.length > 0) setRecentPlayed(recent);
     } catch (err) {
       notify(String(err), "error");
     }
@@ -811,7 +810,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.5.4") {
+        if (seenVer !== "0.5.5") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -1136,7 +1135,7 @@ export const App: React.FC = () => {
           activeView: lyricsOpen ? "lyrics" : activeView,
           lyricLine,
           rpcStyle: preferences.rpcStyle ?? "detailed",
-          rpcShowIdle: preferences.rpcShowIdle !== false,
+          rpcShowIdle: preferences.rpcShowIdle === true,
           rpcShowPaused: preferences.rpcShowPaused === true,
           rpcHideOnPause: preferences.rpcHideOnPause === true,
           rpcShowButtons: preferences.rpcShowButtons !== false,
@@ -1227,9 +1226,15 @@ export const App: React.FC = () => {
       window.clearTimeout(tid);
     }
     prefetchTimersRef.current = [];
-    const delays = [150, 850];
+    let delays = [2500, 6500];
     items.forEach((tr, idx) => {
       if (!tr) return;
+      if (tr.coverUrl) {
+        const img = new Image();
+        img.src = tr.coverUrl.includes("sndcdn.com")
+          ? `http://awase-cover.localhost/?url=${encodeURIComponent(tr.coverUrl)}`
+          : tr.coverUrl;
+      }
       const tid = window.setTimeout(() => api.prefetchTrack(tr).catch(() => {}), delays[idx] ?? 850);
       prefetchTimersRef.current.push(tid);
     });
@@ -1238,6 +1243,13 @@ export const App: React.FC = () => {
   const startTrackPlayback = useCallback(
     async (track: Track) => {
       const myGen = ++playGenRef.current;
+      const now = performance.now();
+      const sinceLast = now - lastPlayInvokeAtRef.current;
+      lastPlayInvokeAtRef.current = now;
+      if (sinceLast < 350) {
+        await new Promise((resolve) => window.setTimeout(resolve, 180));
+        if (playGenRef.current !== myGen) return;
+      }
       try {
         setScRetryTrack(null);
         await api.playTrack(track);
@@ -1247,6 +1259,7 @@ export const App: React.FC = () => {
       } catch (err) {
         if (playGenRef.current !== myGen) return;
         const msg = String(err);
+        if (msg.includes("PLAY_CANCELLED")) return;
         const isScUnavailable =
           track.source === "soundcloud" &&
           (msg.includes("[SC_UNAVAILABLE]") ||
@@ -1805,15 +1818,22 @@ export const App: React.FC = () => {
         playlistTracks.find((x) => x.id === trackId) ||
         searchResults?.find((x) => x.id === trackId);
       const liked = await api.toggleTrackLike(trackId, trackObj);
+      const nowSec = Math.floor(Date.now() / 1000);
       const patch = (arr: Track[]) =>
-        arr.map((item) => (item.id === trackId ? { ...item, liked } : item));
-      setTracks(patch);
+        arr.map((item) =>
+          item.id === trackId
+            ? { ...item, liked, ...(liked ? { addedAt: nowSec } : {}) }
+            : item
+        );
+      setTracks((prev) => {
+        if (liked && trackObj && !prev.some((x) => x.id === trackId)) {
+          return [{ ...trackObj, liked: true, addedAt: nowSec }, ...prev];
+        }
+        return patch(prev);
+      });
       setPlaylistTracks(patch);
       setQueue(patch);
       if (searchResults) setSearchResults(patch(searchResults));
-      if (liked && trackObj && !tracks.some((x) => x.id === trackId)) {
-        setTracks((prev) => [{ ...trackObj, liked: true }, ...prev]);
-      }
     } catch (err) {
       notify(String(err), "error");
     }
@@ -1860,7 +1880,6 @@ export const App: React.FC = () => {
       if (sess.ms >= 8000 && preferences.wrappedEnabled !== false) {
         api
           .recordListenEvent(sess.track, Math.round(sess.ms))
-          .then(() => api.getRecentPlayedTracks(16).then(setRecentPlayed).catch(() => {}))
           .catch(() => {});
       }
       sess.track = currentTrack ?? null;
@@ -2434,6 +2453,7 @@ export const App: React.FC = () => {
               language={preferences.language}
               searchQuery={searchQuery}
               searchResults={searchResults}
+              isSearching={isSearching}
               searchPlaylists={searchPlaylistResults}
               openedRemotePlaylist={openedSearchPlaylist}
               onCloseRemotePlaylist={() => setOpenedSearchPlaylist(null)}
@@ -3278,11 +3298,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.4"
+        version="0.5.5"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.4" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.5" }));
         }}
       />
       <UpdateModal

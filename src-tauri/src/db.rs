@@ -238,11 +238,23 @@ impl Database {
             .optional()
             .map_err(|e| e.to_string())?;
         let next = current.unwrap_or(0) == 0;
-        conn.execute(
-            "UPDATE tracks SET liked = ?1 WHERE id = ?2",
-            params![if next { 1 } else { 0 }, track_id],
-        )
-        .map_err(|e| e.to_string())?;
+        if next {
+            let now_ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            conn.execute(
+                "UPDATE tracks SET liked = 1, added_at = ?1 WHERE id = ?2",
+                params![now_ts, track_id],
+            )
+            .map_err(|e| e.to_string())?;
+        } else {
+            conn.execute(
+                "UPDATE tracks SET liked = 0 WHERE id = ?1",
+                params![track_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
         if !next {
             conn.execute(
                 "DELETE FROM tracks WHERE id = ?1 AND source != 'local' AND NOT EXISTS (SELECT 1 FROM playlist_tracks WHERE track_id = ?1)",

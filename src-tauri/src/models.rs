@@ -100,6 +100,7 @@ pub struct AudioTelemetry {
     pub rms_left: f32,
     pub rms_right: f32,
     pub peak: f32,
+    pub buffered_pct: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

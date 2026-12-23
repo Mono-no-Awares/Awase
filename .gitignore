@@ -19,3 +19,4 @@ Thumbs.db
 *backup*.json
 .wrangler
 cloudflare-worker/
+_backup_rules/

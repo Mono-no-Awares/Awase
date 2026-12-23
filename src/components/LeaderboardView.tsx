@@ -81,6 +81,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
     if (!apiBase) return;
     setBusy(true);
     setError(null);
+    const startedAt = performance.now();
     try {
       const [status, text] = await api.profileApiRequest(
         `${apiBase}/api/leaderboard`,
@@ -104,7 +105,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
     } catch (err) {
       setError(String(err));
     } finally {
-      setBusy(false);
+      const wait = Math.max(0, 380 - (performance.now() - startedAt));
+      if (wait > 0) {
+        window.setTimeout(() => setBusy(false), wait);
+      } else {
+        setBusy(false);
+      }
     }
   }, [jwt, isRu]);
 
@@ -153,7 +159,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-xs font-medium text-white cursor-pointer disabled:opacity-50 transition-colors"
           >
             <IconRefresh size={13} className={busy ? "animate-spin" : ""} />
-            <span>{isRu ? "Обновить" : "Refresh"}</span>
+            <span>
+              {busy
+                ? isRu
+                  ? "Обновление..."
+                  : "Refreshing..."
+                : isRu
+                  ? "Обновить"
+                  : "Refresh"}
+            </span>
           </button>
         </div>
       </div>
@@ -164,16 +178,53 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = React.memo(({ lan
         </div>
       )}
 
+      {busy && entries.length > 0 && (
+        <div className="h-[2px] w-full rounded-full bg-white/[0.06] overflow-hidden -mt-3">
+          <div className="h-full w-1/3 rounded-full bg-cyanpulse animate-[awaseShimmer_1s_ease-in-out_infinite]" />
+        </div>
+      )}
+
       {busy && entries.length === 0 ? (
-        <div className="py-24 flex items-center justify-center">
-          <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-white/80 animate-spin" />
+        <div className="space-y-5 awase-view-enter">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className={`awase-card rounded-3xl p-5 flex flex-col items-center gap-3 animate-pulse ${
+                  idx === 1 ? "sm:pb-8 sm:pt-7" : ""
+                }`}
+                style={{ animationDelay: `${idx * 90}ms` }}
+              >
+                <div className="w-16 h-16 rounded-2xl bg-white/[0.07]" />
+                <div className="h-3.5 w-24 rounded-full bg-white/[0.09]" />
+                <div className="h-2.5 w-16 rounded-full bg-white/[0.05]" />
+              </div>
+            ))}
+          </div>
+          <div className="awase-card rounded-3xl p-3 space-y-1.5">
+            {[0, 1, 2, 3, 4, 5].map((row) => (
+              <div
+                key={row}
+                className="flex items-center gap-3.5 px-3 py-2.5 rounded-2xl bg-white/[0.02] animate-pulse"
+                style={{ animationDelay: `${row * 60}ms` }}
+              >
+                <div className="w-6 h-3 rounded bg-white/[0.07]" />
+                <div className="w-9 h-9 rounded-xl bg-white/[0.07] shrink-0" />
+                <div className="flex-1 space-y-1.5 min-w-0">
+                  <div className="h-3 rounded bg-white/[0.08] w-1/3" />
+                  <div className="h-2.5 rounded bg-white/[0.04] w-1/5" />
+                </div>
+                <div className="h-3 w-14 rounded bg-white/[0.06]" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : entries.length === 0 ? (
         <div className="awase-card rounded-3xl py-16 text-center text-sm text-white/45">
           {isRu ? "Пока нет участников лидерборда" : "No leaderboard entries yet"}
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-5 awase-view-enter">
           {entries.length >= 3 && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
               {[entries[1], entries[0], entries[2]].map((entry) => {

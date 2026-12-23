@@ -11,6 +11,7 @@ interface SearchViewProps {
   language: AppLanguage;
   searchQuery: string;
   searchResults: Track[];
+  isSearching?: boolean;
   searchPlaylists?: Playlist[] | null;
   openedRemotePlaylist?: { playlist: Playlist; tracks: Track[] } | null;
   onCloseRemotePlaylist?: () => void;
@@ -31,6 +32,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   language,
   searchQuery,
   searchResults,
+  isSearching = false,
   searchPlaylists = null,
   openedRemotePlaylist = null,
   onCloseRemotePlaylist,
@@ -281,6 +283,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
       )}
 
+      <div key={searchKind} className="awase-view-enter">
       {searchKind === "playlists" && hasPlaylists && onOpenRemotePlaylist ? (
         displayedSearchPlaylists.length === 0 ? (
           <div className="awase-card rounded-2xl p-10 text-center text-xs text-slate-400">
@@ -316,6 +319,38 @@ export const SearchView: React.FC<SearchViewProps> = ({
             ))}
           </div>
         )
+      ) : isSearching && displayedTracks.length === 0 ? (
+        <div className="awase-card rounded-2xl p-8 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="flex items-end gap-1 h-4">
+              {[0, 1, 2, 3].map((bar) => (
+                <span
+                  key={bar}
+                  className="w-1 h-full rounded-full bg-cyanpulse awase-eq-mini-bar"
+                  style={{ animationDelay: `${bar * 120}ms` }}
+                />
+              ))}
+            </div>
+            <span className="text-xs font-medium text-slate-200">
+              {language === "ru" ? "Ищем треки..." : "Searching tracks..."}
+            </span>
+          </div>
+          <div className="space-y-2.5">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div
+                key={row}
+                className="flex items-center gap-3.5 px-2 py-2 rounded-xl bg-white/[0.025] animate-pulse"
+              >
+                <div className="w-10 h-10 rounded-lg bg-white/[0.07] shrink-0" />
+                <div className="flex-1 space-y-1.5 min-w-0">
+                  <div className="h-3 rounded bg-white/[0.08] w-1/3" />
+                  <div className="h-2.5 rounded bg-white/[0.05] w-1/5" />
+                </div>
+                <div className="h-2.5 w-10 rounded bg-white/[0.05]" />
+              </div>
+            ))}
+          </div>
+        </div>
       ) : (
         <TrackList
           language={language}
@@ -336,6 +371,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           emptySubtitle={t.nothingFoundSub}
         />
       )}
+      </div>
     </div>
   );
 };

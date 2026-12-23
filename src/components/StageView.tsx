@@ -241,8 +241,16 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
           onOpenArtist={onOpenArtist}
-          emptyTitle={t.emptyLibraryTitle}
-          emptySubtitle={t.emptyLibrarySubtitle}
+          emptyTitle={
+            language === "ru"
+              ? "В этой сессии треки ещё не запускались"
+              : "No tracks played this session yet"
+          }
+          emptySubtitle={
+            language === "ru"
+              ? "Включите любой трек — история текущей сессии появится здесь."
+              : "Play any track and your current session history will appear here."
+          }
         />
       </section>
     </div>

@@ -1012,14 +1012,16 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   ]);
 
   const fetchRemoteProfile = useCallback(
-    async (rawTarget: string) => {
+    async (rawTarget: string, opts?: { keepExisting?: boolean }) => {
       const target = rawTarget.trim().replace(/^[@#]/, "");
       if (!target) {
         setViewingRemote(null);
         setRemoteError(null);
         return;
       }
-      setViewingRemote(null);
+      if (!opts?.keepExisting) {
+        setViewingRemote(null);
+      }
       setRemoteError(null);
       setLookupBusy(true);
       try {
@@ -1542,11 +1544,19 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
             <button
               type="button"
               disabled={lookupBusy}
-              onClick={() => void fetchRemoteProfile(String(viewingRemote.uid))}
+              onClick={() => void fetchRemoteProfile(String(viewingRemote.uid), { keepExisting: true })}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.1] text-xs text-slate-200 cursor-pointer disabled:opacity-50 transition-all duration-200 ease-out active:scale-95"
             >
               <IconRefresh size={12} className={lookupBusy ? "animate-spin" : ""} />
-              <span>{isRu ? "Обновить" : "Refresh"}</span>
+              <span>
+                {lookupBusy
+                  ? isRu
+                    ? "Обновление..."
+                    : "Refreshing..."
+                  : isRu
+                    ? "Обновить"
+                    : "Refresh"}
+              </span>
             </button>
           </div>
         </div>
@@ -1572,6 +1582,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         }}
         className="relative z-10 rounded-3xl overflow-hidden bg-[#07070A] shadow-2xl transform-gpu"
       >
+        {lookupBusy && (
+          <div className="absolute top-0 inset-x-0 h-[2px] bg-white/[0.08] overflow-hidden z-20">
+            <div className="h-full w-1/3 rounded-full bg-cyanpulse animate-[awaseShimmer_1s_ease-in-out_infinite]" />
+          </div>
+        )}
         <div
           className="pointer-events-none absolute inset-0 rounded-3xl ring-1 ring-inset ring-white/[0.08] z-[3]"
           aria-hidden="true"

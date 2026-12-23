@@ -193,6 +193,7 @@ export interface AudioTelemetry {
   rmsLeft: number;
   rmsRight: number;
   peak: number;
+  bufferedPct?: number;
 }
 
 export interface LocalFolder {

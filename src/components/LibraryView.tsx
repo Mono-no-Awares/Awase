@@ -158,7 +158,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       } else if (sortField === "duration") {
         cmp = a.durationMs - b.durationMs;
       } else {
-        cmp = a.addedAt - b.addedAt;
+        const normTs = (v: number) => (v > 1e12 ? Math.floor(v / 1000) : v);
+        cmp = normTs(a.addedAt) - normTs(b.addedAt);
       }
       return sortDir === "asc" ? cmp : -cmp;
     });

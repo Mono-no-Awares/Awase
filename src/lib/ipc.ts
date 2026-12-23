@@ -229,4 +229,25 @@ export const api = {
   getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
   setAutostartEnabled: (enabled: boolean) => invoke<void>("set_autostart_enabled", { enabled }),
   setWindowBackdrop: (mode: string) => invoke<void>("set_window_backdrop", { mode }),
+  getZapretStatus: () =>
+    invoke<{
+      externalRunning: boolean;
+      awaseManagedRunning: boolean;
+      configuredDir: string;
+      hasValidBinaries: boolean;
+      binaryName: string;
+      domainsInjected: boolean;
+    }>("get_zapret_status"),
+  setZapretDir: (dir: string) =>
+    invoke<{
+      externalRunning: boolean;
+      awaseManagedRunning: boolean;
+      configuredDir: string;
+      hasValidBinaries: boolean;
+      binaryName: string;
+      domainsInjected: boolean;
+    }>("set_zapret_dir", { dir }),
+  injectZapretDomains: () => invoke<number>("inject_zapret_domains"),
+  startZapretMusic: () => invoke<string>("start_zapret_music"),
+  stopZapretMusic: () => invoke<void>("stop_zapret_music"),
 };

@@ -11,31 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Надёжная синхронизация профиля",
-    desc: "На новом ПК или после переустановки Windows профиль теперь всегда сначала загружается с сервера и больше не сбрасывает аватарку, баннер и ник. Исправлены переключение аккаунта SoundCloud и отображение вашего места в лидерборде.",
+    title: "Мгновенный старт треков и полоса буферизации",
+    desc: "Треки из SoundCloud, Яндекс Музыки и VK теперь начинают играть сразу после загрузки первых фрагментов, не дожидаясь полного скачивания. Умная перемотка переносит загрузку прямо на выбранную секунду, а быстрое перелистывание мгновенно отменяет старые загрузки и не мешает пингу в играх.",
   },
   {
-    title: "Прямой стрим YouTube Music и ускоренная загрузка",
-    desc: "Обновлена работа с YouTube Music для быстрого запуска треков напрямую без лишних задержек. Ускорена загрузка обложек, исправлены плейлисты из профилей SoundCloud и надёжность автообновления на медленном соединении.",
+    title: "Новый эквалайзер, сворачиваемая панель и Services",
+    desc: "Эквалайзер стал компактным и интерактивным — тяните точки прямо на графике АЧХ. Левую панель теперь можно свернуть в иконки, вкладка «Сервисы» сгруппирована по подключениям, а в настройках мини-плеера доработан игровой режим с защитой от выезда за край экрана.",
   },
   {
-    title: "Плавность, звук и исправления",
-    desc: "Снижена нагрузка на процессор в простое и при скрытом окне, исправлена работа Crossfade и DSP из Настроек, починены длинные списки треков у артистов, игровой режим мини-плеера и отображение VK и YouTube Music в Discord RPC.",
+    title: "Плавность, тексты песен и «Моя волна»",
+    desc: "Сделаны плавные переходы в Lyrics (последние строки остаются по центру, у Яндекс Музыки приоритет родным таймингам), статистике, миксах, поиске, лидерборде и профилях. Улучшена защита от повторов в «Моей волне», убрана «Карта галактики», смягчена обводка Ambient Cover и выровнены тумблеры настроек.",
+  },
+  {
+    title: "Тихое автообновление, Discord RPC и сеть",
+    desc: "Обновления теперь устанавливаются автоматически без нажатия «Далее». В Discord RPC название трека сразу отображается рядом с ником, а до включения музыки статус остаётся пустым. Исправлен порядок свежих лайков из чужих профилей, добавлено умное определение внешнего Zapret и упрощены настройки сети.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Reliable Profile Sync",
-    desc: "On a new PC or after reinstalling Windows, your profile now always loads from the server first without overwriting your avatar, banner, or display name. Fixed SoundCloud account switching and your rank display on the Leaderboard.",
+    title: "Instant Progressive Streaming & Buffered Bar",
+    desc: "Tracks from SoundCloud, Yandex Music, and VK now start playing as soon as the first chunks arrive instead of waiting for the full file. Seeking jumps straight to the target position, rapid skips cancel stale downloads immediately, and gentle background pacing keeps CPU usage and game ping flat.",
   },
   {
-    title: "Direct YouTube Music Streaming & Faster Loading",
-    desc: "Updated YouTube Music stream resolution for fast direct playback. Sped up cover loading, fixed SoundCloud profile playlists, and improved auto-updater reliability on slower connections.",
+    title: "Compact Equalizer, Collapsible Sidebar & Services",
+    desc: "Redesigned the Equalizer around a direct draggable curve with quick presets. Added a collapsible icon-rail Sidebar, grouped the Services tab into Connected and Available sections, and kept Mini Player Gaming Mode settings cleanly inside screen bounds.",
   },
   {
-    title: "Smoother Performance, Audio & Fixes",
-    desc: "Reduced idle and background CPU usage, synced Crossfade and DSP changes from Settings, fixed long artist track lists, Gaming Mode controls in Mini Player, and VK / YouTube Music labels in Discord RPC.",
+    title: "Smoother Motion, Lyrics & My Wave",
+    desc: "Polished transitions across Lyrics (keeping final lines centered and preferring native Yandex synced lyrics), Stats, Mixes, Search, Leaderboard, and Profiles. Improved My Wave anti-repeat persistence, removed Galaxy Map, softened Ambient Cover borders, and aligned all settings switches.",
+  },
+  {
+    title: "Silent Updates, Discord RPC & Network Polish",
+    desc: "Updates now install silently in one click with no wizard prompts. Discord RPC displays the track title directly next to your username and stays empty until playback starts. Fixed newly liked track ordering from other profiles, added conflict-free Zapret detection, and simplified network settings.",
   },
 ];
 

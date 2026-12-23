@@ -34,7 +34,7 @@ pub struct AppState {
     pub engine: Arc<AudioEngine>,
     pub http: reqwest::Client,
     pub cache_dir: PathBuf,
-    pub play_seq: AtomicU64,
+    pub play_seq: Arc<AtomicU64>,
     pub close_to_tray: AtomicBool,
     pub saved_window_rect: Mutex<Option<(i32, i32, u32, u32, bool)>>,
 }
@@ -318,6 +318,121 @@ pub async fn rescan_local_folders(state: State<'_, AppState>) -> Result<usize, S
     .map_err(|e| e.to_string())?
 }
 
+#[allow(dead_code)]
+async fn try_play_streaming<F>(
+    state: &AppState,
+    track: &Track,
+    codec_label: &str,
+    bitrate: u32,
+    seq: u64,
+    start_fut: F,
+) -> Result<bool, String>
+where
+    F: std::future::Future<Output = Result<crate::streaming::StreamingBuffer, String>>,
+{
+    let cancel_seq = &state.play_seq;
+    let cancel_holder: Arc<Mutex<Option<crate::streaming::StreamCancelHandle>>> =
+        Arc::new(Mutex::new(None));
+    let holder_ref = Arc::clone(&cancel_holder);
+    let holder_abort = Arc::clone(&cancel_holder);
+
+    let decode_and_start = async move {
+        let sb = start_fut.await?;
+        let cancel_handle = sb.cancel_handle();
+        *holder_ref.lock() = Some(cancel_handle.clone());
+        let pct = Arc::clone(&sb.buffered_pct);
+        let reader = sb.reader();
+        let known_ms = track.duration_ms;
+
+        let decoded = tokio::task::spawn_blocking(move || {
+            use rodio::{Decoder, Source};
+            let decoder = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                Decoder::new(std::io::BufReader::new(reader))
+            }))
+            .map_err(|_| "Audio decoder panicked on stream".to_string())?
+            .map_err(|e| format!("Audio stream decode failed: {}", e))?;
+            let sr = decoder.sample_rate();
+            let ch = decoder.channels();
+            let total_ms = decoder
+                .total_duration()
+                .map(|d| d.as_millis() as u64)
+                .filter(|&v| v > 0)
+                .unwrap_or(known_ms);
+            let source: Box<dyn Source<Item = f32> + Send> = Box::new(decoder.convert_samples::<f32>());
+            Ok::<_, String>((source, sr, ch, total_ms))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        Ok::<_, String>((decoded, pct, cancel_handle))
+    };
+
+    let abort_fut = async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+            if cancel_seq.load(Ordering::SeqCst) != seq {
+                break;
+            }
+        }
+        if let Some(h) = holder_abort.lock().take() {
+            h.cancel();
+        }
+    };
+
+    let outcome = tokio::select! {
+        res = tokio::time::timeout(std::time::Duration::from_secs(6), decode_and_start) => {
+            match res {
+                Ok(inner) => inner,
+                Err(_) => {
+                    if let Some(h) = cancel_holder.lock().take() {
+                        h.cancel();
+                    }
+                    return Ok(false);
+                }
+            }
+        }
+        _ = abort_fut => {
+            if let Some(h) = cancel_holder.lock().take() {
+                h.cancel();
+            }
+            return Err("PLAY_CANCELLED".to_string());
+        }
+    };
+
+    let ((source, sr, ch, total_ms), pct, cancel_handle) = match outcome {
+        Ok(v) => v,
+        Err(_) => {
+            if let Some(h) = cancel_holder.lock().take() {
+                h.cancel();
+            }
+            return Ok(false);
+        }
+    };
+
+    if state.play_seq.load(Ordering::SeqCst) != seq {
+        cancel_handle.cancel();
+        return Err("PLAY_CANCELLED".to_string());
+    }
+
+    match state.engine.play_source(
+        &track.id,
+        source,
+        sr,
+        ch,
+        total_ms,
+        pct,
+        cancel_handle.clone(),
+        codec_label,
+        bitrate,
+    ) {
+        Ok(()) => Ok(true),
+        Err(_) => {
+            cancel_handle.cancel();
+            Ok(false)
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn play_track(_app: AppHandle, state: State<'_, AppState>, track: Track) -> Result<(), String> {
     let seq = state.play_seq.fetch_add(1, Ordering::SeqCst) + 1;
@@ -328,105 +443,120 @@ pub async fn play_track(_app: AppHandle, state: State<'_, AppState>, track: Trac
         return Err("Spotify streaming removed — re-import playlist to play via connected sources or SoundCloud".to_string());
     }
 
-    let file_path = match track.source {
-        SourceKind::Local => {
-            let p = track
-                .local_path
-                .clone()
-                .ok_or_else(|| "Missing local file path".to_string())?;
-            PathBuf::from(p)
-        }
-        SourceKind::Yandex => {
-            let token = state
-                .db
-                .get_credentials(SourceKind::Yandex)?
-                .and_then(|c| c.0)
-                .ok_or_else(|| "Connect Yandex Music first".to_string())?;
-            let fb_client = state.http.clone();
-            let fb_token = token.clone();
-            let fb_ext = track.external_id.clone();
-            tauri::async_runtime::spawn(async move {
-                yandex::send_wave_feedback(&fb_client, &fb_token, "trackStarted", Some(&fb_ext), None).await;
-            });
-            if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
-                cached_path
-            } else {
-                let http = state.http.clone();
-                let cache_dir = state.cache_dir.clone();
-                let tid = track.id.clone();
-                let ext_id = track.external_id.clone();
-                providers::run_dedup_download(&track.id, async move {
-                    let (stream_url, _, ext) =
-                        yandex::resolve_stream_url(&http, &token, &ext_id).await?;
-                    providers::download_to_cache(&http, &cache_dir, &tid, &ext, &stream_url, None)
-                        .await
-                })
-                .await?
+    let play_seq_ref = &state.play_seq;
+    let resolve_fut = async {
+        match track.source {
+            SourceKind::Local => {
+                let p = track
+                    .local_path
+                    .clone()
+                    .ok_or_else(|| "Missing local file path".to_string())?;
+                Ok(PathBuf::from(p))
             }
-        }
-        SourceKind::SoundCloud => {
-            if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
-                cached_path
-            } else {
-                let creds = state.db.get_credentials(SourceKind::SoundCloud)?;
-                let cached_cid = creds.as_ref().and_then(|c| c.1.clone());
-                let http = state.http.clone();
-                let cache_dir = state.cache_dir.clone();
-                let db = Arc::clone(&state.db);
-                let tid = track.id.clone();
-                let ext_id = track.external_id.clone();
-                providers::run_dedup_download(&track.id, async move {
-                    let cid = soundcloud::resolve_client_id(&http, cached_cid.as_deref()).await?;
-                    let _ = db.save_credentials(SourceKind::SoundCloud, None, Some(&cid), None, None);
-                    let out = soundcloud::resolve_and_download(&http, &cache_dir, &cid, &ext_id, &tid)
-                        .await?;
-                    if soundcloud::get_ru_bypass_state().1 {
-                        let _ = db.save_setting("sc_ru_tripped", "true");
-                    }
-                    Ok(out)
-                })
-                .await?
-            }
-        }
-        SourceKind::Spotify => unreachable!(),
-        SourceKind::YouTube => {
-            if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
-                cached_path
-            } else {
-                let http = state.http.clone();
-                let cache_dir = state.cache_dir.clone();
-                let tid = track.id.clone();
-                let ext_id = track.external_id.clone();
-                providers::run_dedup_download(&track.id, async move {
-                    youtube::resolve_and_download(&http, &cache_dir, &ext_id, &tid).await
-                })
-                .await?
-            }
-        }
-        SourceKind::Vk => {
-            if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
-                cached_path
-            } else {
+            SourceKind::Yandex => {
                 let token = state
                     .db
-                    .get_credentials(SourceKind::Vk)?
+                    .get_credentials(SourceKind::Yandex)?
                     .and_then(|c| c.0)
-                    .ok_or_else(|| "Connect VK Music first".to_string())?;
-                let http = state.http.clone();
-                let cache_dir = state.cache_dir.clone();
-                let tid = track.id.clone();
-                let ext_id = track.external_id.clone();
-                let direct_url = track.stream_url.clone();
-                providers::run_dedup_download(&track.id, async move {
-                    let url = match direct_url.filter(|s| !s.is_empty() && !s.contains(".m3u8")) {
-                        Some(u) => u,
-                        None => vk::resolve_stream_url(&http, &token, &ext_id).await?,
-                    };
-                    providers::download_to_cache(&http, &cache_dir, &tid, "mp3", &url, None).await
-                })
-                .await?
+                    .ok_or_else(|| "Connect Yandex Music first".to_string())?;
+                let fb_client = state.http.clone();
+                let fb_token = token.clone();
+                let fb_ext = track.external_id.clone();
+                tauri::async_runtime::spawn(async move {
+                    yandex::send_wave_feedback(&fb_client, &fb_token, "trackStarted", Some(&fb_ext), None).await;
+                });
+                if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
+                    Ok(cached_path)
+                } else {
+                    let http = state.http.clone();
+                    let cache_dir = state.cache_dir.clone();
+                    let tid = track.id.clone();
+                    let ext_id = track.external_id.clone();
+                    providers::run_dedup_download(&track.id, async move {
+                        let (stream_url, _, ext) =
+                            yandex::resolve_stream_url(&http, &token, &ext_id).await?;
+                        providers::download_to_cache(&http, &cache_dir, &tid, &ext, &stream_url, None)
+                            .await
+                    })
+                    .await
+                }
+            }
+            SourceKind::SoundCloud => {
+                if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
+                    Ok(cached_path)
+                } else {
+                    let creds = state.db.get_credentials(SourceKind::SoundCloud)?;
+                    let cached_cid = creds.as_ref().and_then(|c| c.1.clone());
+                    let http = state.http.clone();
+                    let cache_dir = state.cache_dir.clone();
+                    let db = Arc::clone(&state.db);
+                    let tid = track.id.clone();
+                    let ext_id = track.external_id.clone();
+                    providers::run_dedup_download(&track.id, async move {
+                        let cid = soundcloud::resolve_client_id(&http, cached_cid.as_deref()).await?;
+                        let _ = db.save_credentials(SourceKind::SoundCloud, None, Some(&cid), None, None);
+                        let out = soundcloud::resolve_and_download(&http, &cache_dir, &cid, &ext_id, &tid)
+                            .await?;
+                        if soundcloud::get_ru_bypass_state().1 {
+                            let _ = db.save_setting("sc_ru_tripped", "true");
+                        }
+                        Ok(out)
+                    })
+                    .await
+                }
+            }
+            SourceKind::Spotify => unreachable!(),
+            SourceKind::YouTube => {
+                if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
+                    Ok(cached_path)
+                } else {
+                    let http = state.http.clone();
+                    let cache_dir = state.cache_dir.clone();
+                    let tid = track.id.clone();
+                    let ext_id = track.external_id.clone();
+                    providers::run_dedup_download(&track.id, async move {
+                        youtube::resolve_and_download(&http, &cache_dir, &ext_id, &tid).await
+                    })
+                    .await
+                }
+            }
+            SourceKind::Vk => {
+                if let Some(cached_path) = providers::find_cached_track(&state.cache_dir, &track.id) {
+                    Ok(cached_path)
+                } else {
+                    let token = state
+                        .db
+                        .get_credentials(SourceKind::Vk)?
+                        .and_then(|c| c.0)
+                        .ok_or_else(|| "Connect VK Music first".to_string())?;
+                    let http = state.http.clone();
+                    let cache_dir = state.cache_dir.clone();
+                    let tid = track.id.clone();
+                    let ext_id = track.external_id.clone();
+                    let direct_url = track.stream_url.clone();
+                    providers::run_dedup_download(&track.id, async move {
+                        let url = match direct_url.filter(|s| !s.is_empty() && !s.contains(".m3u8")) {
+                            Some(u) => u,
+                            None => vk::resolve_stream_url(&http, &token, &ext_id).await?,
+                        };
+                        providers::download_to_cache(&http, &cache_dir, &tid, "mp3", &url, None).await
+                    })
+                    .await
+                }
             }
         }
+    };
+    let cancel_fut = async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+            if play_seq_ref.load(Ordering::SeqCst) != seq {
+                break;
+            }
+        }
+    };
+    let file_path = tokio::select! {
+        res = resolve_fut => res?,
+        _ = cancel_fut => return Err("PLAY_CANCELLED".to_string()),
     };
 
     if state.play_seq.load(Ordering::SeqCst) != seq {
@@ -787,7 +917,28 @@ pub fn poll_gaming_controls(app: AppHandle) -> (bool, i8) {
 #[tauri::command]
 pub fn set_mini_player_size(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("main") {
-        let _ = win.set_size(tauri::LogicalSize::new(width.max(240.0), height.max(52.0)));
+        let w = width.max(240.0);
+        let h = height.max(52.0);
+        let _ = win.set_size(tauri::LogicalSize::new(w, h));
+        if let (Ok(pos), Ok(Some(mon))) = (win.outer_position(), win.current_monitor()) {
+            let scale = mon.scale_factor();
+            let mon_pos = mon.position();
+            let mon_size = mon.size();
+            let w_phys = (w * scale) as i32;
+            let h_phys = (h * scale) as i32;
+            let margin_x = (12.0 * scale) as i32;
+            let margin_top = (12.0 * scale) as i32;
+            let margin_bot = (52.0 * scale) as i32;
+            let min_x = mon_pos.x + margin_x;
+            let min_y = mon_pos.y + margin_top;
+            let max_x = (mon_pos.x + mon_size.width as i32 - w_phys - margin_x).max(min_x);
+            let max_y = (mon_pos.y + mon_size.height as i32 - h_phys - margin_bot).max(min_y);
+            let clamped_x = pos.x.clamp(min_x, max_x);
+            let clamped_y = pos.y.clamp(min_y, max_y);
+            if clamped_x != pos.x || clamped_y != pos.y {
+                let _ = win.set_position(tauri::PhysicalPosition::new(clamped_x, clamped_y));
+            }
+        }
     }
     Ok(())
 }
@@ -2165,6 +2316,10 @@ struct UserBackup {
     #[serde(default)]
     wave_last_track_id_v1: Option<String>,
     #[serde(default)]
+    wave_batch_id_v1: Option<String>,
+    #[serde(default)]
+    zapret_dir: Option<String>,
+    #[serde(default)]
     close_to_tray: Option<String>,
     equalizer: EqualizerState,
     local_folders: Vec<String>,
@@ -2191,6 +2346,8 @@ pub fn export_user_backup(state: State<'_, AppState>, file_path: String) -> Resu
     let crossfade_secs = state.db.get_setting("crossfade_secs")?;
     let wave_seen_v1 = state.db.get_setting("wave_seen_v1")?;
     let wave_last_track_id_v1 = state.db.get_setting("wave_last_track_id_v1")?;
+    let wave_batch_id_v1 = state.db.get_setting("wave_batch_id_v1")?;
+    let zapret_dir = state.db.get_setting("zapret_dir")?;
     let close_to_tray = state.db.get_setting("close_to_tray")?;
     let equalizer = state.db.get_equalizer()?;
     let local_folders = state
@@ -2236,6 +2393,8 @@ pub fn export_user_backup(state: State<'_, AppState>, file_path: String) -> Resu
         crossfade_secs,
         wave_seen_v1,
         wave_last_track_id_v1,
+        wave_batch_id_v1,
+        zapret_dir,
         close_to_tray,
         equalizer,
         local_folders,
@@ -2325,6 +2484,13 @@ pub fn import_user_backup(
     if let Some(ref last_id) = backup.wave_last_track_id_v1 {
         state.db.save_setting("wave_last_track_id_v1", last_id)?;
     }
+    if let Some(ref batch_id) = backup.wave_batch_id_v1 {
+        state.db.save_setting("wave_batch_id_v1", batch_id)?;
+        yandex::load_wave_batch_id(Some(batch_id.clone()));
+    }
+    if let Some(ref z_dir) = backup.zapret_dir {
+        state.db.save_setting("zapret_dir", z_dir)?;
+    }
     if let Some(ref ctt) = backup.close_to_tray {
         state.db.save_setting("close_to_tray", ctt)?;
         state.close_to_tray.store(ctt == "1", Ordering::Relaxed);
@@ -2381,6 +2547,8 @@ pub async fn get_wave_tracks(
     reset: Option<bool>,
 ) -> Result<Vec<Track>, String> {
     let saved_last_id = state.db.get_setting("wave_last_track_id_v1").ok().flatten();
+    let saved_batch_id = state.db.get_setting("wave_batch_id_v1").ok().flatten();
+    yandex::load_wave_batch_id(saved_batch_id);
     if let Ok(Some(saved_seen)) = state.db.get_setting("wave_seen_v1") {
         if let Ok(ids) = serde_json::from_str::<Vec<String>>(&saved_seen) {
             yandex::load_wave_seen(ids.clone(), saved_last_id);
@@ -2430,9 +2598,15 @@ pub async fn get_wave_tracks(
             .take(40)
             .map(|t| t.external_id)
             .collect();
-        sc_tracks = soundcloud::fetch_my_wave(&state.http, &cid, &seeds)
-            .await
-            .unwrap_or_default();
+        sc_tracks = match soundcloud::fetch_my_wave(&state.http, &cid, &seeds).await {
+            Ok(v) => v,
+            Err(e) => {
+                if source == "soundcloud" {
+                    return Err(format!("SoundCloud: {}", e));
+                }
+                Vec::new()
+            }
+        };
     }
 
     const MAX_WAVE_DURATION_MS: u64 = 12 * 60 * 1000;
@@ -2470,6 +2644,9 @@ pub async fn get_wave_tracks(
         if let Some(lid) = last_ym {
             let _ = state.db.save_setting("wave_last_track_id_v1", &lid);
         }
+        if let Some(bid) = yandex::dump_wave_batch_id() {
+            let _ = state.db.save_setting("wave_batch_id_v1", &bid);
+        }
         return Ok(mixed);
     }
 
@@ -2480,6 +2657,9 @@ pub async fn get_wave_tracks(
     }
     if let Some(lid) = last_ym {
         let _ = state.db.save_setting("wave_last_track_id_v1", &lid);
+    }
+    if let Some(bid) = yandex::dump_wave_batch_id() {
+        let _ = state.db.save_setting("wave_batch_id_v1", &bid);
     }
 
     if want_ym {
@@ -2494,71 +2674,87 @@ pub async fn prefetch_track(state: State<'_, AppState>, track: Track) -> Result<
     if providers::find_cached_track(&state.cache_dir, &track.id).is_some() {
         return Ok(());
     }
-    match track.source {
-        SourceKind::SoundCloud => {
-            let creds = state.db.get_credentials(SourceKind::SoundCloud)?;
-            let cached_cid = creds.as_ref().and_then(|c| c.1.clone());
-            let http = state.http.clone();
-            let cache_dir = state.cache_dir.clone();
-            let tid = track.id.clone();
-            let ext_id = track.external_id.clone();
-            let _ = providers::run_dedup_download(&track.id, async move {
-                let cid = soundcloud::resolve_client_id(&http, cached_cid.as_deref()).await?;
-                soundcloud::resolve_and_download(&http, &cache_dir, &cid, &ext_id, &tid).await
-            })
-            .await?;
+    let start_seq = state.play_seq.load(Ordering::SeqCst);
+    let cancel_seq = &state.play_seq;
+    let prefetch_fut = async {
+        match track.source {
+            SourceKind::SoundCloud => {
+                let creds = state.db.get_credentials(SourceKind::SoundCloud)?;
+                let cached_cid = creds.as_ref().and_then(|c| c.1.clone());
+                let http = state.http.clone();
+                let cache_dir = state.cache_dir.clone();
+                let tid = track.id.clone();
+                let ext_id = track.external_id.clone();
+                let _ = providers::run_dedup_download(&track.id, async move {
+                    let cid = soundcloud::resolve_client_id(&http, cached_cid.as_deref()).await?;
+                    soundcloud::resolve_and_download(&http, &cache_dir, &cid, &ext_id, &tid).await
+                })
+                .await?;
+            }
+            SourceKind::Yandex => {
+                let token = state
+                    .db
+                    .get_credentials(SourceKind::Yandex)?
+                    .and_then(|c| c.0)
+                    .ok_or_else(|| "Not connected".to_string())?;
+                let http = state.http.clone();
+                let cache_dir = state.cache_dir.clone();
+                let tid = track.id.clone();
+                let ext_id = track.external_id.clone();
+                let _ = providers::run_dedup_download(&track.id, async move {
+                    let (stream_url, _, ext) =
+                        yandex::resolve_stream_url(&http, &token, &ext_id).await?;
+                    providers::download_to_cache(&http, &cache_dir, &tid, &ext, &stream_url, None)
+                        .await
+                })
+                .await?;
+            }
+            SourceKind::YouTube => {
+                let http = state.http.clone();
+                let cache_dir = state.cache_dir.clone();
+                let tid = track.id.clone();
+                let ext_id = track.external_id.clone();
+                let _ = providers::run_dedup_download(&track.id, async move {
+                    youtube::resolve_and_download(&http, &cache_dir, &ext_id, &tid).await
+                })
+                .await?;
+            }
+            SourceKind::Vk => {
+                let token = state
+                    .db
+                    .get_credentials(SourceKind::Vk)?
+                    .and_then(|c| c.0)
+                    .ok_or_else(|| "Not connected".to_string())?;
+                let http = state.http.clone();
+                let cache_dir = state.cache_dir.clone();
+                let tid = track.id.clone();
+                let ext_id = track.external_id.clone();
+                let direct_url = track.stream_url.clone();
+                let _ = providers::run_dedup_download(&track.id, async move {
+                    let url = match direct_url.filter(|s| !s.is_empty() && !s.contains(".m3u8")) {
+                        Some(u) => u,
+                        None => vk::resolve_stream_url(&http, &token, &ext_id).await?,
+                    };
+                    providers::download_to_cache(&http, &cache_dir, &tid, "mp3", &url, None).await
+                })
+                .await?;
+            }
+            _ => {}
         }
-        SourceKind::Yandex => {
-            let token = state
-                .db
-                .get_credentials(SourceKind::Yandex)?
-                .and_then(|c| c.0)
-                .ok_or_else(|| "Not connected".to_string())?;
-            let http = state.http.clone();
-            let cache_dir = state.cache_dir.clone();
-            let tid = track.id.clone();
-            let ext_id = track.external_id.clone();
-            let _ = providers::run_dedup_download(&track.id, async move {
-                let (stream_url, _, ext) =
-                    yandex::resolve_stream_url(&http, &token, &ext_id).await?;
-                providers::download_to_cache(&http, &cache_dir, &tid, &ext, &stream_url, None)
-                    .await
-            })
-            .await?;
+        Ok::<(), String>(())
+    };
+    let cancel_fut = async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+            if cancel_seq.load(Ordering::SeqCst) != start_seq {
+                break;
+            }
         }
-        SourceKind::YouTube => {
-            let http = state.http.clone();
-            let cache_dir = state.cache_dir.clone();
-            let tid = track.id.clone();
-            let ext_id = track.external_id.clone();
-            let _ = providers::run_dedup_download(&track.id, async move {
-                youtube::resolve_and_download(&http, &cache_dir, &ext_id, &tid).await
-            })
-            .await?;
-        }
-        SourceKind::Vk => {
-            let token = state
-                .db
-                .get_credentials(SourceKind::Vk)?
-                .and_then(|c| c.0)
-                .ok_or_else(|| "Not connected".to_string())?;
-            let http = state.http.clone();
-            let cache_dir = state.cache_dir.clone();
-            let tid = track.id.clone();
-            let ext_id = track.external_id.clone();
-            let direct_url = track.stream_url.clone();
-            let _ = providers::run_dedup_download(&track.id, async move {
-                let url = match direct_url.filter(|s| !s.is_empty() && !s.contains(".m3u8")) {
-                    Some(u) => u,
-                    None => vk::resolve_stream_url(&http, &token, &ext_id).await?,
-                };
-                providers::download_to_cache(&http, &cache_dir, &tid, "mp3", &url, None).await
-            })
-            .await?;
-        }
-        _ => {}
+    };
+    tokio::select! {
+        res = prefetch_fut => res,
+        _ = cancel_fut => Ok(()),
     }
-    Ok(())
 }
 
 fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
@@ -2674,18 +2870,53 @@ pub async fn fetch_cover_bytes(
                         }
                     }
                 };
-                if let Some(b) = try_http(http.clone()).await {
-                    return Some(b);
-                }
-                if let Some(b) = try_http(providers::bypass_client(http)).await {
-                    return Some(b);
-                }
                 if is_sc {
+                    let try_sc_fast = |c: reqwest::Client| {
+                        let u = target_s.clone();
+                        async move {
+                            let resp = tokio::time::timeout(
+                                std::time::Duration::from_millis(2500),
+                                c.get(&u).timeout(std::time::Duration::from_millis(2500)).send(),
+                            )
+                            .await
+                            .ok()?
+                            .ok()?;
+                            if !resp.status().is_success() {
+                                return None;
+                            }
+                            if resp.content_length().map(|l| l > MAX_COVER_BYTES as u64).unwrap_or(false) {
+                                return None;
+                            }
+                            let b = tokio::time::timeout(
+                                std::time::Duration::from_millis(3000),
+                                resp.bytes(),
+                            )
+                            .await
+                            .ok()?
+                            .ok()?
+                            .to_vec();
+                            if b.len() >= 128 && b.len() <= MAX_COVER_BYTES && detect_image_mime(&b).is_some() {
+                                Some(b)
+                            } else {
+                                None
+                            }
+                        }
+                    };
+                    if let Some(b) = try_sc_fast(providers::bypass_client(http)).await {
+                        return Some(b);
+                    }
                     if let Ok(b) = soundcloud::fetch_stream_bytes(http, &target_s).await {
                         if b.len() >= 128 && b.len() <= MAX_COVER_BYTES && detect_image_mime(&b).is_some() {
                             return Some(b);
                         }
                     }
+                    return None;
+                }
+                if let Some(b) = try_http(http.clone()).await {
+                    return Some(b);
+                }
+                if let Some(b) = try_http(providers::bypass_client(http)).await {
+                    return Some(b);
                 }
                 None
             }
@@ -3298,8 +3529,14 @@ pub async fn download_and_install_update(
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
 
-    std::process::Command::new(&dest_path)
-        .spawn()
+    let mut cmd = std::process::Command::new(&dest_path);
+    cmd.arg("/S");
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(install_dir) = exe_path.parent() {
+            cmd.arg(format!("/D={}", install_dir.to_string_lossy()));
+        }
+    }
+    cmd.spawn()
         .map_err(|e| format!("Failed to launch installer: {}", e))?;
 
     tokio::time::sleep(std::time::Duration::from_millis(350)).await;
@@ -4241,6 +4478,66 @@ pub fn apply_window_backdrop(win: &tauri::WebviewWindow, _mode: &str) {
     }
     #[cfg(not(windows))]
     let _ = win;
+}
+
+#[tauri::command]
+pub fn get_zapret_status(state: State<'_, AppState>) -> crate::zapret::ZapretStatus {
+    let dir = state.db.get_setting("zapret_dir").ok().flatten();
+    crate::zapret::get_status(dir.as_deref())
+}
+
+#[tauri::command]
+pub fn set_zapret_dir(
+    state: State<'_, AppState>,
+    dir: String,
+) -> Result<crate::zapret::ZapretStatus, String> {
+    let trimmed = dir.trim().to_string();
+    state.db.save_setting("zapret_dir", &trimmed)?;
+    Ok(crate::zapret::get_status(if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.as_str())
+    }))
+}
+
+#[tauri::command]
+pub fn inject_zapret_domains(state: State<'_, AppState>) -> Result<usize, String> {
+    let dir = state
+        .db
+        .get_setting("zapret_dir")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    if dir.trim().is_empty() {
+        return Err("Select your Zapret folder first".to_string());
+    }
+    crate::zapret::inject_music_domains(std::path::Path::new(dir.trim()))
+}
+
+#[tauri::command]
+pub fn start_zapret_music(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let dir = state
+        .db
+        .get_setting("zapret_dir")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    if dir.trim().is_empty() {
+        return Err("Select your Zapret folder first".to_string());
+    }
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("awase"));
+    crate::zapret::start_music_only(dir.trim(), &data_dir)
+}
+
+#[tauri::command]
+pub fn stop_zapret_music() {
+    crate::zapret::stop_managed();
 }
 
 #[tauri::command]

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use md5::{Digest, Md5};
@@ -13,6 +13,29 @@ struct WaveSession {
     batch_id: Option<String>,
     last_track_id: Option<String>,
     seen_ids: HashSet<String>,
+    seen_order: VecDeque<String>,
+}
+
+impl WaveSession {
+    fn new() -> Self {
+        Self {
+            batch_id: None,
+            last_track_id: None,
+            seen_ids: HashSet::new(),
+            seen_order: VecDeque::new(),
+        }
+    }
+
+    fn insert_seen(&mut self, id: String) {
+        if self.seen_ids.insert(id.clone()) {
+            self.seen_order.push_back(id);
+            while self.seen_order.len() > 800 {
+                if let Some(old) = self.seen_order.pop_front() {
+                    self.seen_ids.remove(&old);
+                }
+            }
+        }
+    }
 }
 
 static WAVE_SESSION: Mutex<Option<WaveSession>> = Mutex::new(None);
@@ -28,17 +51,28 @@ pub fn get_yandex_quality() -> u8 {
 
 pub fn load_wave_seen(ids: Vec<String>, last_id: Option<String>) {
     let mut guard = WAVE_SESSION.lock();
-    let sess = guard.get_or_insert_with(|| WaveSession {
-        batch_id: None,
-        last_track_id: None,
-        seen_ids: HashSet::new(),
-    });
+    let sess = guard.get_or_insert_with(WaveSession::new);
     if sess.last_track_id.is_none() && last_id.is_some() {
         sess.last_track_id = last_id;
     }
     for id in ids {
-        sess.seen_ids.insert(id);
+        sess.insert_seen(id);
     }
+}
+
+pub fn load_wave_batch_id(batch_id: Option<String>) {
+    if batch_id.is_none() {
+        return;
+    }
+    let mut guard = WAVE_SESSION.lock();
+    let sess = guard.get_or_insert_with(WaveSession::new);
+    if sess.batch_id.is_none() {
+        sess.batch_id = batch_id;
+    }
+}
+
+pub fn dump_wave_batch_id() -> Option<String> {
+    WAVE_SESSION.lock().as_ref().and_then(|s| s.batch_id.clone())
 }
 
 pub fn dump_wave_seen() -> (Vec<String>, Option<String>) {
@@ -46,8 +80,9 @@ pub fn dump_wave_seen() -> (Vec<String>, Option<String>) {
     guard
         .as_ref()
         .map(|s| {
+            let start = s.seen_order.len().saturating_sub(800);
             (
-                s.seen_ids.iter().take(800).cloned().collect(),
+                s.seen_order.iter().skip(start).cloned().collect(),
                 s.last_track_id.clone(),
             )
         })
@@ -376,17 +411,9 @@ pub async fn fetch_my_wave(
 ) -> Result<Vec<Track>, String> {
     let queue_param = {
         let mut guard = WAVE_SESSION.lock();
-        let sess = guard.get_or_insert_with(|| WaveSession {
-            batch_id: None,
-            last_track_id: None,
-            seen_ids: HashSet::new(),
-        });
+        let sess = guard.get_or_insert_with(WaveSession::new);
         sess.last_track_id.clone()
     };
-
-    if let Some(last_tid) = queue_param.as_deref() {
-        send_wave_feedback(client, token, "trackFinished", Some(last_tid), Some(35.0)).await;
-    }
 
     let (new_batch_id, mut parsed) =
         fetch_rotor_station(client, token, "user:onyourwave", queue_param.as_deref()).await?;
@@ -442,24 +469,17 @@ pub async fn fetch_my_wave(
 
     let out = {
         let mut guard = WAVE_SESSION.lock();
-        let sess = guard.get_or_insert_with(|| WaveSession {
-            batch_id: None,
-            last_track_id: None,
-            seen_ids: HashSet::new(),
-        });
+        let sess = guard.get_or_insert_with(WaveSession::new);
         if new_batch_id.is_some() {
             sess.batch_id = new_batch_id;
-        }
-        if sess.seen_ids.len() > 800 {
-            sess.seen_ids.clear();
         }
         let chosen = if fresh.is_empty() { parsed } else { fresh };
         if let Some(last) = chosen.last() {
             sess.last_track_id = Some(last.external_id.clone());
         }
         for t in &chosen {
-            sess.seen_ids.insert(t.external_id.clone());
-            sess.seen_ids.insert(norm_track_key(t));
+            sess.insert_seen(t.external_id.clone());
+            sess.insert_seen(norm_track_key(t));
         }
         chosen
     };

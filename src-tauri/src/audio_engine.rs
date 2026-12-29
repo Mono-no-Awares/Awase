@@ -628,6 +628,11 @@ impl AudioEngine {
         let buffered_pct_t = Arc::clone(&buffered_pct);
 
         std::thread::spawn(move || {
+            let mut follow_default = true;
+            let mut active_device_name = cpal::default_host()
+                .default_output_device()
+                .and_then(|d| d.name().ok())
+                .unwrap_or_default();
             let mut stream_pair = OutputStream::try_default().ok();
             let mut active_sink: Option<Arc<Sink>> = None;
             let mut active_telemetry_flag: Option<Arc<AtomicBool>> = None;
@@ -636,6 +641,37 @@ impl AudioEngine {
             let mut ended_notified = true;
             let mut active_tick = std::time::Instant::now();
             let mut last_played_frames: u64 = 0;
+
+            let ensure_stream = |follow_def: bool,
+                                 stream_pair: &mut Option<(OutputStream, rodio::OutputStreamHandle)>,
+                                 active_sink: &mut Option<Arc<Sink>>,
+                                 active_dev: &mut String,
+                                 dev_name_store: &Arc<Mutex<String>>| {
+                if follow_def {
+                    let current_default = cpal::default_host()
+                        .default_output_device()
+                        .and_then(|d| d.name().ok())
+                        .unwrap_or_default();
+                    let changed = !current_default.is_empty() && current_default != *active_dev;
+                    if stream_pair.is_none() || changed {
+                        if let Some(old) = active_sink.take() {
+                            old.stop();
+                        }
+                        *stream_pair = None;
+                        if let Ok(pair) = OutputStream::try_default() {
+                            *stream_pair = Some(pair);
+                            if !current_default.is_empty() {
+                                *active_dev = current_default.clone();
+                                *dev_name_store.lock() = current_default;
+                            }
+                        }
+                    }
+                } else if stream_pair.is_none() {
+                    if let Ok(pair) = OutputStream::try_default() {
+                        *stream_pair = Some(pair);
+                    }
+                }
+            };
 
             loop {
                 match rx.recv_timeout(Duration::from_millis(60)) {
@@ -649,9 +685,13 @@ impl AudioEngine {
                             reply,
                         } => {
                             let res = (|| -> Result<(), String> {
-                                if stream_pair.is_none() {
-                                    stream_pair = OutputStream::try_default().ok();
-                                }
+                                ensure_stream(
+                                    follow_default,
+                                    &mut stream_pair,
+                                    &mut active_sink,
+                                    &mut active_device_name,
+                                    &device_name_t,
+                                );
                                 let (_, handle) = stream_pair
                                     .as_ref()
                                     .ok_or_else(|| "No audio output stream available".to_string())?;
@@ -777,9 +817,13 @@ impl AudioEngine {
                             reply,
                         } => {
                             let res = (|| -> Result<(), String> {
-                                if stream_pair.is_none() {
-                                    stream_pair = OutputStream::try_default().ok();
-                                }
+                                ensure_stream(
+                                    follow_default,
+                                    &mut stream_pair,
+                                    &mut active_sink,
+                                    &mut active_device_name,
+                                    &device_name_t,
+                                );
                                 let (_, handle) = stream_pair
                                     .as_ref()
                                     .ok_or_else(|| "No audio output stream available".to_string())?;
@@ -949,21 +993,71 @@ impl AudioEngine {
                         }
                         AudioCommand::SetDevice(name, reply) => {
                             let res = (|| -> Result<(), String> {
-                                let host = cpal::default_host();
-                                let devs = host.output_devices().map_err(|e| e.to_string())?;
-                                for dev in devs {
-                                    if dev.name().ok().as_deref() == Some(name.as_str()) {
-                                        let new_pair = OutputStream::try_from_device(&dev)
-                                            .map_err(|e| e.to_string())?;
-                                        if let Some(old) = active_sink.take() {
-                                            old.stop();
-                                        }
-                                        stream_pair = Some(new_pair);
-                                        *device_name_t.lock() = name;
-                                        is_playing_t.store(false, Ordering::SeqCst);
-                                        ended_notified = true;
-                                        return Ok(());
+                                let trimmed = name.trim();
+                                if trimmed.is_empty()
+                                    || trimmed == "__default__"
+                                    || trimmed.eq_ignore_ascii_case("System Default")
+                                {
+                                    let host = cpal::default_host();
+                                    let def_name = host
+                                        .default_output_device()
+                                        .and_then(|d| d.name().ok())
+                                        .unwrap_or_else(|| "Default WASAPI".to_string());
+                                    let new_pair = OutputStream::try_default()
+                                        .map_err(|e| e.to_string())?;
+                                    if let Some(old_sink) = active_sink.take() {
+                                        std::thread::spawn(move || {
+                                            old_sink.stop();
+                                            drop(old_sink);
+                                        });
                                     }
+                                    if let Some(old_pair) = stream_pair.replace(new_pair) {
+                                        drop(old_pair);
+                                    }
+                                    follow_default = true;
+                                    active_device_name = def_name.clone();
+                                    *device_name_t.lock() = def_name;
+                                    is_playing_t.store(false, Ordering::SeqCst);
+                                    ended_notified = true;
+                                    return Ok(());
+                                }
+                                let host = cpal::default_host();
+                                let devs: Vec<_> = host
+                                    .output_devices()
+                                    .map_err(|e| e.to_string())?
+                                    .collect();
+                                let target_dev = devs
+                                    .iter()
+                                    .find(|d| d.name().ok().as_deref() == Some(trimmed))
+                                    .or_else(|| {
+                                        devs.iter().find(|d| {
+                                            d.name()
+                                                .ok()
+                                                .map(|n| n.trim().eq_ignore_ascii_case(trimmed))
+                                                .unwrap_or(false)
+                                        })
+                                    });
+                                if let Some(dev) = target_dev {
+                                    let resolved_name = dev
+                                        .name()
+                                        .unwrap_or_else(|_| trimmed.to_string());
+                                    let new_pair = OutputStream::try_from_device(dev)
+                                        .map_err(|e| e.to_string())?;
+                                    if let Some(old_sink) = active_sink.take() {
+                                        std::thread::spawn(move || {
+                                            old_sink.stop();
+                                            drop(old_sink);
+                                        });
+                                    }
+                                    if let Some(old_pair) = stream_pair.replace(new_pair) {
+                                        drop(old_pair);
+                                    }
+                                    follow_default = false;
+                                    active_device_name = resolved_name.clone();
+                                    *device_name_t.lock() = resolved_name;
+                                    is_playing_t.store(false, Ordering::SeqCst);
+                                    ended_notified = true;
+                                    return Ok(());
                                 }
                                 Err("Audio device not found".to_string())
                             })();

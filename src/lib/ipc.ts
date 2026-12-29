@@ -175,6 +175,16 @@ export const api = {
   importUserBackup: (filePath: string) => invoke<string | null>("import_user_backup", { filePath }),
   getWaveTracks: (source: "yandex" | "soundcloud" | "mix", reset?: boolean) =>
     invoke<Track[]>("get_wave_tracks", { source, reset }),
+  pollGlobalHotkeys: (binds: Array<[string, string]>) =>
+    invoke<string[]>("poll_global_hotkeys", { binds }),
+  getTrackWave: (seedTrack: Track) =>
+    invoke<Track[]>("get_track_wave", { seedTrack }),
+  getPlaylistWave: (playlistId: string) =>
+    invoke<Track[]>("get_playlist_wave", { playlistId }),
+  repostSoundcloudTrack: (trackId: string, repost: boolean) =>
+    invoke<boolean>("repost_soundcloud_track", { trackId, repost }),
+  exportPlaylistToSoundcloud: (playlistId: string) =>
+    invoke<string>("export_playlist_to_soundcloud", { playlistId }),
   getRuBypassStatus: () => invoke<[number, boolean]>("get_ru_bypass_status"),
   setRuBypassMode: (mode: number) => invoke<[number, boolean]>("set_ru_bypass_mode", { mode }),
   getCfBypassEnabled: () => invoke<boolean>("get_cf_bypass_enabled"),

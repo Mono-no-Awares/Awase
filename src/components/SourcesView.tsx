@@ -1,23 +1,25 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import type {
-  AppLanguage,
-  AppPreferences,
-  AppTheme,
-  AudioDevice,
-  CacheStats,
-  EqualizerState,
-  FontFamilyChoice,
-  FontScale,
-  LocalFolder,
-  MiniVisualizerMode,
-  MotionStyle,
-  NetworkCheckResult,
-  RpcStyle,
-  SourceKind,
-  SourceStatus,
-  UpdateCheckResult,
+import {
+  DEFAULT_KEYBINDS,
+  type AppLanguage,
+  type AppPreferences,
+  type AppTheme,
+  type AudioDevice,
+  type CacheStats,
+  type EqualizerState,
+  type FontFamilyChoice,
+  type FontScale,
+  type KeybindsConfig,
+  type LocalFolder,
+  type MiniVisualizerMode,
+  type MotionStyle,
+  type NetworkCheckResult,
+  type RpcStyle,
+  type SourceKind,
+  type SourceStatus,
+  type UpdateCheckResult,
 } from "../types";
 import { api } from "../lib/ipc";
 import { isProfileCfProxyEnabled, setProfileCfProxyEnabled } from "../lib/profileApi";
@@ -534,6 +536,68 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
 }) => {
   const isRu = preferences.language === "ru";
   const [settingsTab, setSettingsTab] = useState<SettingsSection>("appearance");
+  const [capturingBind, setCapturingBind] = useState<keyof KeybindsConfig | null>(null);
+  const keybinds: KeybindsConfig = {
+    ...DEFAULT_KEYBINDS,
+    ...(preferences.keybinds ?? {}),
+  };
+
+  const formatBindLabel = (combo: string): string => {
+    if (!combo) return isRu ? "Не задано" : "Unset";
+    return combo
+      .replace(/MediaTrackNext/g, isRu ? "Media Следующий" : "Media Next")
+      .replace(/MediaTrackPrevious/g, isRu ? "Media Предыдущий" : "Media Prev")
+      .replace(/MediaPlayPause/g, isRu ? "Media Пауза" : "Media Play/Pause")
+      .replace(/ArrowLeft/g, "←")
+      .replace(/ArrowRight/g, "→")
+      .replace(/ArrowUp/g, "↑")
+      .replace(/ArrowDown/g, "↓")
+      .replace(/Key([A-Z])/g, "$1")
+      .replace(/Digit(\d)/g, "$1")
+      .replace(/Space/g, isRu ? "Пробел" : "Space");
+  };
+
+  const keybindItems: Array<{ key: keyof KeybindsConfig; ru: string; en: string }> = [
+    { key: "playPause", ru: "Пауза / Воспроизведение", en: "Play / Pause" },
+    { key: "nextTrack", ru: "Следующий трек", en: "Next track" },
+    { key: "prevTrack", ru: "Предыдущий трек", en: "Previous track" },
+    { key: "seekBackward", ru: "Перемотка назад (−5с)", en: "Seek backward (−5s)" },
+    { key: "seekForward", ru: "Перемотка вперёд (+5с)", en: "Seek forward (+5s)" },
+    { key: "volumeUp", ru: "Громкость выше", en: "Volume up" },
+    { key: "volumeDown", ru: "Громкость ниже", en: "Volume down" },
+    { key: "toggleMute", ru: "Выключить / включить звук", en: "Mute / unmute" },
+    { key: "toggleLike", ru: "Лайк текущему треку", en: "Like current track" },
+    { key: "startWave", ru: "Волна по текущему треку", en: "Start track wave" },
+  ];
+
+  useEffect(() => {
+    if (!capturingBind) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setCapturingBind(null);
+        return;
+      }
+      if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+      const parts: string[] = [];
+      if (e.ctrlKey || e.metaKey) parts.push("Ctrl");
+      if (e.altKey) parts.push("Alt");
+      if (e.shiftKey) parts.push("Shift");
+      parts.push(e.code || e.key);
+      const combo = parts.join("+");
+      onUpdatePreferences({
+        ...preferences,
+        keybinds: {
+          ...keybinds,
+          [capturingBind]: combo,
+        },
+      });
+      setCapturingBind(null);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [capturingBind, preferences, onUpdatePreferences]);
   const [expanded, setExpanded] = useState<SourceKind | null>(null);
   const [yandexToken, setYandexToken] = useState("");
   const [yandexOpened, setYandexOpened] = useState(false);
@@ -669,10 +733,16 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
     { value: "mono", label: "JetBrains Mono", fontFamily: '"JetBrains Mono", monospace' },
   ];
 
-  const deviceOptions = devices.map((d) => ({
-    value: d.name,
-    label: d.isDefault ? `${d.name} (${isRu ? "По умолчанию" : "Default"})` : d.name,
-  }));
+  const deviceOptions = [
+    {
+      value: "__default__",
+      label: isRu ? "По умолчанию (система / Sonar)" : "System Default (follows Sonar)",
+    },
+    ...devices.map((d) => ({
+      value: d.name,
+      label: d.isDefault ? `${d.name} (${isRu ? "По умолчанию" : "Default"})` : d.name,
+    })),
+  ];
 
   const navItems: Array<{
     id: SettingsSection;
@@ -1661,7 +1731,11 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
                   <SettingRow
                     label={t.audioOutputLabel}
-                    desc={isRu ? "Системное устройство воспроизведения" : "System playback device"}
+                    desc={
+                      isRu
+                        ? "Поддерживает автоматическое переключение Windows и SteelSeries Sonar"
+                        : "Supports automatic Windows default and SteelSeries Sonar routing"
+                    }
                   >
                     <div className="w-[260px]">
                       <CustomSelect
@@ -1754,6 +1828,105 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       }
                     />
                   </SettingRow>
+                </div>
+              </div>
+
+              <div className="awase-card rounded-2xl p-5 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display font-semibold text-base text-white">
+                      {isRu ? "Горячие клавиши" : "Keyboard shortcuts"}
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {isRu
+                        ? "По умолчанию работают только безопасные клавиши. Глобальный режим включает управление даже в играх."
+                        : "Only safe defaults are active initially. Enable global mode to control playback while in games."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePreferences({
+                        ...preferences,
+                        keybinds: { ...DEFAULT_KEYBINDS },
+                      })
+                    }
+                    className="px-3 py-1.5 rounded-xl text-xs font-medium bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {isRu ? "Сбросить" : "Reset"}
+                  </button>
+                </div>
+
+                <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
+                  <SettingRow
+                    label={isRu ? "Глобальные бинды (в играх)" : "Global hotkeys (in games)"}
+                    desc={
+                      isRu
+                        ? "По умолчанию выключено — включите, если нужно управлять без alt-tab"
+                        : "Off by default — enable to control playback without alt-tabbing"
+                    }
+                  >
+                    <SettingSwitch
+                      checked={Boolean(preferences.globalKeybindsEnabled)}
+                      onToggle={() =>
+                        onUpdatePreferences({
+                          ...preferences,
+                          globalKeybindsEnabled: !preferences.globalKeybindsEnabled,
+                        })
+                      }
+                    />
+                  </SettingRow>
+
+                  {keybindItems.map((item) => {
+                    const active = capturingBind === item.key;
+                    const value = keybinds[item.key] ?? "";
+                    return (
+                      <SettingRow key={item.key} label={isRu ? item.ru : item.en}>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setCapturingBind(active ? null : item.key)}
+                            className="min-w-[126px] px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer border text-center"
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: "rgba(var(--awase-accent-rgb), 0.16)",
+                                    borderColor: "rgba(var(--awase-accent-rgb), 0.55)",
+                                    color: "#fff",
+                                    boxShadow: "0 0 14px rgba(var(--awase-accent-rgb), 0.22)",
+                                  }
+                                : {
+                                    backgroundColor: "rgba(255, 255, 255, 0.04)",
+                                    borderColor: "rgba(255, 255, 255, 0.09)",
+                                    color: "rgba(255, 255, 255, 0.82)",
+                                  }
+                            }
+                          >
+                            {active
+                              ? isRu
+                                ? "Нажмите клавишу…"
+                                : "Press key…"
+                              : formatBindLabel(value)}
+                          </button>
+                          {value && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdatePreferences({
+                                  ...preferences,
+                                  keybinds: { ...keybinds, [item.key]: "" },
+                                })
+                              }
+                              aria-label={isRu ? "Очистить бинд" : "Clear binding"}
+                              className="w-7 h-7 rounded-xl text-slate-500 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      </SettingRow>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2502,7 +2675,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300 tabular-nums">
-                v{updateInfo?.currentVersion ?? "0.5.5"}
+                v{updateInfo?.currentVersion ?? "0.5.6"}
               </span>
               {updateInfo && (
                 <span

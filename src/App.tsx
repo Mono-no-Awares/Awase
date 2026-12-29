@@ -2,22 +2,23 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type {
-  ActiveView,
-  AppPreferences,
-  AudioDevice,
-  AudioTelemetry,
-  EqualizerState,
-  FontFamilyChoice,
-  FontScale,
-  LocalFolder,
-  Playlist,
-  RepeatMode,
-  SourceKind,
-  SourceStatus,
-  Track,
-  UpdateCheckResult,
-  WaveSource,
+import {
+  DEFAULT_KEYBINDS,
+  type ActiveView,
+  type AppPreferences,
+  type AudioDevice,
+  type AudioTelemetry,
+  type EqualizerState,
+  type FontFamilyChoice,
+  type FontScale,
+  type LocalFolder,
+  type Playlist,
+  type RepeatMode,
+  type SourceKind,
+  type SourceStatus,
+  type Track,
+  type UpdateCheckResult,
+  type WaveSource,
 } from "./types";
 import { extractCoverPalette, type CoverPalette } from "./lib/colorExtract";
 import { resolveCoverUrl } from "./lib/coverUrl";
@@ -810,7 +811,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.5.5") {
+        if (seenVer !== "0.5.6") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -1539,20 +1540,264 @@ export const App: React.FC = () => {
     }
   }, [currentTrack, tracks, telemetry.isPlaying, handlePlayTrack]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
+  const handleStartTrackWave = useCallback(
+    async (seedTrack: Track) => {
+      const isRu = preferences.language === "ru";
+      notify(isRu ? `Запуск волны по «${seedTrack.title}»…` : `Starting wave from "${seedTrack.title}"…`);
+      try {
+        const waveTracks = await api.getTrackWave(seedTrack);
+        if (waveTracks.length > 0) {
+          setQueue(waveTracks);
+          await handlePlayTrack(waveTracks[0], waveTracks);
+          notify(
+            isRu
+              ? `Волна по «${seedTrack.title}» · ${waveTracks.length} треков`
+              : `Wave from "${seedTrack.title}" · ${waveTracks.length} tracks`
+          );
+        }
+      } catch (err) {
+        notify(
+          isRu ? `Не удалось запустить волну: ${String(err)}` : `Could not start wave: ${String(err)}`,
+          "error"
+        );
+      }
+    },
+    [preferences.language, handlePlayTrack, notify]
+  );
+
+  const handleStartPlaylistWave = useCallback(
+    async (playlistId: string) => {
+      const isRu = preferences.language === "ru";
+      notify(isRu ? "Подбираем волну по плейлисту…" : "Building playlist wave…");
+      try {
+        const waveTracks = await api.getPlaylistWave(playlistId);
+        if (waveTracks.length > 0) {
+          setQueue(waveTracks);
+          await handlePlayTrack(waveTracks[0], waveTracks);
+          notify(
+            isRu
+              ? `Волна по плейлисту · ${waveTracks.length} треков`
+              : `Playlist wave · ${waveTracks.length} tracks`
+          );
+        }
+      } catch (err) {
+        notify(
+          isRu ? `Не удалось запустить волну: ${String(err)}` : `Could not start wave: ${String(err)}`,
+          "error"
+        );
+      }
+    },
+    [preferences.language, handlePlayTrack, notify]
+  );
+
+  const handleRepostSoundCloud = useCallback(
+    async (track: Track) => {
+      const isRu = preferences.language === "ru";
+      try {
+        await api.repostSoundcloudTrack(track.externalId, true);
+        notify(isRu ? `Репост в SoundCloud: ${track.title}` : `Reposted on SoundCloud: ${track.title}`);
+      } catch (err) {
+        notify(String(err), "error");
+      }
+    },
+    [preferences.language, notify]
+  );
+
+  const handleSavePlaylistToSoundCloud = useCallback(
+    async (playlist: { id: string; name: string }) => {
+      const isRu = preferences.language === "ru";
+      notify(isRu ? "Сохраняем плейлист в SoundCloud…" : "Saving playlist to SoundCloud…");
+      try {
+        await api.exportPlaylistToSoundcloud(playlist.id);
+        notify(
+          isRu
+            ? `Плейлист «${playlist.name}» создан в SoundCloud`
+            : `Playlist "${playlist.name}" saved to SoundCloud`
+        );
+      } catch (err) {
+        notify(String(err), "error");
+      }
+    },
+    [preferences.language, notify]
+  );
+
+  const handlePlayNowPlaying = useCallback(
+    async (info: { title: string; artist: string; coverUrl: string | null; source: string }) => {
+      const isRu = preferences.language === "ru";
+      const cleanQuery = `${info.artist} ${info.title}`.replace(/^[@#]+/, "").trim();
+      if (!cleanQuery) return;
+      const src = info.source as SourceKind;
+      const isConnected =
+        src !== "local" && statuses.some((s) => s.source === src && s.connected);
+      if (!isConnected) {
+        setSearchQuery(cleanQuery);
+        void handleSearchSubmit(cleanQuery);
+        const label = src === "local" ? (isRu ? "локальные файлы" : "local files") : src;
+        notify(
+          isRu
+            ? `Сервис ${label} не подключён — открыли поиск`
+            : `${label} is not connected — opened search`
+        );
         return;
       }
-      if (e.code === "Space") {
-        e.preventDefault();
+      notify(isRu ? `Ищем «${info.title}»…` : `Loading "${info.title}"…`);
+      try {
+        const res = await api.searchSource(src, cleanQuery);
+        if (res && res.length > 0) {
+          const titleLow = info.title.trim().toLowerCase();
+          const artistLow = info.artist.trim().toLowerCase();
+          const exact =
+            res.find(
+              (x) =>
+                x.title.trim().toLowerCase() === titleLow &&
+                x.artist.trim().toLowerCase().includes(artistLow)
+            ) ?? res[0];
+          await handlePlayTrack(exact, [exact]);
+          return;
+        }
+      } catch {
+      }
+      setSearchQuery(cleanQuery);
+      void handleSearchSubmit(cleanQuery);
+      notify(
+        isRu
+          ? "Трек не найден напрямую — открыли общий поиск"
+          : "Track not found directly — opened search"
+      );
+    },
+    [preferences.language, statuses, handlePlayTrack, notify]
+  );
+
+  const lastHotkeyRef = useRef<{ action: string; ts: number }>({ action: "", ts: 0 });
+  const executeHotkeyAction = useCallback(
+    (action: string) => {
+      const now = Date.now();
+      if (lastHotkeyRef.current.action === action && now - lastHotkeyRef.current.ts < 180) {
+        return;
+      }
+      lastHotkeyRef.current = { action, ts: now };
+      if (action === "playPause") {
         handleTogglePlay();
+      } else if (action === "nextTrack") {
+        handleNext();
+      } else if (action === "prevTrack") {
+        handlePrev();
+      } else if (action === "seekForward" && currentTrack) {
+        const dur = telemetry.durationMs || currentTrack.durationMs || 0;
+        const targetMs = Math.min(dur > 0 ? dur : telemetry.positionMs + 5000, telemetry.positionMs + 5000);
+        setTelemetry((prev) => ({ ...prev, positionMs: targetMs }));
+        api.seekPlayback(targetMs).catch(() => {});
+      } else if (action === "seekBackward" && currentTrack) {
+        const targetMs = Math.max(0, telemetry.positionMs - 5000);
+        setTelemetry((prev) => ({ ...prev, positionMs: targetMs }));
+        api.seekPlayback(targetMs).catch(() => {});
+      } else if (action === "volumeUp") {
+        const nextVol = Math.min(1, Math.round((telemetry.volume + 0.05) * 100) / 100);
+        setTelemetry((prev) => ({ ...prev, volume: nextVol, muted: false }));
+        api.setVolume(nextVol).catch(() => {});
+      } else if (action === "volumeDown") {
+        const nextVol = Math.max(0, Math.round((telemetry.volume - 0.05) * 100) / 100);
+        setTelemetry((prev) => ({ ...prev, volume: nextVol }));
+        api.setVolume(nextVol).catch(() => {});
+      } else if (action === "toggleMute") {
+        const next = !telemetry.muted;
+        setTelemetry((prev) => ({ ...prev, muted: next }));
+        api.setMuted(next).catch(() => {});
+      } else if (action === "toggleLike" && currentTrack) {
+        void handleToggleLike(currentTrack.id, currentTrack);
+      } else if (action === "startWave" && currentTrack) {
+        void handleStartTrackWave(currentTrack);
+      }
+    },
+    [
+      handleTogglePlay,
+      handleNext,
+      handlePrev,
+      currentTrack,
+      telemetry.durationMs,
+      telemetry.positionMs,
+      telemetry.volume,
+      telemetry.muted,
+      handleStartTrackWave,
+    ]
+  );
+
+  useEffect(() => {
+    const binds = { ...DEFAULT_KEYBINDS, ...(preferences.keybinds ?? {}) };
+    const formatEvent = (e: KeyboardEvent): string => {
+      const parts: string[] = [];
+      if (e.ctrlKey || e.metaKey) parts.push("Ctrl");
+      if (e.altKey) parts.push("Alt");
+      if (e.shiftKey) parts.push("Shift");
+      parts.push(e.code || e.key);
+      return parts.join("+");
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const combo = formatEvent(e);
+      const entry = Object.entries(binds).find(([, val]) => val && val === combo);
+      if (entry) {
+        e.preventDefault();
+        executeHotkeyAction(entry[0]);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handleTogglePlay]);
+  }, [preferences.keybinds, executeHotkeyAction]);
+
+  useEffect(() => {
+    if (!preferences.globalKeybindsEnabled) return;
+    const binds = { ...DEFAULT_KEYBINDS, ...(preferences.keybinds ?? {}) };
+    const pairs: Array<[string, string]> = Object.entries(binds)
+      .filter(([, combo]) => Boolean(combo && combo.trim()))
+      .map(([k, combo]) => [k, combo.trim()]);
+    if (pairs.length === 0) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      if (cancelled) return;
+      api
+        .pollGlobalHotkeys(pairs)
+        .then((actions) => {
+          if (cancelled || !actions.length) return;
+          for (const a of actions) {
+            executeHotkeyAction(a);
+          }
+        })
+        .catch(() => {});
+    }, 80);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [preferences.globalKeybindsEnabled, preferences.keybinds, executeHotkeyAction]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    listen<string>("awase://sc-sync-error", (ev) => {
+      const isRu = preferences.language === "ru";
+      notify(
+        isRu
+          ? `SoundCloud не принял изменение лайка: ${ev.payload}`
+          : `SoundCloud like sync failed: ${ev.payload}`,
+        "error"
+      );
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, [preferences.language, notify]);
 
   const handleSearchSubmit = async (query: string) => {
     const q = query.trim();
@@ -2377,6 +2622,7 @@ export const App: React.FC = () => {
                 setSearchQuery(clean);
                 void handleSearchSubmit(clean);
               }}
+              onPlayNowPlaying={handlePlayNowPlaying}
               onPlayTrack={handlePlayTrack}
               onToggleLike={handleToggleLike}
               onOpenArtist={handleOpenArtist}
@@ -2602,6 +2848,9 @@ export const App: React.FC = () => {
               }}
               onSharePlaylist={handleSharePlaylist}
               onImportSharedPlaylist={handleImportSharedPlaylist}
+              onStartPlaylistWave={handleStartPlaylistWave}
+              onStartTrackWave={handleStartTrackWave}
+              onSavePlaylistToSoundCloud={handleSavePlaylistToSoundCloud}
               onClearLibrary={async () => {
                 try {
                   const scope =
@@ -3248,6 +3497,8 @@ export const App: React.FC = () => {
           setRepeat((r) => (r === "off" ? "all" : r === "all" ? "one" : "off"))
         }
         onToggleLike={handleToggleLike}
+        onStartWave={handleStartTrackWave}
+        onRepostSoundCloud={handleRepostSoundCloud}
         onToggleQueue={() => {
           setEqOpen(false);
           setQueueOpen((q) => !q);
@@ -3274,11 +3525,29 @@ export const App: React.FC = () => {
           source={artistModal.source}
           trackExternalId={artistModal.trackExternalId}
           currentTrackId={currentTrack?.id ?? null}
+          currentTrack={currentTrack}
+          telemetry={telemetry}
           isPlaying={telemetry.isPlaying}
           coverPalette={activePalette}
           playlists={playlists}
           onClose={() => setArtistModal(null)}
           onPlayTrack={handlePlayTrack}
+          onTogglePlay={handleTogglePlay}
+          onPrev={handlePrev}
+          onNext={handleNext}
+          onSeek={(posMs) => {
+            setTelemetry((prev) => ({ ...prev, positionMs: posMs }));
+            api.seekPlayback(posMs).catch(() => {});
+          }}
+          onVolumeChange={(v) => {
+            setTelemetry((prev) => ({ ...prev, volume: v, muted: v <= 0.001 }));
+            api.setVolume(v).catch(() => {});
+          }}
+          onToggleMute={() => {
+            const next = !telemetry.muted;
+            setTelemetry((prev) => ({ ...prev, muted: next }));
+            api.setMuted(next).catch(() => {});
+          }}
           onToggleLike={handleToggleLike}
           onOpenArtist={handleOpenArtist}
           onQueueTrack={(track) => {
@@ -3298,11 +3567,11 @@ export const App: React.FC = () => {
       )}
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.5"
+        version="0.5.6"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.5" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.6" }));
         }}
       />
       <UpdateModal

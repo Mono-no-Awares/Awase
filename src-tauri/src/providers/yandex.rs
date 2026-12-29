@@ -148,29 +148,54 @@ pub async fn search_tracks(
     token: Option<&str>,
     query: &str,
 ) -> Result<Vec<Track>, String> {
-    let mut req = client.get(format!("{}/search", YM_API)).query(&[
-        ("text", query),
-        ("page", "0"),
-        ("type", "track"),
-        ("nocorrect", "false"),
-    ]);
-    if let Some(tok) = token {
-        req = req.header("Authorization", format!("OAuth {}", tok));
+    let mut out: Vec<Track> = Vec::new();
+    let mut seen = HashSet::new();
+    for page in ["0", "1"] {
+        let mut req = client.get(format!("{}/search", YM_API)).query(&[
+            ("text", query),
+            ("page", page),
+            ("type", "track"),
+            ("nocorrect", "false"),
+        ]);
+        if let Some(tok) = token {
+            req = req.header("Authorization", format!("OAuth {}", tok));
+        }
+        let resp = match req.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                if page == "0" {
+                    return Err(e.to_string());
+                }
+                break;
+            }
+        };
+        if !resp.status().is_success() {
+            if page == "0" {
+                return Err(format!("Yandex search HTTP {}", resp.status()));
+            }
+            break;
+        }
+        let json: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let items = json
+            .get("result")
+            .and_then(|r| r.get("tracks"))
+            .and_then(|t| t.get("results"))
+            .and_then(|r| r.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let count = items.len();
+        for v in items {
+            if let Some(t) = parse_track(&v, false) {
+                if seen.insert(t.id.clone()) {
+                    out.push(t);
+                }
+            }
+        }
+        if count < 15 {
+            break;
+        }
     }
-    let resp = req.send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("Yandex search HTTP {}", resp.status()));
-    }
-    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
-    let items = json
-        .get("result")
-        .and_then(|r| r.get("tracks"))
-        .and_then(|t| t.get("results"))
-        .and_then(|r| r.as_array())
-        .cloned()
-        .unwrap_or_default();
-
-    Ok(items.iter().filter_map(|v| parse_track(v, false)).collect())
+    Ok(out)
 }
 
 pub async fn sync_library(
@@ -488,6 +513,42 @@ pub async fn fetch_my_wave(
         send_wave_feedback(client, token, "radioStarted", None, None).await;
     }
 
+    Ok(out)
+}
+
+pub async fn fetch_track_wave(
+    client: &Client,
+    token: &str,
+    track_id: &str,
+) -> Result<Vec<Track>, String> {
+    let station = format!("track:{}", track_id.trim());
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    let mut queue_last: Option<String> = None;
+    for _round in 0..4 {
+        let Ok((_, batch)) =
+            fetch_rotor_station(client, token, &station, queue_last.as_deref()).await
+        else {
+            break;
+        };
+        if batch.is_empty() {
+            break;
+        }
+        queue_last = batch.last().map(|t| t.external_id.clone());
+        let mut added = 0usize;
+        for t in batch {
+            if seen.insert(t.external_id.clone()) {
+                out.push(t);
+                added += 1;
+            }
+        }
+        if added == 0 || out.len() >= 30 {
+            break;
+        }
+    }
+    if out.is_empty() {
+        return Err("No Yandex wave tracks returned".to_string());
+    }
     Ok(out)
 }
 

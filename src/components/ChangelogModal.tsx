@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Мгновенный старт треков и полоса буферизации",
-    desc: "Треки из SoundCloud, Яндекс Музыки и VK теперь начинают играть сразу после загрузки первых фрагментов, не дожидаясь полного скачивания. Умная перемотка переносит загрузку прямо на выбранную секунду, а быстрое перелистывание мгновенно отменяет старые загрузки и не мешает пингу в играх.",
+    title: "Волна по любому треку и плейлисту",
+    desc: "Запускайте бесконечную волну похожей музыки прямо с панели плеера, рядом с любым треком в списке или из шапки плейлиста. Работает через нативные рекомендации SoundCloud и Яндекс Музыки, а для остальных сервисов автоматически подбирает похожие треки.",
   },
   {
-    title: "Новый эквалайзер, сворачиваемая панель и Services",
-    desc: "Эквалайзер стал компактным и интерактивным — тяните точки прямо на графике АЧХ. Левую панель теперь можно свернуть в иконки, вкладка «Сервисы» сгруппирована по подключениям, а в настройках мини-плеера доработан игровой режим с защитой от выезда за край экрана.",
+    title: "Настраиваемые горячие клавиши",
+    desc: "В настройках звука появился раздел горячих клавиш: назначайте удобные комбинации для паузы, переключения треков, перемотки, громкости, лайка и запуска волны.",
   },
   {
-    title: "Плавность, тексты песен и «Моя волна»",
-    desc: "Сделаны плавные переходы в Lyrics (последние строки остаются по центру, у Яндекс Музыки приоритет родным таймингам), статистике, миксах, поиске, лидерборде и профилях. Улучшена защита от повторов в «Моей волне», убрана «Карта галактики», смягчена обводка Ambient Cover и выровнены тумблеры настроек.",
+    title: "Плеер в окне артиста и SteelSeries Sonar",
+    desc: "При открытии страницы артиста внизу теперь есть компактный плеер с обложкой, перемоткой, громкостью и управлением треками. Также улучшена маршрутизация звука Windows — Awase корректно следует за системным устройством вывода, включая SteelSeries Sonar.",
   },
   {
-    title: "Тихое автообновление, Discord RPC и сеть",
-    desc: "Обновления теперь устанавливаются автоматически без нажатия «Далее». В Discord RPC название трека сразу отображается рядом с ником, а до включения музыки статус остаётся пустым. Исправлен порядок свежих лайков из чужих профилей, добавлено умное определение внешнего Zapret и упрощены настройки сети.",
+    title: "Синхронизация с SoundCloud и быстрый запуск из профиля",
+    desc: "Лайки теперь сохраняются напрямую в ваш аккаунт SoundCloud, добавлены кнопки репоста трека и сохранения плейлиста в SoundCloud. Клик по статусу «Слушает» в профиле сразу запускает трек, если сервис подключён.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Instant Progressive Streaming & Buffered Bar",
-    desc: "Tracks from SoundCloud, Yandex Music, and VK now start playing as soon as the first chunks arrive instead of waiting for the full file. Seeking jumps straight to the target position, rapid skips cancel stale downloads immediately, and gentle background pacing keeps CPU usage and game ping flat.",
+    title: "Wave from Any Track & Playlist",
+    desc: "Start an endless radio wave of similar music directly from the player dock, any track row, or a playlist header. Uses native SoundCloud and Yandex Music recommendations with smart fallback for other sources.",
   },
   {
-    title: "Compact Equalizer, Collapsible Sidebar & Services",
-    desc: "Redesigned the Equalizer around a direct draggable curve with quick presets. Added a collapsible icon-rail Sidebar, grouped the Services tab into Connected and Available sections, and kept Mini Player Gaming Mode settings cleanly inside screen bounds.",
+    title: "Customizable Keyboard Shortcuts",
+    desc: "Configure your own key combinations in Audio settings for play/pause, skipping tracks, seeking, volume control, liking tracks, and launching a wave.",
   },
   {
-    title: "Smoother Motion, Lyrics & My Wave",
-    desc: "Polished transitions across Lyrics (keeping final lines centered and preferring native Yandex synced lyrics), Stats, Mixes, Search, Leaderboard, and Profiles. Improved My Wave anti-repeat persistence, removed Galaxy Map, softened Ambient Cover borders, and aligned all settings switches.",
+    title: "Player Bar in Artist View & SteelSeries Sonar",
+    desc: "The artist overlay now includes a sleek bottom player bar with seeking, playback controls, and volume. Audio routing now dynamically follows Windows default output switching, fixing SteelSeries Sonar filtering.",
   },
   {
-    title: "Silent Updates, Discord RPC & Network Polish",
-    desc: "Updates now install silently in one click with no wizard prompts. Discord RPC displays the track title directly next to your username and stays empty until playback starts. Fixed newly liked track ordering from other profiles, added conflict-free Zapret detection, and simplified network settings.",
+    title: "SoundCloud Sync & Direct Profile Playback",
+    desc: "Likes now sync directly to your SoundCloud account, plus new buttons for track reposts and saving playlists to SoundCloud. Clicking a user's now-playing status starts the track immediately when that service is connected.",
   },
 ];
 

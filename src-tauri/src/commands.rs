@@ -5,7 +5,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use parking_lot::Mutex;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use url::Url;
 
 #[cfg(windows)]
@@ -186,6 +186,7 @@ pub fn delete_playlist(state: State<'_, AppState>, playlist_id: String) -> Resul
 
 #[tauri::command]
 pub fn toggle_track_like(
+    app: AppHandle,
     state: State<'_, AppState>,
     track_id: String,
     track: Option<Track>,
@@ -220,6 +221,37 @@ pub fn toggle_track_like(
                         let fb = if liked { "like" } else { "unlike" };
                         yandex::send_wave_feedback(&http, &tok, fb, Some(&ext), None).await;
                     });
+                }
+            }
+            SourceKind::SoundCloud => {
+                match state.db.get_credentials(SourceKind::SoundCloud) {
+                    Ok(Some((Some(tok), _, cached_cid, _))) if !tok.trim().is_empty() => {
+                        let ext = tr.external_id.clone();
+                        let app_h = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            match soundcloud::resolve_client_id(&http, cached_cid.as_deref()).await {
+                                Ok(cid) => {
+                                    if let Err(err) =
+                                        soundcloud::set_track_like(&http, &cid, &tok, &ext, liked)
+                                            .await
+                                    {
+                                        let _ = app_h.emit("awase://sc-sync-error", err);
+                                    }
+                                }
+                                Err(err) => {
+                                    let _ = app_h.emit("awase://sc-sync-error", err);
+                                }
+                            }
+                        });
+                    }
+                    Ok(Some(_)) => {
+                        let _ = app.emit(
+                            "awase://sc-sync-error",
+                            "Войдите в аккаунт SoundCloud (OAuth), чтобы лайки сохранялись на сайте"
+                                .to_string(),
+                        );
+                    }
+                    _ => {}
                 }
             }
             _ => {}
@@ -1042,8 +1074,15 @@ pub fn get_audio_devices() -> Vec<AudioDevice> {
 }
 
 #[tauri::command]
-pub fn set_audio_device(state: State<'_, AppState>, device_name: String) -> Result<(), String> {
-    state.engine.set_output_device(&device_name)?;
+pub async fn set_audio_device(
+    state: State<'_, AppState>,
+    device_name: String,
+) -> Result<(), String> {
+    let engine = state.engine.clone();
+    let name_for_thread = device_name.clone();
+    tokio::task::spawn_blocking(move || engine.set_output_device(&name_for_thread))
+        .await
+        .map_err(|e| e.to_string())??;
     let _ = state.db.save_setting("audio_device", &device_name);
     Ok(())
 }
@@ -2667,6 +2706,406 @@ pub async fn get_wave_tracks(
     } else {
         Ok(sc_tracks)
     }
+}
+
+#[tauri::command]
+pub fn poll_global_hotkeys(binds: Vec<(String, String)>) -> Vec<String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::collections::HashMap;
+        use std::sync::OnceLock;
+        static PREV_STATES: OnceLock<parking_lot::Mutex<HashMap<String, bool>>> = OnceLock::new();
+        extern "system" {
+            fn GetAsyncKeyState(v_key: i32) -> i16;
+        }
+        let code_to_vk = |token: &str| -> Option<i32> {
+            let t = token.trim();
+            if t.len() == 4 && t.starts_with("Key") {
+                let b = t.as_bytes()[3].to_ascii_uppercase();
+                if b.is_ascii_uppercase() {
+                    return Some(b as i32);
+                }
+            }
+            if t.len() == 6 && t.starts_with("Digit") {
+                let b = t.as_bytes()[5];
+                if b.is_ascii_digit() {
+                    return Some(b as i32);
+                }
+            }
+            if t.starts_with('F') && t.len() >= 2 && t.len() <= 3 {
+                if let Ok(num) = t[1..].parse::<i32>() {
+                    if (1..=12).contains(&num) {
+                        return Some(0x70 + num - 1);
+                    }
+                }
+            }
+            match t {
+                "Space" => Some(0x20),
+                "ArrowLeft" => Some(0x25),
+                "ArrowUp" => Some(0x26),
+                "ArrowRight" => Some(0x27),
+                "ArrowDown" => Some(0x28),
+                "Enter" => Some(0x0D),
+                "Escape" => Some(0x1B),
+                "Tab" => Some(0x09),
+                "Minus" => Some(0xBD),
+                "Equal" => Some(0xBB),
+                "BracketLeft" => Some(0xDB),
+                "BracketRight" => Some(0xDD),
+                "Semicolon" => Some(0xBA),
+                "Quote" => Some(0xDE),
+                "Comma" => Some(0xBC),
+                "Period" => Some(0xBE),
+                "Slash" => Some(0xBF),
+                "Backquote" => Some(0xC0),
+                "Numpad0" => Some(0x60),
+                "Numpad1" => Some(0x61),
+                "Numpad2" => Some(0x62),
+                "Numpad3" => Some(0x63),
+                "Numpad4" => Some(0x64),
+                "Numpad5" => Some(0x65),
+                "Numpad6" => Some(0x66),
+                "Numpad7" => Some(0x67),
+                "Numpad8" => Some(0x68),
+                "Numpad9" => Some(0x69),
+                "NumpadAdd" => Some(0x6B),
+                "NumpadSubtract" => Some(0x6D),
+                "MediaPlayPause" => Some(0xB3),
+                "MediaTrackNext" => Some(0xB0),
+                "MediaTrackPrevious" => Some(0xB1),
+                "AudioVolumeMute" => Some(0xAD),
+                "AudioVolumeUp" => Some(0xAF),
+                "AudioVolumeDown" => Some(0xAE),
+                _ => None,
+            }
+        };
+        let is_down = |vk: i32| unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 };
+        let ctrl_now = is_down(0x11);
+        let alt_now = is_down(0x12);
+        let shift_now = is_down(0x10);
+        let store = PREV_STATES.get_or_init(|| parking_lot::Mutex::new(HashMap::new()));
+        let mut prev_map = store.lock();
+        let mut fired = Vec::new();
+        for (action, combo) in binds {
+            let trimmed = combo.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let parts: Vec<&str> = trimmed.split('+').collect();
+            let mut need_ctrl = false;
+            let mut need_alt = false;
+            let mut need_shift = false;
+            let mut main_vk = None;
+            for p in parts {
+                match p {
+                    "Ctrl" | "Control" => need_ctrl = true,
+                    "Alt" => need_alt = true,
+                    "Shift" => need_shift = true,
+                    other => main_vk = code_to_vk(other),
+                }
+            }
+            let Some(vk) = main_vk else {
+                continue;
+            };
+            let pressed_now = is_down(vk)
+                && ctrl_now == need_ctrl
+                && alt_now == need_alt
+                && shift_now == need_shift;
+            let key = format!("{}:{}", action, trimmed);
+            let was = prev_map.insert(key, pressed_now).unwrap_or(false);
+            if pressed_now && !was {
+                fired.push(action);
+            }
+        }
+        return fired;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = binds;
+        Vec::new()
+    }
+}
+
+#[tauri::command]
+pub async fn get_track_wave(
+    state: State<'_, AppState>,
+    seed_track: Track,
+) -> Result<Vec<Track>, String> {
+    const MAX_WAVE_DURATION_MS: u64 = 12 * 60 * 1000;
+    let mut out: Vec<Track> = Vec::new();
+    let sc_cached_cid = state
+        .db
+        .get_credentials(SourceKind::SoundCloud)
+        .ok()
+        .flatten()
+        .and_then(|c| c.2);
+    let ym_tok = state
+        .db
+        .get_credentials(SourceKind::Yandex)
+        .ok()
+        .flatten()
+        .and_then(|c| c.0);
+    let sc_cid = soundcloud::resolve_client_id(&state.http, sc_cached_cid.as_deref())
+        .await
+        .ok();
+
+    match seed_track.source {
+        SourceKind::SoundCloud => {
+            if let Some(ref cid) = sc_cid {
+                if let Ok(primary) =
+                    soundcloud::fetch_related_tracks(&state.http, cid, &seed_track.external_id)
+                        .await
+                {
+                    let extra_seeds: Vec<String> = primary
+                        .iter()
+                        .take(2)
+                        .map(|t| t.external_id.clone())
+                        .collect();
+                    out.extend(primary);
+                    if out.len() < 45 {
+                        for eid in extra_seeds {
+                            if let Ok(hop) =
+                                soundcloud::fetch_related_tracks(&state.http, cid, &eid).await
+                            {
+                                out.extend(hop);
+                                if out.len() >= 70 {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SourceKind::Yandex => {
+            if let Some(ref tok) = ym_tok {
+                if let Ok(primary) =
+                    yandex::fetch_track_wave(&state.http, tok, &seed_track.external_id).await
+                {
+                    out.extend(primary);
+                }
+            }
+        }
+        _ => {}
+    }
+
+    if out.len() < 35 {
+        let query = format!("{} {}", seed_track.artist, seed_track.title);
+        if let Some(ref cid) = sc_cid {
+            if let Ok(found) = soundcloud::search_tracks(&state.http, cid, &query).await {
+                if let Some(first) = found.first() {
+                    if let Ok(w) =
+                        soundcloud::fetch_related_tracks(&state.http, cid, &first.external_id).await
+                    {
+                        out.extend(w);
+                    }
+                }
+            }
+        }
+        if out.len() < 35 {
+            if let Some(ref tok) = ym_tok {
+                if let Ok(found) = yandex::search_tracks(&state.http, Some(tok), &query).await {
+                    if let Some(first) = found.first() {
+                        if let Ok(w) =
+                            yandex::fetch_track_wave(&state.http, tok, &first.external_id).await
+                        {
+                            out.extend(w);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let seed_id = seed_track.id.clone();
+    let seed_ext = seed_track.external_id.clone();
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(format!(
+        "{}|{}",
+        seed_track.title.trim().to_lowercase(),
+        seed_track.artist.trim().to_lowercase()
+    ));
+    let mut filtered: Vec<Track> = out
+        .into_iter()
+        .filter(|t| {
+            t.id != seed_id
+                && t.external_id != seed_ext
+                && (t.duration_ms == 0 || t.duration_ms <= MAX_WAVE_DURATION_MS)
+                && seen.insert(format!(
+                    "{}|{}",
+                    t.title.trim().to_lowercase(),
+                    t.artist.trim().to_lowercase()
+                ))
+        })
+        .collect();
+    if filtered.is_empty() {
+        return Err("No related tracks found for this track".to_string());
+    }
+    filtered.truncate(60);
+    Ok(filtered)
+}
+
+#[tauri::command]
+pub async fn get_playlist_wave(
+    state: State<'_, AppState>,
+    playlist_id: String,
+) -> Result<Vec<Track>, String> {
+    let tracks = state.db.get_playlist_tracks(&playlist_id)?;
+    if tracks.is_empty() {
+        return Err("Playlist is empty".to_string());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for t in &tracks {
+        seen.insert(format!(
+            "{}|{}",
+            t.title.trim().to_lowercase(),
+            t.artist.trim().to_lowercase()
+        ));
+    }
+    use rand::seq::SliceRandom;
+    let mut pool = tracks;
+    {
+        let mut rng = rand::thread_rng();
+        pool.shuffle(&mut rng);
+    }
+    let seeds: Vec<Track> = pool.into_iter().take(6).collect();
+    let sc_cached_cid = state
+        .db
+        .get_credentials(SourceKind::SoundCloud)
+        .ok()
+        .flatten()
+        .and_then(|c| c.2);
+    let ym_tok = state
+        .db
+        .get_credentials(SourceKind::Yandex)
+        .ok()
+        .flatten()
+        .and_then(|c| c.0);
+    let sc_cid = soundcloud::resolve_client_id(&state.http, sc_cached_cid.as_deref())
+        .await
+        .ok();
+
+    let mut combined: Vec<Track> = Vec::new();
+    for seed in seeds {
+        let batch = match seed.source {
+            SourceKind::SoundCloud => {
+                if let Some(ref cid) = sc_cid {
+                    soundcloud::fetch_related_tracks(&state.http, cid, &seed.external_id)
+                        .await
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                }
+            }
+            SourceKind::Yandex => {
+                if let Some(ref tok) = ym_tok {
+                    yandex::fetch_track_wave(&state.http, tok, &seed.external_id)
+                        .await
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => {
+                let q = format!("{} {}", seed.artist, seed.title);
+                if let Some(ref cid) = sc_cid {
+                    if let Ok(found) = soundcloud::search_tracks(&state.http, cid, &q).await {
+                        if let Some(first) = found.first() {
+                            soundcloud::fetch_related_tracks(&state.http, cid, &first.external_id)
+                                .await
+                                .unwrap_or_default()
+                        } else {
+                            Vec::new()
+                        }
+                    } else {
+                        Vec::new()
+                    }
+                } else if let Some(ref tok) = ym_tok {
+                    if let Ok(found) = yandex::search_tracks(&state.http, Some(tok), &q).await {
+                        if let Some(first) = found.first() {
+                            yandex::fetch_track_wave(&state.http, tok, &first.external_id)
+                                .await
+                                .unwrap_or_default()
+                        } else {
+                            Vec::new()
+                        }
+                    } else {
+                        Vec::new()
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+        };
+        for t in batch {
+            let key = format!(
+                "{}|{}",
+                t.title.trim().to_lowercase(),
+                t.artist.trim().to_lowercase()
+            );
+            if (t.duration_ms == 0 || t.duration_ms <= 12 * 60 * 1000) && seen.insert(key) {
+                combined.push(t);
+            }
+        }
+        if combined.len() >= 80 {
+            break;
+        }
+    }
+    if combined.is_empty() {
+        return Err("No wave tracks found for this playlist".to_string());
+    }
+    let mut rng = rand::thread_rng();
+    combined.shuffle(&mut rng);
+    combined.truncate(60);
+    Ok(combined)
+}
+
+#[tauri::command]
+pub async fn repost_soundcloud_track(
+    state: State<'_, AppState>,
+    track_id: String,
+    repost: bool,
+) -> Result<bool, String> {
+    let creds = state
+        .db
+        .get_credentials(SourceKind::SoundCloud)?
+        .ok_or_else(|| "SoundCloud is not connected".to_string())?;
+    let tok = creds
+        .0
+        .ok_or_else(|| "Connect SoundCloud with login to repost tracks".to_string())?;
+    let cid = soundcloud::resolve_client_id(&state.http, creds.2.as_deref()).await?;
+    soundcloud::set_track_repost(&state.http, &cid, &tok, &track_id, repost).await
+}
+
+#[tauri::command]
+pub async fn export_playlist_to_soundcloud(
+    state: State<'_, AppState>,
+    playlist_id: String,
+) -> Result<String, String> {
+    let creds = state
+        .db
+        .get_credentials(SourceKind::SoundCloud)?
+        .ok_or_else(|| "SoundCloud is not connected".to_string())?;
+    let tok = creds
+        .0
+        .ok_or_else(|| "Connect SoundCloud with login to save playlists".to_string())?;
+    let cid = soundcloud::resolve_client_id(&state.http, creds.2.as_deref()).await?;
+    let playlist = state
+        .db
+        .get_playlists()?
+        .into_iter()
+        .find(|p| p.id == playlist_id)
+        .ok_or_else(|| "Playlist not found".to_string())?;
+    let tracks = state.db.get_playlist_tracks(&playlist_id)?;
+    let sc_ids: Vec<i64> = tracks
+        .into_iter()
+        .filter(|t| t.source == SourceKind::SoundCloud)
+        .filter_map(|t| t.external_id.trim().parse::<i64>().ok())
+        .collect();
+    if sc_ids.is_empty() {
+        return Err("No SoundCloud tracks in this playlist".to_string());
+    }
+    soundcloud::create_sc_playlist(&state.http, &cid, &tok, &playlist.name, &sc_ids).await
 }
 
 #[tauri::command]

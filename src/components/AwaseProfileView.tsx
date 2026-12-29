@@ -489,6 +489,12 @@ interface AwaseProfileViewProps {
   ownProfileNonce?: number;
   onOpenLeaderboard?: () => void;
   onSearchTrack?: (query: string) => void;
+  onPlayNowPlaying?: (info: {
+    title: string;
+    artist: string;
+    coverUrl: string | null;
+    source: string;
+  }) => void;
   anthemAutoplay?: boolean;
 }
 
@@ -517,6 +523,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   onOpenSources,
   onOpenLeaderboard,
   onSearchTrack,
+  onPlayNowPlaying,
   remoteTarget,
   ownProfileNonce,
   anthemAutoplay = true,
@@ -2155,8 +2162,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const q = `${activeNowPlaying.artist} ${activeNowPlaying.title}`.trim();
-                      if (q) onSearchTrack?.(q);
+                      if (onPlayNowPlaying) {
+                        onPlayNowPlaying(activeNowPlaying);
+                      } else {
+                        const q = `${activeNowPlaying.artist} ${activeNowPlaying.title}`.trim();
+                        if (q) onSearchTrack?.(q);
+                      }
                     }}
                     className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 -ml-2 rounded-lg text-[12px] text-white/60 hover:text-white hover:bg-white/[0.06] transition-all duration-150 cursor-pointer max-w-full sm:max-w-md text-left group"
                   >
@@ -2174,8 +2185,24 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       {activeNowPlaying.artist} — {activeNowPlaying.title}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] text-white/40 group-hover:text-white/85 shrink-0 transition-colors">
-                      <IconSearch size={11} />
-                      <span>{isRu ? "Найти" : "Find"}</span>
+                      {(() => {
+                        const srcConnected =
+                          activeNowPlaying.source !== "local" &&
+                          statuses.some(
+                            (s) => s.source === activeNowPlaying.source && s.connected
+                          );
+                        return srcConnected ? (
+                          <>
+                            <IconPlay size={10} />
+                            <span>{isRu ? "Слушать" : "Play"}</span>
+                          </>
+                        ) : (
+                          <>
+                            <IconSearch size={11} />
+                            <span>{isRu ? "Найти" : "Find"}</span>
+                          </>
+                        );
+                      })()}
                     </span>
                   </button>
                 )}

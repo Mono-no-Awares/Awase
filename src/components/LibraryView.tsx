@@ -46,6 +46,9 @@ interface LibraryViewProps {
   onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
   onSharePlaylist?: (playlist: Playlist, tracks: Track[]) => Promise<void> | void;
   onImportSharedPlaylist?: (codeOrUrl: string) => Promise<void> | void;
+  onStartPlaylistWave?: (playlistId: string) => void;
+  onStartTrackWave?: (track: Track) => void;
+  onSavePlaylistToSoundCloud?: (playlist: Playlist) => Promise<void> | void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
@@ -75,6 +78,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenArtist,
   onSharePlaylist,
   onImportSharedPlaylist,
+  onStartPlaylistWave,
+  onStartTrackWave,
+  onSavePlaylistToSoundCloud,
 }) => {
   const [localFilter, setLocalFilter] = useState("");
   const [sortField, setSortField] = useState<SortField>("added");
@@ -358,6 +364,39 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <span>{t.playAll}</span>
             </button>
           )}
+
+          {selectedPlaylist && displayedTracks.length > 0 && onStartPlaylistWave && (
+            <button
+              type="button"
+              onClick={() => onStartPlaylistWave(selectedPlaylist.id)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-white font-medium text-xs transition-all cursor-pointer active:scale-95"
+              style={{
+                boxShadow: "0 0 18px rgba(var(--awase-accent-rgb), 0.16)",
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+                <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+                <circle cx="12" cy="12" r="2" />
+                <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+                <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+              </svg>
+              <span>{language === "ru" ? "Волна" : "Wave"}</span>
+            </button>
+          )}
+
+          {selectedPlaylist &&
+            displayedTracks.some((x) => x.source === "soundcloud") &&
+            onSavePlaylistToSoundCloud &&
+            statuses.some((s) => s.source === "soundcloud" && s.connected) && (
+              <button
+                type="button"
+                onClick={() => void onSavePlaylistToSoundCloud(selectedPlaylist)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#ff5500]/15 hover:bg-[#ff5500]/25 border border-[#ff5500]/30 text-[#ffb085] hover:text-white font-medium text-xs transition-all cursor-pointer active:scale-95"
+              >
+                <span>{language === "ru" ? "В SoundCloud" : "Save to SC"}</span>
+              </button>
+            )}
 
           {selectedPlaylist && displayedTracks.length > 0 && onSharePlaylist && (
             <button
@@ -850,6 +889,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           onPlayTrack={onPlayTrack}
           onToggleLike={onToggleLike}
           onQueueTrack={onQueueTrack}
+          onStartWave={onStartTrackWave}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
           onOpenArtist={onOpenArtist}

@@ -139,7 +139,35 @@ export interface AppPreferences {
   rpcShowTimestamps?: boolean;
   rpcShowSource?: boolean;
   rpcIdleText?: string;
+  keybinds?: Partial<KeybindsConfig>;
+  globalKeybindsEnabled?: boolean;
 }
+
+export interface KeybindsConfig {
+  playPause: string;
+  nextTrack: string;
+  prevTrack: string;
+  seekBackward: string;
+  seekForward: string;
+  volumeUp: string;
+  volumeDown: string;
+  toggleMute: string;
+  toggleLike: string;
+  startWave: string;
+}
+
+export const DEFAULT_KEYBINDS: KeybindsConfig = {
+  playPause: "Space",
+  nextTrack: "MediaTrackNext",
+  prevTrack: "MediaTrackPrevious",
+  seekBackward: "",
+  seekForward: "",
+  volumeUp: "",
+  volumeDown: "",
+  toggleMute: "",
+  toggleLike: "",
+  startWave: "",
+};
 
 export interface Track {
   id: string;

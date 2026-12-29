@@ -615,7 +615,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
           </div>
         </div>
 
-        <div className="self-start pt-4 text-center max-w-xl px-4">
+        <div className="relative z-20 pointer-events-auto self-start pt-4 text-center max-w-xl px-4">
           <h2 className="font-display text-xl sm:text-2xl lg:text-3xl font-bold text-white tracking-tight truncate">
             {currentTrack ? currentTrack.title : t.notPlaying}
           </h2>

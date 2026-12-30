@@ -641,6 +641,9 @@ impl AudioEngine {
             let mut ended_notified = true;
             let mut active_tick = std::time::Instant::now();
             let mut last_played_frames: u64 = 0;
+            let mut last_frame_advance_at = std::time::Instant::now()
+                .checked_sub(Duration::from_secs(5))
+                .unwrap_or_else(std::time::Instant::now);
 
             let ensure_stream = |follow_def: bool,
                                  stream_pair: &mut Option<(OutputStream, rodio::OutputStreamHandle)>,
@@ -1078,6 +1081,7 @@ impl AudioEngine {
                         if frames > last_played_frames {
                             frames_advanced = true;
                             last_played_frames = frames;
+                            last_frame_advance_at = std::time::Instant::now();
                         }
                         let pos_ms = frames.saturating_mul(1000) / sr;
                         position_ms_t.store(pos_ms, Ordering::Relaxed);
@@ -1089,7 +1093,9 @@ impl AudioEngine {
                 }
                 let tick_elapsed = active_tick.elapsed().as_millis() as u64;
                 active_tick = std::time::Instant::now();
-                let actively_playing = frames_advanced
+                let frames_recent = frames_advanced
+                    || last_frame_advance_at.elapsed() < Duration::from_millis(600);
+                let actively_playing = frames_recent
                     && is_playing_t.load(Ordering::Relaxed)
                     && !muted_t.load(Ordering::Relaxed)
                     && *volume_t.lock() > 0.001

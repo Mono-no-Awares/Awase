@@ -33,6 +33,7 @@ interface StageViewProps {
   onTogglePlay: () => void;
   onToggleLike: (trackId: string) => void;
   onQueueTrack: (track: Track) => void;
+  onStartWave?: (track: Track) => void;
   playlists?: Playlist[];
   onAddToPlaylist?: (playlistId: string, track: Track) => void;
   onSelectView: (view: ActiveView) => void;
@@ -52,6 +53,7 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
   onPlayTrack,
   onToggleLike,
   onQueueTrack,
+  onStartWave,
   playlists = [],
   onAddToPlaylist,
   onSelectView,
@@ -238,6 +240,7 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
           onPlayTrack={onPlayTrack}
           onToggleLike={onToggleLike}
           onQueueTrack={onQueueTrack}
+          onStartWave={onStartWave}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
           onOpenArtist={onOpenArtist}

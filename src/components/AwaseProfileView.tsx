@@ -481,11 +481,13 @@ interface AwaseProfileViewProps {
   onPlayTrack: (track: Track, list: Track[]) => void;
   onToggleLike: (trackId: string, track?: Track) => void;
   onQueueTrack: (track: Track) => void;
+  onStartWave?: (track: Track) => void;
   onAddToPlaylist: (playlistId: string, track: Track) => void;
   onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
   onOpenSources: () => void;
   onOpenExternalUrl: (url: string) => void;
   remoteTarget?: { uid: number; nonce: number } | null;
+  onClearRemoteTarget?: () => void;
   ownProfileNonce?: number;
   onOpenLeaderboard?: () => void;
   onSearchTrack?: (query: string) => void;
@@ -518,6 +520,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   onPlayTrack,
   onToggleLike,
   onQueueTrack,
+  onStartWave,
   onAddToPlaylist,
   onOpenArtist,
   onOpenSources,
@@ -525,6 +528,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
   onSearchTrack,
   onPlayNowPlaying,
   remoteTarget,
+  onClearRemoteTarget,
   ownProfileNonce,
   anthemAutoplay = true,
 }) => {
@@ -597,6 +601,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     };
   }, []);
   const [activeRemoteUid, setActiveRemoteUid] = useState<number | null>(remoteTarget?.uid ?? null);
+  const [dismissedTargetNonce, setDismissedTargetNonce] = useState<number | null>(null);
   const [lookupBusy, setLookupBusy] = useState(Boolean(remoteTarget));
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [parallaxOffset, setParallaxOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -1374,6 +1379,9 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
           ? [heroHandle]
           : [];
   const heroUid = viewingRemote ? viewingRemote.uid : uid;
+  const isOwnerZero = heroUid !== null && heroUid !== undefined && Number(heroUid) === 0;
+  const maxVaultHandles = isOwnerZero ? 5 : 2;
+  const ownMaxVaultHandles = uid !== null && uid !== undefined && Number(uid) === 0 ? 5 : 2;
   const activeNowPlaying = viewingRemote
     ? viewingRemote.nowPlaying ?? null
     : privacy.showNowPlaying && isPlaying && currentTrack
@@ -1404,17 +1412,30 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     ? `translate3d(${parallaxOffset.x}px, ${parallaxOffset.y}px, 0) scale(1.09)`
     : "scale(1.06)";
 
-  if (activeRemoteUid !== null && !viewingRemote) {
+  const activeTarget =
+    remoteTarget && remoteTarget.nonce !== dismissedTargetNonce ? remoteTarget : null;
+  const pendingRemoteUid =
+    activeTarget && (!viewingRemote || viewingRemote.uid !== activeTarget.uid)
+      ? activeTarget.uid
+      : activeRemoteUid;
+  const showRemoteLoading =
+    (pendingRemoteUid !== null && (!viewingRemote || viewingRemote.uid !== pendingRemoteUid)) ||
+    (activeRemoteUid !== null && !viewingRemote);
+
+  if (showRemoteLoading) {
+    const loadingUid = pendingRemoteUid ?? activeRemoteUid;
     return (
       <div className="relative max-w-5xl mx-auto space-y-5 pb-8 awase-view-enter">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
+              if (remoteTarget) setDismissedTargetNonce(remoteTarget.nonce);
               setActiveRemoteUid(null);
               setViewingRemote(null);
               setRemoteError(null);
               setLookupBusy(false);
+              onClearRemoteTarget?.();
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.1] text-xs font-medium text-white cursor-pointer transition-all duration-200 ease-out active:scale-95"
           >
@@ -1423,11 +1444,11 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
         </div>
 
         <div className="rounded-3xl awase-card p-12 flex flex-col items-center justify-center text-center gap-4">
-          {lookupBusy ? (
+          {lookupBusy || (activeTarget && (!viewingRemote || viewingRemote.uid !== activeTarget.uid)) ? (
             <>
               <div className="w-9 h-9 rounded-full border-2 border-white/15 border-t-white/80 animate-spin" />
               <div className="text-sm font-medium text-white/80">
-                {isRu ? `Загрузка профиля #${activeRemoteUid}...` : `Loading profile #${activeRemoteUid}...`}
+                {isRu ? `Загрузка профиля #${loadingUid}...` : `Loading profile #${loadingUid}...`}
               </div>
             </>
           ) : (
@@ -1531,18 +1552,69 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     );
   }
 
+  const particles67 = [
+    { dx: "-420px", dy: "-220px", rot: "-24deg", size: "text-5xl", delay: "0ms", dur: "1450ms", sc: "0.75" },
+    { dx: "410px", dy: "-240px", rot: "22deg", size: "text-5xl", delay: "40ms", dur: "1500ms", sc: "0.78" },
+    { dx: "-480px", dy: "90px", rot: "-16deg", size: "text-4xl", delay: "80ms", dur: "1550ms", sc: "0.7" },
+    { dx: "470px", dy: "110px", rot: "18deg", size: "text-4xl", delay: "60ms", dur: "1480ms", sc: "0.72" },
+    { dx: "-250px", dy: "-320px", rot: "14deg", size: "text-3xl", delay: "110ms", dur: "1400ms", sc: "0.85" },
+    { dx: "260px", dy: "-310px", rot: "-18deg", size: "text-3xl", delay: "90ms", dur: "1420ms", sc: "0.82" },
+    { dx: "-340px", dy: "260px", rot: "26deg", size: "text-4xl", delay: "130ms", dur: "1520ms", sc: "0.72" },
+    { dx: "350px", dy: "250px", rot: "-22deg", size: "text-4xl", delay: "100ms", dur: "1560ms", sc: "0.74" },
+    { dx: "-130px", dy: "-200px", rot: "-10deg", size: "text-6xl", delay: "20ms", dur: "1380ms", sc: "0.9" },
+    { dx: "150px", dy: "-190px", rot: "12deg", size: "text-6xl", delay: "50ms", dur: "1410ms", sc: "0.88" },
+    { dx: "-180px", dy: "290px", rot: "-14deg", size: "text-3xl", delay: "150ms", dur: "1480ms", sc: "0.8" },
+    { dx: "190px", dy: "280px", rot: "16deg", size: "text-3xl", delay: "140ms", dur: "1500ms", sc: "0.8" },
+    { dx: "-520px", dy: "-60px", rot: "-30deg", size: "text-2xl", delay: "170ms", dur: "1600ms", sc: "0.68" },
+    { dx: "530px", dy: "-50px", rot: "28deg", size: "text-2xl", delay: "160ms", dur: "1620ms", sc: "0.68" },
+    { dx: "0px", dy: "-350px", rot: "6deg", size: "text-4xl", delay: "70ms", dur: "1440ms", sc: "0.78" },
+    { dx: "0px", dy: "310px", rot: "-8deg", size: "text-4xl", delay: "120ms", dur: "1460ms", sc: "0.78" },
+  ];
+
   return (
-    <div className="relative max-w-5xl mx-auto space-y-5 pb-8 awase-view-enter">
+    <div
+      key={isOwnerZero ? "owner-zero-67" : `profile-${heroUid ?? "guest"}`}
+      className="relative max-w-5xl mx-auto space-y-5 pb-8 awase-view-enter"
+    >
+      {isOwnerZero && (
+        <div
+          className="pointer-events-none fixed inset-0 z-[90] overflow-hidden"
+          aria-hidden="true"
+        >
+          {particles67.map((pt, i) => (
+            <span
+              key={i}
+              className={`awase-67-particle fixed left-1/2 top-1/2 font-display font-extrabold tracking-tight select-none ${pt.size}`}
+              style={
+                {
+                  "--dx": pt.dx,
+                  "--dy": pt.dy,
+                  "--rot": pt.rot,
+                  "--delay": pt.delay,
+                  "--dur": pt.dur,
+                  "--sc": pt.sc,
+                  color: i % 2 === 0 ? "#ffffff" : `rgb(${accentRgb})`,
+                  textShadow: `0 0 24px rgba(${accentRgb}, 0.85), 0 0 44px rgba(${accentRgb2}, 0.45)`,
+                } as React.CSSProperties
+              }
+            >
+              67
+            </span>
+          ))}
+        </div>
+      )}
       {viewingRemote && (
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
+                if (remoteTarget) setDismissedTargetNonce(remoteTarget.nonce);
                 setActiveRemoteUid(null);
                 setViewingRemote(null);
                 setRemoteError(null);
                 setLookupBusy(false);
+                onClearRemoteTarget?.();
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.1] text-xs font-medium text-white cursor-pointer transition-all duration-200 ease-out active:scale-95"
             >
@@ -1948,6 +2020,50 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         </span>
                       );
                     }
+                    if (badge === "recruiter") {
+                      return (
+                        <span
+                          key={badge}
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-blue-400/55 text-[11px] font-semibold tracking-wide text-blue-300 shadow-[0_0_14px_rgba(59,130,246,0.28)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        >
+                          <span className="text-[13px] leading-none text-blue-300 shrink-0" aria-hidden="true">
+                            ぞ
+                          </span>
+                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[120px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
+                            Recruiter
+                          </span>
+                        </span>
+                      );
+                    }
+                    if (badge === "ny_2027") {
+                      return (
+                        <span
+                          key={badge}
+                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-sky-200/55 text-[11px] font-semibold tracking-wide text-sky-100 shadow-[0_0_14px_rgba(125,211,252,0.3)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        >
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-sky-200 shrink-0"
+                            aria-hidden="true"
+                          >
+                            <line x1="12" y1="2" x2="12" y2="22" />
+                            <line x1="2" y1="12" x2="22" y2="12" />
+                            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                            <line x1="19.07" y1="4.93" x2="4.93" y2="19.07" />
+                          </svg>
+                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[120px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
+                            New Year &apos;27
+                          </span>
+                        </span>
+                      );
+                    }
                     if (badge === "og") {
                       return (
                         <span
@@ -1970,7 +2086,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <path d="M2 9h20" />
                           </svg>
                           <span className="max-w-0 opacity-0 group-hover/badge:max-w-[115px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            {isRu ? "OG · Первые 100" : "OG · First 100"}
+                            {isRu ? "OG · Первые 50" : "OG · First 50"}
                           </span>
                         </span>
                       );
@@ -2075,7 +2191,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                               }}
                               className="px-2 py-0.5 rounded-full border text-[10.5px] font-mono font-semibold tabular-nums shrink-0"
                             >
-                              {hideExtraHandles ? "1/5" : `${heroHandles.length}/5`}
+                              {hideExtraHandles ? `1/${maxVaultHandles}` : `${heroHandles.length}/${maxVaultHandles}`}
                             </span>
                           </div>
                           {hideExtraHandles && (
@@ -2808,7 +2924,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         {isRu ? "Слоты юзернеймов" : "Username Slots"}
                       </label>
                       <span className="text-[11px] tabular-nums text-white/45 font-mono">
-                        {ownHandles.length}/5
+                        {ownHandles.length}/{ownMaxVaultHandles}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -2826,13 +2942,13 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           type="text"
                           value={handleDraft}
                           maxLength={20}
-                          disabled={slotBusy || ownHandles.length >= 5}
+                          disabled={slotBusy || ownHandles.length >= ownMaxVaultHandles}
                           onChange={(e) => {
                             const v = sanitizeHandle(e.target.value);
                             setHandleDraft(v);
                             setSlotError(null);
                           }}
-                          placeholder={ownHandles.length >= 5 ? (isRu ? "Лимит 5/5" : "5/5 claimed") : "awase_user"}
+                          placeholder={ownHandles.length >= ownMaxVaultHandles ? (isRu ? `Лимит ${ownMaxVaultHandles}/${ownMaxVaultHandles}` : `${ownMaxVaultHandles}/${ownMaxVaultHandles} claimed`) : "awase_user"}
                           className="w-full py-2 pr-2 bg-transparent text-[13px] text-white placeholder:text-white/25 focus:outline-none disabled:opacity-50"
                         />
                         <span className="pr-2.5 shrink-0 flex items-center">
@@ -2854,7 +2970,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                         disabled={
                           slotBusy ||
                           !jwt ||
-                          ownHandles.length >= 5 ||
+                          ownHandles.length >= ownMaxVaultHandles ||
                           handleCheck === "taken" ||
                           handleCheck === "invalid" ||
                           handleDraft.trim().length < 3
@@ -3088,8 +3204,35 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       ),
                       previewCls: "bg-transparent border-emerald-300/55",
                     },
+                    recruiter: {
+                      label: "Recruiter",
+                      icon: <span className="text-sm leading-none text-blue-300">ぞ</span>,
+                      previewCls: "bg-transparent border-blue-400/55",
+                    },
+                    ny_2027: {
+                      label: "New Year '27",
+                      icon: (
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="text-sky-200"
+                        >
+                          <line x1="12" y1="2" x2="12" y2="22" />
+                          <line x1="2" y1="12" x2="22" y2="12" />
+                          <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                          <line x1="19.07" y1="4.93" x2="4.93" y2="19.07" />
+                        </svg>
+                      ),
+                      previewCls: "bg-transparent border-sky-200/55",
+                    },
                     og: {
-                      label: isRu ? "OG · Первые 100" : "OG · First 100",
+                      label: isRu ? "OG · Первые 50" : "OG · First 50",
                       icon: (
                         <svg
                           width="13"
@@ -3489,12 +3632,8 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                 disabled={filteredLikes.length === 0}
                 onClick={() => {
                   if (filteredLikes.length === 0) return;
-                  const pool = [...filteredLikes];
-                  for (let i = pool.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [pool[i], pool[j]] = [pool[j], pool[i]];
-                  }
-                  onPlayTrack(pool[0], pool);
+                  const pick = Math.floor(Math.random() * filteredLikes.length);
+                  onPlayTrack(filteredLikes[pick], filteredLikes);
                 }}
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-black/45 hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-200 hover:text-white shrink-0 transition-all duration-200 ease-out active:scale-[0.96] disabled:opacity-40 cursor-pointer"
               >
@@ -3519,6 +3658,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
               onToggleLike(id, tr);
             }}
             onQueueTrack={onQueueTrack}
+            onStartWave={onStartWave}
             playlists={playlists}
             onAddToPlaylist={onAddToPlaylist}
             onOpenArtist={onOpenArtist}

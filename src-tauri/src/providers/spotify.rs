@@ -204,7 +204,7 @@ pub async fn import_public_playlist_via_api(
                 }
             }
         }
-        if json.get("next").and_then(|n| n.as_str()).is_none() || offset >= 3000 {
+        if json.get("next").and_then(|n| n.as_str()).is_none() || offset >= 50000 {
             break;
         }
         offset += 100;

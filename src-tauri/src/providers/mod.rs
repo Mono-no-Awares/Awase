@@ -44,6 +44,39 @@ pub fn sanitize_cache_key(key: &str) -> String {
         .collect()
 }
 
+pub fn prune_cache_if_needed(cache_dir: &Path, max_bytes: u64, target_bytes: u64) {
+    let entries = match std::fs::read_dir(cache_dir) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
+    let mut total: u64 = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        if let Ok(meta) = entry.metadata() {
+            let len = meta.len();
+            let modified = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+            total = total.saturating_add(len);
+            files.push((path, len, modified));
+        }
+    }
+    if total <= max_bytes {
+        return;
+    }
+    files.sort_by_key(|item| item.2);
+    for (path, len, _) in files {
+        if total <= target_bytes {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(len);
+        }
+    }
+}
+
 pub fn find_cached_track(cache_dir: &Path, cache_key: &str) -> Option<PathBuf> {
     let safe_key = sanitize_cache_key(cache_key);
     for ext in ["mp3", "m4a", "mp4", "aac", "flac", "ogg"] {

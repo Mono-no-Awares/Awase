@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Awase",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "identifier": "dev.mononoawares.awase",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -14,10 +14,10 @@
       {
         "label": "main",
         "title": "Awase",
-        "width": 1200,
-        "height": 760,
-        "minWidth": 900,
-        "minHeight": 600,
+        "width": 1260,
+        "height": 780,
+        "minWidth": 1120,
+        "minHeight": 680,
         "decorations": false,
         "transparent": true,
         "center": true

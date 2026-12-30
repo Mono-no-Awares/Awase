@@ -417,83 +417,146 @@ async fn validate_and_sync_api(
 
     tokio::time::sleep(std::time::Duration::from_millis(350)).await;
 
-    let mut audio_query: Vec<(&str, String)> = vec![
-        ("access_token", token.to_string()),
-        ("v", "5.131".to_string()),
-        ("count", "200".to_string()),
-        ("https", "1".to_string()),
-    ];
-    if uid > 0 {
-        audio_query.push(("owner_id", uid.to_string()));
-    }
-
-    let audio_resp = client
-        .get(format!("{}/audio.get", VK_API))
-        .header("User-Agent", VK_UA)
-        .query(&audio_query)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let audio_json: Value = audio_resp.json().await.map_err(|e| e.to_string())?;
-    if let Some(err_msg) = audio_json.pointer("/error/error_msg").and_then(|v| v.as_str()) {
-        let code = audio_json.pointer("/error/error_code").and_then(|v| v.as_i64()).unwrap_or(0);
-        if code != 9 {
-            return Err(format!("VK audio.get error ({}): {}", code, err_msg));
-        }
-    }
     let mut tracks = Vec::new();
-    if let Some(items) = audio_json.pointer("/response/items").and_then(|v| v.as_array()) {
-        for item in items {
-            if let Some(tr) = parse_vk_track(item) {
-                tracks.push(tr);
+    let mut seen_tracks = std::collections::HashSet::<String>::new();
+    let mut offset: usize = 0;
+    let page_size: usize = 500;
+    let max_tracks: usize = 50_000;
+
+    while offset < max_tracks {
+        let mut audio_query: Vec<(&str, String)> = vec![
+            ("access_token", token.to_string()),
+            ("v", "5.131".to_string()),
+            ("count", page_size.to_string()),
+            ("offset", offset.to_string()),
+            ("https", "1".to_string()),
+        ];
+        if uid > 0 {
+            audio_query.push(("owner_id", uid.to_string()));
+        }
+
+        let audio_resp = client
+            .get(format!("{}/audio.get", VK_API))
+            .header("User-Agent", VK_UA)
+            .query(&audio_query)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+
+        let audio_json: Value = audio_resp.json().await.map_err(|e| e.to_string())?;
+        if let Some(err_msg) = audio_json.pointer("/error/error_msg").and_then(|v| v.as_str()) {
+            let code = audio_json.pointer("/error/error_code").and_then(|v| v.as_i64()).unwrap_or(0);
+            if code == 6 {
+                tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+                continue;
+            }
+            if code != 9 {
+                if tracks.is_empty() {
+                    return Err(format!("VK audio.get error ({}): {}", code, err_msg));
+                }
+                break;
             }
         }
+        let total_count = audio_json
+            .pointer("/response/count")
+            .and_then(|v| v.as_u64())
+            .map(|n| n as usize);
+        let Some(items) = audio_json.pointer("/response/items").and_then(|v| v.as_array()) else {
+            break;
+        };
+        if items.is_empty() {
+            break;
+        }
+        for item in items {
+            if let Some(tr) = parse_vk_track(item) {
+                if seen_tracks.insert(tr.id.clone()) {
+                    tracks.push(tr);
+                }
+            }
+        }
+        let got = items.len();
+        offset += got;
+        if let Some(total) = total_count {
+            if offset >= total {
+                break;
+            }
+        }
+        if got < page_size {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(220)).await;
     }
 
     let mut playlists = Vec::new();
     if uid > 0 {
         let uid_str = uid.to_string();
-        if let Ok(pl_resp) = client
-            .get(format!("{}/audio.getPlaylists", VK_API))
-            .header("User-Agent", VK_UA)
-            .query(&[
-                ("access_token", token),
-                ("owner_id", uid_str.as_str()),
-                ("v", "5.131"),
-                ("count", "40"),
-            ])
-            .send()
-            .await
-        {
-            if let Ok(pl_json) = pl_resp.json::<Value>().await {
-                if let Some(items) = pl_json.pointer("/response/items").and_then(|v| v.as_array()) {
-                    for item in items {
-                        let pid = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-                        let oid = item.get("owner_id").and_then(|v| v.as_i64()).unwrap_or(uid);
-                        let title = item
-                            .get("title")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("Playlist")
-                            .to_string();
-                        let count = item.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                        let cover_url = item
-                            .pointer("/photo/photo_600")
-                            .or_else(|| item.pointer("/photo/photo_300"))
-                            .and_then(|v| v.as_str())
-                            .map(str::to_string);
-                        playlists.push(Playlist {
-                            id: format!("vk_pl_{}_{}", oid, pid),
-                            name: title,
-                            source: SourceKind::Vk,
-                            track_count: count,
-                            cover_url,
-                            description: Some("VK Music".to_string()),
-                            preview_covers: Vec::new(),
-                        });
-                    }
-                }
+        let mut pl_offset: usize = 0;
+        let pl_page: usize = 100;
+        while pl_offset < 1000 {
+            let pl_off_str = pl_offset.to_string();
+            let pl_page_str = pl_page.to_string();
+            let Ok(pl_resp) = client
+                .get(format!("{}/audio.getPlaylists", VK_API))
+                .header("User-Agent", VK_UA)
+                .query(&[
+                    ("access_token", token),
+                    ("owner_id", uid_str.as_str()),
+                    ("v", "5.131"),
+                    ("count", pl_page_str.as_str()),
+                    ("offset", pl_off_str.as_str()),
+                ])
+                .send()
+                .await
+            else {
+                break;
+            };
+            let Ok(pl_json) = pl_resp.json::<Value>().await else {
+                break;
+            };
+            let Some(items) = pl_json.pointer("/response/items").and_then(|v| v.as_array()) else {
+                break;
+            };
+            if items.is_empty() {
+                break;
             }
+            for item in items {
+                let pid = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                let oid = item.get("owner_id").and_then(|v| v.as_i64()).unwrap_or(uid);
+                let title = item
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Playlist")
+                    .to_string();
+                let count = item.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                let cover_url = item
+                    .pointer("/photo/photo_600")
+                    .or_else(|| item.pointer("/photo/photo_300"))
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string);
+                let access_key = item
+                    .get("access_key")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty());
+                let pl_id = match access_key {
+                    Some(ak) => format!("vk_pl_{}_{}_{}", oid, pid, ak),
+                    None => format!("vk_pl_{}_{}", oid, pid),
+                };
+                playlists.push(Playlist {
+                    id: pl_id,
+                    name: title,
+                    source: SourceKind::Vk,
+                    track_count: count,
+                    cover_url,
+                    description: Some("VK Music".to_string()),
+                    preview_covers: Vec::new(),
+                });
+            }
+            let got = items.len();
+            pl_offset += got;
+            if got < pl_page {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(220)).await;
         }
     }
 
@@ -781,32 +844,77 @@ async fn fetch_playlist_tracks_api(
     pid: &str,
     access_key: Option<&str>,
 ) -> Vec<Track> {
-    let mut params = vec![
-        ("access_token", token),
-        ("owner_id", oid),
-        ("album_id", pid),
-        ("v", "5.131"),
-        ("count", "100"),
-    ];
-    if let Some(ak) = access_key {
-        params.push(("access_key", ak));
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::<String>::new();
+    let mut offset: usize = 0;
+    let page_size: usize = 500;
+    let max_tracks: usize = 20_000;
+
+    while offset < max_tracks {
+        let off_str = offset.to_string();
+        let page_str = page_size.to_string();
+        let mut params = vec![
+            ("access_token", token),
+            ("owner_id", oid),
+            ("album_id", pid),
+            ("v", "5.131"),
+            ("count", page_str.as_str()),
+            ("offset", off_str.as_str()),
+            ("https", "1"),
+        ];
+        if let Some(ak) = access_key {
+            params.push(("access_key", ak));
+        }
+        let Ok(resp) = client
+            .get(format!("{}/audio.get", VK_API))
+            .header("User-Agent", VK_UA)
+            .query(&params)
+            .send()
+            .await
+        else {
+            break;
+        };
+        let Ok(json) = resp.json::<Value>().await else {
+            break;
+        };
+        if let Some(code) = json.pointer("/error/error_code").and_then(|v| v.as_i64()) {
+            if code == 6 {
+                tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+                continue;
+            }
+            break;
+        }
+        let total = json
+            .pointer("/response/count")
+            .and_then(|v| v.as_u64())
+            .map(|n| n as usize);
+        let Some(items) = json.pointer("/response/items").and_then(|v| v.as_array()) else {
+            break;
+        };
+        if items.is_empty() {
+            break;
+        }
+        for item in items {
+            if let Some(tr) = parse_vk_track(item) {
+                if seen.insert(tr.id.clone()) {
+                    out.push(tr);
+                }
+            }
+        }
+        let got = items.len();
+        offset += got;
+        if let Some(t) = total {
+            if offset >= t {
+                break;
+            }
+        }
+        if got < page_size {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
-    let Ok(resp) = client
-        .get(format!("{}/audio.get", VK_API))
-        .header("User-Agent", VK_UA)
-        .query(&params)
-        .send()
-        .await
-    else {
-        return Vec::new();
-    };
-    let Ok(json) = resp.json::<Value>().await else {
-        return Vec::new();
-    };
-    json.pointer("/response/items")
-        .and_then(|v| v.as_array())
-        .map(|arr| arr.iter().filter_map(parse_vk_track).collect())
-        .unwrap_or_default()
+
+    out
 }
 
 pub async fn fetch_playlist_tracks(

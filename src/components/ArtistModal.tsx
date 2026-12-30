@@ -119,12 +119,8 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
 
   const handleShuffle = () => {
     if (displayedTracks.length === 0) return;
-    const copy = [...displayedTracks];
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    onPlayTrack(copy[0], copy);
+    const pick = Math.floor(Math.random() * displayedTracks.length);
+    onPlayTrack(displayedTracks[pick], displayedTracks);
   };
 
   const heroCover = tracks.find((t) => t.coverUrl)?.coverUrl ?? null;
@@ -276,20 +272,20 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
         </div>
 
         {currentTrack && telemetry && (
-          <div className="shrink-0 px-4 pb-4 pt-1">
+          <div className="shrink-0 px-5 pb-5 pt-2">
             <div
-              className="relative awase-glass rounded-2xl border border-white/[0.09] px-4 py-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 overflow-hidden shadow-[0_14px_40px_rgba(0,0,0,0.5)]"
+              className="relative awase-glass rounded-2xl border border-white/[0.11] px-5 py-3.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-5 overflow-hidden shadow-[0_18px_46px_rgba(0,0,0,0.58)]"
               style={{
-                backgroundImage: `radial-gradient(ellipse 55% 110% at 50% 100%, rgba(var(--awase-accent-rgb), 0.14), transparent 72%)`,
+                backgroundImage: `radial-gradient(ellipse 60% 120% at 50% 105%, rgba(var(--awase-accent-rgb), 0.16), transparent 72%)`,
               }}
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3.5 min-w-0">
                 <div
-                  className="w-11 h-11 rounded-xl overflow-hidden bg-white/[0.06] border border-white/[0.1] shrink-0 flex items-center justify-center transition-shadow duration-500"
+                  className="w-12 h-12 rounded-xl overflow-hidden bg-white/[0.06] border border-white/[0.12] shrink-0 flex items-center justify-center transition-shadow duration-500"
                   style={{
                     boxShadow: isPlaying
-                      ? `0 0 22px -6px ${coverPalette.glow}`
-                      : "0 4px 14px rgba(0,0,0,0.35)",
+                      ? `0 0 24px -5px ${coverPalette.glow}`
+                      : "0 4px 16px rgba(0,0,0,0.4)",
                   }}
                 >
                   {currentTrack.coverUrl ? (
@@ -299,58 +295,58 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <SourceIcon source={currentTrack.source} size={18} />
+                    <SourceIcon source={currentTrack.source} size={20} />
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-white truncate leading-tight">
+                  <div className="text-sm font-semibold text-white truncate leading-tight">
                     {currentTrack.title}
                   </div>
-                  <div className="text-[11.5px] text-slate-300/80 truncate flex items-center gap-1.5 mt-0.5 leading-tight">
-                    <SourceIcon source={currentTrack.source} size={11} />
+                  <div className="text-xs text-slate-300/85 truncate flex items-center gap-1.5 mt-1 leading-tight">
+                    <SourceIcon source={currentTrack.source} size={13} />
                     <span className="truncate">{currentTrack.artist}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-col items-center gap-1.5 w-[240px] sm:w-[300px]">
-                <div className="flex items-center gap-2.5">
+              <div className="flex flex-col items-center gap-2 w-[260px] sm:w-[330px]">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
                     onClick={onPrev}
                     aria-label={isRu ? "Предыдущий трек" : "Previous track"}
-                    className="w-7 h-7 rounded-full hover:bg-white/[0.08] flex items-center justify-center text-slate-300 hover:text-white transition-all active:scale-90 cursor-pointer"
+                    className="w-9 h-9 rounded-full hover:bg-white/[0.09] flex items-center justify-center text-slate-200 hover:text-white transition-all active:scale-90 cursor-pointer"
                   >
-                    <IconPrev size={14} />
+                    <IconPrev size={18} />
                   </button>
                   <button
                     type="button"
                     onClick={onTogglePlay}
                     aria-label={isPlaying ? (isRu ? "Пауза" : "Pause") : (isRu ? "Играть" : "Play")}
-                    className="w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer text-[#050507]"
+                    className="w-11 h-11 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer text-[#050507]"
                     style={{
                       backgroundColor: coverPalette.primary,
-                      boxShadow: `0 0 22px -2px ${coverPalette.glow}`,
+                      boxShadow: `0 0 26px -2px ${coverPalette.glow}`,
                     }}
                   >
-                    {isPlaying ? <IconPause size={15} /> : <IconPlay size={15} />}
+                    {isPlaying ? <IconPause size={19} /> : <IconPlay size={19} />}
                   </button>
                   <button
                     type="button"
                     onClick={onNext}
                     aria-label={isRu ? "Следующий трек" : "Next track"}
-                    className="w-7 h-7 rounded-full hover:bg-white/[0.08] flex items-center justify-center text-slate-300 hover:text-white transition-all active:scale-90 cursor-pointer"
+                    className="w-9 h-9 rounded-full hover:bg-white/[0.09] flex items-center justify-center text-slate-200 hover:text-white transition-all active:scale-90 cursor-pointer"
                   >
-                    <IconNext size={14} />
+                    <IconNext size={18} />
                   </button>
                 </div>
 
-                <div className="w-full flex items-center gap-2">
-                  <span className="text-[10.5px] font-medium text-slate-400 tabular-nums w-8 text-right shrink-0">
+                <div className="w-full flex items-center gap-2.5">
+                  <span className="text-[11px] font-medium text-slate-400 tabular-nums w-9 text-right shrink-0">
                     {formatArtistTime(positionMs)}
                   </span>
-                  <div className="relative flex-1 h-3.5 flex items-center group cursor-pointer">
-                    <div className="w-full h-[3px] group-hover:h-[4px] rounded-full bg-white/[0.14] overflow-hidden transition-all">
+                  <div className="relative flex-1 h-4 flex items-center group cursor-pointer">
+                    <div className="w-full h-1 group-hover:h-1.5 rounded-full bg-white/[0.15] overflow-hidden transition-all">
                       <div
                         className="h-full rounded-full transition-[width] duration-75"
                         style={{
@@ -360,11 +356,11 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
                       />
                     </div>
                     <div
-                      className="w-2.5 h-2.5 rounded-full absolute top-1/2 -translate-y-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                      className="w-3 h-3 rounded-full absolute top-1/2 -translate-y-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
                       style={{
                         left: `${progressPct}%`,
                         backgroundColor: coverPalette.primary,
-                        boxShadow: `0 0 10px ${coverPalette.glow}`,
+                        boxShadow: `0 0 12px ${coverPalette.glow}`,
                       }}
                     />
                     <input
@@ -377,31 +373,31 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                     />
                   </div>
-                  <span className="text-[10.5px] font-medium text-slate-400 tabular-nums w-8 shrink-0">
+                  <span className="text-[11px] font-medium text-slate-400 tabular-nums w-9 shrink-0">
                     {formatArtistTime(durationMs)}
                   </span>
                 </div>
               </div>
 
-              <div className="hidden sm:flex items-center justify-end gap-2 min-w-0">
+              <div className="hidden sm:flex items-center justify-end gap-2.5 min-w-0">
                 <button
                   type="button"
                   onClick={onToggleMute}
                   aria-label={muted ? (isRu ? "Включить звук" : "Unmute") : (isRu ? "Без звука" : "Mute")}
-                  className="w-7 h-7 rounded-full hover:bg-white/[0.08] flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
+                  className="w-9 h-9 rounded-full hover:bg-white/[0.09] flex items-center justify-center text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0"
                 >
                   {muted || vol <= 0.001 ? (
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
                       <line x1="23" y1="9" x2="17" y2="15" />
                       <line x1="17" y1="9" x2="23" y2="15" />
                     </svg>
                   ) : (
-                    <IconVolume size={15} />
+                    <IconVolume size={18} />
                   )}
                 </button>
-                <div className="relative w-[84px] h-3.5 flex items-center group cursor-pointer">
-                  <div className="w-full h-[3px] group-hover:h-[4px] rounded-full bg-white/[0.14] overflow-hidden transition-all">
+                <div className="relative w-[104px] h-4 flex items-center group cursor-pointer">
+                  <div className="w-full h-1 group-hover:h-1.5 rounded-full bg-white/[0.15] overflow-hidden transition-all">
                     <div
                       className="h-full rounded-full transition-[width] duration-75"
                       style={{
@@ -411,11 +407,11 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
                     />
                   </div>
                   <div
-                    className="w-2.5 h-2.5 rounded-full absolute top-1/2 -translate-y-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                    className="w-3 h-3 rounded-full absolute top-1/2 -translate-y-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
                     style={{
                       left: `${(muted ? 0 : vol) * 100}%`,
                       backgroundColor: coverPalette.primary,
-                      boxShadow: `0 0 8px ${coverPalette.glow}`,
+                      boxShadow: `0 0 10px ${coverPalette.glow}`,
                     }}
                   />
                   <input

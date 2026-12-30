@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Волна по любому треку и плейлисту",
-    desc: "Запускайте бесконечную волну похожей музыки прямо с панели плеера, рядом с любым треком в списке или из шапки плейлиста. Работает через нативные рекомендации SoundCloud и Яндекс Музыки, а для остальных сервисов автоматически подбирает похожие треки.",
+    title: "Новогоднее дополнение для всех тем",
+    desc: "Поверх любой темы теперь включён лёгкий снегопад и мягкая гирлянда вверху окна — создаёт праздничную атмосферу, не мешает интерфейсу и при желании отключается в «Темы и вид».",
   },
   {
-    title: "Настраиваемые горячие клавиши",
-    desc: "В настройках звука появился раздел горячих клавиш: назначайте удобные комбинации для паузы, переключения треков, перемотки, громкости, лайка и запуска волны.",
+    title: "Полный импорт VK, SoundCloud и Spotify",
+    desc: "Сняты ограничения на загрузку больших медиатек (до 50 000 треков). Исправлена загрузка треков и обложек внутри плейлистов VK Музыки.",
   },
   {
-    title: "Плеер в окне артиста и SteelSeries Sonar",
-    desc: "При открытии страницы артиста внизу теперь есть компактный плеер с обложкой, перемоткой, громкостью и управлением треками. Также улучшена маршрутизация звука Windows — Awase корректно следует за системным устройством вывода, включая SteelSeries Sonar.",
+    title: "Discord RPC и обновления без ошибок",
+    desc: "Добавлена своя обложка для всех треков в Discord RPC, исправлен сброс картинки на логотип Awase на паузе и синхронизация таймингов. Устранена ошибка GitHub API 403 при проверке обновлений.",
   },
   {
-    title: "Синхронизация с SoundCloud и быстрый запуск из профиля",
-    desc: "Лайки теперь сохраняются напрямую в ваш аккаунт SoundCloud, добавлены кнопки репоста трека и сохранения плейлиста в SoundCloud. Клик по статусу «Слушает» в профиле сразу запускает трек, если сервис подключён.",
+    title: "Удобнее эквалайзер, волна и профили",
+    desc: "Создавайте и сохраняйте свои пресеты EQ прямо в попапе плеера и в настройках. Кнопка волны по треку теперь доступна везде, исправлено зависание при возврате в свой профиль, добавлена ссылка на наш Discord-сервер и понятная инструкция по Zapret.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Wave from Any Track & Playlist",
-    desc: "Start an endless radio wave of similar music directly from the player dock, any track row, or a playlist header. Uses native SoundCloud and Yandex Music recommendations with smart fallback for other sources.",
+    title: "New Year Overlay for Every Theme",
+    desc: "A lightweight falling snow effect and soft twinkling lights now layer cleanly over any theme. Enabled by default and toggleable anytime in Themes & UI.",
   },
   {
-    title: "Customizable Keyboard Shortcuts",
-    desc: "Configure your own key combinations in Audio settings for play/pause, skipping tracks, seeking, volume control, liking tracks, and launching a wave.",
+    title: "Full Library Import for VK, SoundCloud & Spotify",
+    desc: "Removed restrictive import limits (now up to 50,000 tracks). Fixed VK Music playlists so all tracks and preview covers load properly.",
   },
   {
-    title: "Player Bar in Artist View & SteelSeries Sonar",
-    desc: "The artist overlay now includes a sleek bottom player bar with seeking, playback controls, and volume. Audio routing now dynamically follows Windows default output switching, fixing SteelSeries Sonar filtering.",
+    title: "Discord RPC & Update Check Fixes",
+    desc: "Added custom cover image URL support for Discord Rich Presence, fixed pause/idle reverting cleanly to the Awase logo, and tightened timestamp sync. Fixed GitHub API 403 rate-limit errors during update checks.",
   },
   {
-    title: "SoundCloud Sync & Direct Profile Playback",
-    desc: "Likes now sync directly to your SoundCloud account, plus new buttons for track reposts and saving playlists to SoundCloud. Clicking a user's now-playing status starts the track immediately when that service is connected.",
+    title: "Custom EQ Presets, Wave Everywhere & Profile Polish",
+    desc: "Save and switch custom EQ presets directly from the player popover or Settings. Track Wave is now available across every list, fixed returning to your own profile, added the official Discord server link, and added a 3-step Zapret guide.",
   },
 ];
 

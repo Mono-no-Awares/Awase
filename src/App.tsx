@@ -27,6 +27,8 @@ import { api } from "./lib/ipc";
 import { getProfileApiUrl } from "./lib/profileApi";
 import { AwaseLogo } from "./components/AwaseIcons";
 import { ChangelogModal } from "./components/ChangelogModal";
+import { NewYearOverlay } from "./components/NewYearOverlay";
+import { NewYearModal } from "./components/NewYearModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { UpdateModal } from "./components/UpdateModal";
 import { TitleBar } from "./components/TitleBar";
@@ -239,6 +241,13 @@ function loadPrefs(): AppPreferences {
 export const App: React.FC = () => {
   const [booting, setBooting] = useState(true);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [newYearOpen, setNewYearOpen] = useState(() => {
+    try {
+      return localStorage.getItem("awase_ny_2027_seen_v1") !== "1";
+    } catch {
+      return false;
+    }
+  });
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [onboardingActive, setOnboardingActive] = useState(false);
@@ -248,6 +257,7 @@ export const App: React.FC = () => {
   const [crossfadeSecs, setCrossfadeSecs] = useState(0);
   const [backupRefreshNonce, setBackupRefreshNonce] = useState(0);
   const crossfadeTriggeredRef = useRef<string | null>(null);
+  const crossfadeActiveUntilRef = useRef<number>(0);
   const prefsLoadedRef = useRef(false);
   const playGenRef = useRef(0);
   const prefetchTimersRef = useRef<number[]>([]);
@@ -447,10 +457,14 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<{ text: string; tone: "info" | "error" } | null>(null);
   const consecSkipRef = useRef(0);
   const lastPlayInvokeAtRef = useRef(0);
+  const autoEndedHistoryRef = useRef<number[]>([]);
   const waveSeenIdsRef = useRef<Set<string>>(new Set());
   const lastRpcTrackIdRef = useRef<string | null>(null);
   const lastRpcPosRef = useRef<{ pos: number; ts: number }>({ pos: 0, ts: 0 });
   const handleNextRef = useRef<() => void>(() => {});
+  const handlePlayNowPlayingRef = useRef<
+    ((info: { title: string; artist: string; coverUrl: string | null; source: string }) => void) | null
+  >(null);
   const listenSessionRef = useRef<{
     track: Track | null;
     ms: number;
@@ -811,7 +825,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.5.6") {
+        if (seenVer !== "0.5.7") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -871,6 +885,23 @@ export const App: React.FC = () => {
             void importSharedRef.current?.(plMatch[1]);
             return;
           }
+          if (/^awase:\/\/t\/?\?/i.test(cleaned)) {
+            try {
+              const u = new URL(cleaned.replace(/^awase:\/\/t\/?/i, "https://awase.local/t"));
+              const source = u.searchParams.get("s") || "soundcloud";
+              const artist = (u.searchParams.get("a") || "").trim();
+              const title = (u.searchParams.get("t") || "").trim();
+              if (title) {
+                handlePlayNowPlayingRef.current?.({
+                  source,
+                  artist,
+                  title,
+                  coverUrl: null,
+                });
+              }
+            } catch {}
+            return;
+          }
           const m = cleaned.match(/^awase:\/\/u\/([^?#]+)/i);
           if (!m) return;
           const slug = decodeURIComponent(m[1]).replace(/^[@#]/, "").replace(/\/+$/, "").trim();
@@ -900,7 +931,7 @@ export const App: React.FC = () => {
     };
     checkDeepLink();
     window.addEventListener("focus", checkDeepLink);
-    const deepLinkTimer = window.setInterval(checkDeepLink, 700);
+    const deepLinkTimer = window.setInterval(checkDeepLink, 1500);
     api.getEqualizer().then(setEqState).catch(() => {});
     api.getDspEffect().then(setDspEffect).catch(() => {});
     api.getCrossfade().then(setCrossfadeSecs).catch(() => {});
@@ -1117,6 +1148,11 @@ export const App: React.FC = () => {
         rpcLyricsRef.current.lastLine = lyricLine;
       }
       rpcLyricsRef.current.lastPushTs = performance.now();
+      const customRpcImg = preferences.rpcCustomImage?.trim();
+      const effectiveCoverUrl =
+        customRpcImg && (customRpcImg.startsWith("https://") || customRpcImg.startsWith("http://"))
+          ? customRpcImg
+          : currentTrack?.coverUrl ?? null;
       api
         .updateDiscordPresence({
           enabled: preferences.discordRpc,
@@ -1124,7 +1160,7 @@ export const App: React.FC = () => {
           title: currentTrack?.title ?? null,
           artist: currentTrack?.artist ?? null,
           album: currentTrack?.album ?? null,
-          coverUrl: currentTrack?.coverUrl ?? null,
+          coverUrl: effectiveCoverUrl,
           externalId: currentTrack?.externalId ?? null,
           isPlaying: telemetry.isPlaying,
           positionMs: posMs,
@@ -1143,6 +1179,7 @@ export const App: React.FC = () => {
           rpcShowTimestamps: preferences.rpcShowTimestamps !== false,
           rpcShowSource: preferences.rpcShowSource !== false,
           rpcIdleText: preferences.rpcIdleText ?? "",
+          rpcCustomImage: customRpcImg || null,
         })
         .catch(() => {});
     },
@@ -1157,6 +1194,7 @@ export const App: React.FC = () => {
       preferences.rpcShowTimestamps,
       preferences.rpcShowSource,
       preferences.rpcIdleText,
+      preferences.rpcCustomImage,
       activeView,
       lyricsOpen,
       currentTrack?.id,
@@ -1194,6 +1232,7 @@ export const App: React.FC = () => {
     preferences.rpcShowTimestamps,
     preferences.rpcShowSource,
     preferences.rpcIdleText,
+    preferences.rpcCustomImage,
     activeView,
     lyricsOpen,
     currentTrack?.id,
@@ -1210,7 +1249,7 @@ export const App: React.FC = () => {
     if (!telemetry.isPlaying || !currentTrack) return;
     const expected =
       lastRpcPosRef.current.pos + (performance.now() - lastRpcPosRef.current.ts);
-    if (Math.abs(telemetry.positionMs - expected) > 2500) {
+    if (Math.abs(telemetry.positionMs - expected) > 1200) {
       pushDiscordPresence(telemetry.positionMs);
       return;
     }
@@ -1498,7 +1537,27 @@ export const App: React.FC = () => {
     let fnEnded: (() => void) | undefined;
     let fnOAuth: (() => void) | undefined;
     listen("awase://track-ended", () => {
-      handleNext();
+      const now = performance.now();
+      if (now < crossfadeActiveUntilRef.current) {
+        return;
+      }
+      if (now - lastPlayInvokeAtRef.current < 900) {
+        return;
+      }
+      const recent = autoEndedHistoryRef.current.filter((ts) => now - ts < 8000);
+      recent.push(now);
+      autoEndedHistoryRef.current = recent;
+      if (recent.length >= 4) {
+        autoEndedHistoryRef.current = [];
+        notify(
+          preferences.language === "ru"
+            ? "Автопереключение остановлено: треки завершаются слишком быстро"
+            : "Auto-skip paused: tracks are ending too quickly",
+          "info"
+        );
+        return;
+      }
+      handleNextRef.current();
     }).then((fn) => {
       if (disposed) fn();
       else fnEnded = fn;
@@ -1590,19 +1649,6 @@ export const App: React.FC = () => {
     [preferences.language, handlePlayTrack, notify]
   );
 
-  const handleRepostSoundCloud = useCallback(
-    async (track: Track) => {
-      const isRu = preferences.language === "ru";
-      try {
-        await api.repostSoundcloudTrack(track.externalId, true);
-        notify(isRu ? `Репост в SoundCloud: ${track.title}` : `Reposted on SoundCloud: ${track.title}`);
-      } catch (err) {
-        notify(String(err), "error");
-      }
-    },
-    [preferences.language, notify]
-  );
-
   const handleSavePlaylistToSoundCloud = useCallback(
     async (playlist: { id: string; name: string }) => {
       const isRu = preferences.language === "ru";
@@ -1667,6 +1713,12 @@ export const App: React.FC = () => {
     },
     [preferences.language, statuses, handlePlayTrack, notify]
   );
+
+  useEffect(() => {
+    handlePlayNowPlayingRef.current = (info) => {
+      void handlePlayNowPlaying(info);
+    };
+  }, [handlePlayNowPlaying]);
 
   const lastHotkeyRef = useRef<{ action: string; ts: number }>({ action: "", ts: 0 });
   const executeHotkeyAction = useCallback(
@@ -2179,23 +2231,38 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!telemetry.isPlaying || !currentTrack || crossfadeSecs <= 0) return;
     if (currentTrack.source === "spotify") return;
-    const dur = telemetry.durationMs || currentTrack.durationMs || 0;
+    if (telemetry.currentTrackId !== currentTrack.id) return;
+    const dur = telemetry.durationMs || 0;
     const cfMs = crossfadeSecs * 1000;
     if (dur <= cfMs + 2500) return;
     const remaining = dur - telemetry.positionMs;
     if (remaining > 200 && remaining <= cfMs) {
       if (crossfadeTriggeredRef.current !== currentTrack.id) {
         crossfadeTriggeredRef.current = currentTrack.id;
+        crossfadeActiveUntilRef.current = performance.now() + cfMs + 2500;
         handleNextRef.current();
       }
     }
-  }, [telemetry.positionMs, telemetry.durationMs, telemetry.isPlaying, currentTrack?.id, currentTrack?.source, crossfadeSecs]);
+  }, [
+    telemetry.positionMs,
+    telemetry.durationMs,
+    telemetry.isPlaying,
+    telemetry.currentTrackId,
+    currentTrack?.id,
+    currentTrack?.source,
+    crossfadeSecs,
+  ]);
 
   useEffect(() => {
-    if (currentTrack && telemetry.positionMs < 3000) {
+    if (
+      currentTrack &&
+      telemetry.currentTrackId === currentTrack.id &&
+      telemetry.positionMs < 3000
+    ) {
       crossfadeTriggeredRef.current = null;
+      crossfadeActiveUntilRef.current = 0;
     }
-  }, [currentTrack?.id, telemetry.positionMs]);
+  }, [currentTrack?.id, telemetry.currentTrackId, telemetry.positionMs]);
 
   const sourceCounts = useMemo(() => {
     const counts: Partial<Record<SourceKind, number>> = {};
@@ -2473,6 +2540,7 @@ export const App: React.FC = () => {
                 setQueue((prev) => [...prev, track]);
                 notify(`+ ${track.title}`);
               }}
+              onStartWave={handleStartTrackWave}
               playlists={playlists}
               onAddToPlaylist={async (playlistId, track) => {
                 try {
@@ -2613,9 +2681,11 @@ export const App: React.FC = () => {
               telemetry={telemetry}
               coverPalette={activePalette}
               remoteTarget={profileTarget}
+              onClearRemoteTarget={() => setProfileTarget(null)}
               ownProfileNonce={ownProfileNonce}
               anthemAutoplay={preferences.profileAnthemAutoplay !== false}
               onOpenLeaderboard={() => setActiveView("leaderboard")}
+              onStartWave={handleStartTrackWave}
               onSearchTrack={(query) => {
                 const clean = query.replace(/^[@#]+/, "").trim();
                 if (!clean) return;
@@ -2722,6 +2792,7 @@ export const App: React.FC = () => {
                   setIsSearching(false);
                 }
               }}
+              onStartWave={handleStartTrackWave}
               currentTrackId={currentTrack?.id ?? null}
               isPlaying={telemetry.isPlaying}
               coverPalette={activePalette}
@@ -3498,7 +3569,6 @@ export const App: React.FC = () => {
         }
         onToggleLike={handleToggleLike}
         onStartWave={handleStartTrackWave}
-        onRepostSoundCloud={handleRepostSoundCloud}
         onToggleQueue={() => {
           setEqOpen(false);
           setQueueOpen((q) => !q);
@@ -3565,13 +3635,24 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      <NewYearOverlay enabled={preferences.winterMode !== false} />
+      <NewYearModal
+        open={newYearOpen && !booting && !onboardingActive && !changelogOpen}
+        language={preferences.language}
+        onClose={() => {
+          setNewYearOpen(false);
+          try {
+            localStorage.setItem("awase_ny_2027_seen_v1", "1");
+          } catch {}
+        }}
+      />
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.6"
+        version="0.5.7"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.6" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.7" }));
         }}
       />
       <UpdateModal

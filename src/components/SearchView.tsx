@@ -24,6 +24,7 @@ interface SearchViewProps {
   onPlayTrack: (track: Track, list: Track[]) => void;
   onToggleLike: (trackId: string) => void;
   onQueueTrack: (track: Track) => void;
+  onStartWave?: (track: Track) => void;
   onAddToPlaylist: (playlistId: string, track: Track) => void;
   onOpenArtist?: (source: SourceKind, artist: string, trackExternalId?: string) => void;
 }
@@ -44,6 +45,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   onPlayTrack,
   onToggleLike,
   onQueueTrack,
+  onStartWave,
   onAddToPlaylist,
   onOpenArtist,
 }) => {
@@ -206,6 +208,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onPlayTrack={onPlayTrack}
           onToggleLike={onToggleLike}
           onQueueTrack={onQueueTrack}
+          onStartWave={onStartWave}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
           onOpenArtist={onOpenArtist}
@@ -361,6 +364,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onPlayTrack={onPlayTrack}
           onToggleLike={onToggleLike}
           onQueueTrack={onQueueTrack}
+          onStartWave={onStartWave}
           playlists={playlists}
           onAddToPlaylist={onAddToPlaylist}
           onOpenArtist={onOpenArtist}

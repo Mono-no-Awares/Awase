@@ -275,12 +275,41 @@ const ZapretCard: React.FC<{ isRu: boolean }> = ({ isRu }) => {
         </button>
       </div>
 
+      <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-3 py-2 text-[11px] text-slate-300 leading-relaxed space-y-1">
+        <div className="font-semibold text-white">
+          {isRu ? "Как подключить Zapret (3 шага)" : "How to set up Zapret (3 steps)"}
+        </div>
+        <div>
+          {isRu
+            ? "1. Нажмите кнопку «Выбрать папку Zapret» ниже."
+            : "1. Click \"Select Zapret folder\" below."}
+        </div>
+        <div>
+          {isRu
+            ? "2. Укажите папку, где лежат winws.exe / winws2.exe и папка lists/."
+            : "2. Pick the folder containing winws.exe / winws2.exe and lists/."}
+        </div>
+        <div>
+          {isRu
+            ? "3. Awase сам добавит нужные домены SoundCloud в список обхода — перезапустите Zapret."
+            : "3. Awase adds SoundCloud domains automatically — restart Zapret."}
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           disabled={busy}
           onClick={() => void handlePickFolder()}
-          className="px-3 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.09] text-xs font-medium text-white cursor-pointer disabled:opacity-50 transition-colors"
+          className="px-3 py-1.5 rounded-xl border text-xs font-semibold text-white cursor-pointer disabled:opacity-50 transition-all active:scale-95"
+          style={{
+            backgroundColor: status?.configuredDir
+              ? "rgba(255,255,255,0.07)"
+              : "rgba(var(--awase-accent-rgb), 0.22)",
+            borderColor: status?.configuredDir
+              ? "rgba(255,255,255,0.09)"
+              : "rgba(var(--awase-accent-rgb), 0.5)",
+          }}
         >
           {status?.configuredDir
             ? isRu
@@ -615,8 +644,19 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
   const [cacheClearing, setCacheClearing] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
-  const [updateBusy, setUpdateBusy] = useState(false);
-  const [updateErr, setUpdateErr] = useState<string | null>(null);
+  const [customEqPresets, setCustomEqPresets] = useState<
+    Array<{ id: string; name: string; bands: [number, number, number, number, number] }>
+  >(() => {
+    try {
+      const raw = localStorage.getItem("awase_custom_eq_presets_v1");
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [eqPresetName, setEqPresetName] = useState("");
   const [wipeModalOpen, setWipeModalOpen] = useState(false);
   const [wipeBusy, setWipeBusy] = useState(false);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
@@ -700,18 +740,47 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
     }
   };
 
-  const handleCheckUpdates = async () => {
-    setUpdateBusy(true);
-    setUpdateErr(null);
+  const handleSaveCustomEqPreset = () => {
+    const clean = eqPresetName.trim().slice(0, 24);
+    if (!clean) return;
+    const next = [
+      ...customEqPresets.filter((p) => p.name.toLowerCase() !== clean.toLowerCase()),
+      {
+        id: `${Date.now()}`,
+        name: clean,
+        bands: [...eqState.bands] as [number, number, number, number, number],
+      },
+    ].slice(0, 12);
+    setCustomEqPresets(next);
+    setEqPresetName("");
     try {
-      const res = await api.checkForUpdates();
-      setUpdateInfo(res);
-    } catch (err) {
-      setUpdateErr(String(err));
-    } finally {
-      setUpdateBusy(false);
-    }
+      localStorage.setItem("awase_custom_eq_presets_v1", JSON.stringify(next));
+    } catch {}
+    window.dispatchEvent(new Event("awase:eq-presets-changed"));
   };
+
+  const handleDeleteCustomEqPreset = (id: string) => {
+    const next = customEqPresets.filter((p) => p.id !== id);
+    setCustomEqPresets(next);
+    try {
+      localStorage.setItem("awase_custom_eq_presets_v1", JSON.stringify(next));
+    } catch {}
+    window.dispatchEvent(new Event("awase:eq-presets-changed"));
+  };
+
+  useEffect(() => {
+    const sync = () => {
+      try {
+        const raw = localStorage.getItem("awase_custom_eq_presets_v1");
+        const parsed = raw ? JSON.parse(raw) : [];
+        setCustomEqPresets(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        setCustomEqPresets([]);
+      }
+    };
+    window.addEventListener("awase:eq-presets-changed", sync);
+    return () => window.removeEventListener("awase:eq-presets-changed", sync);
+  }, []);
 
   const t = TRANSLATIONS[preferences.language];
   const getStatus = (src: SourceKind) => statuses.find((s) => s.source === src);
@@ -794,7 +863,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
     },
     {
       id: "system",
-      label: isRu ? "Сеть и система" : "Network & System",
+      label: isRu ? "Система и клавиши" : "System & Keys",
       icon: (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -1012,7 +1081,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     label={t.fontSizeLabel}
                     desc={isRu ? "Базовый размер текста интерфейса" : "Global interface text scale"}
                   >
-                    <div className="w-[260px] grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/35 border border-white/[0.08]">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/35 border border-white/[0.08] shrink-0">
                       {(
                         [
                           { id: "sm", label: t.fontSizeSmall },
@@ -1024,7 +1093,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                           key={sz.id}
                           type="button"
                           onClick={() => onUpdatePreferences({ ...preferences, fontScale: sz.id })}
-                          className={`py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                             preferences.fontScale === sz.id
                               ? "bg-white/[0.15] text-white"
                               : "text-slate-300 hover:text-white"
@@ -1146,11 +1215,30 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   </SettingRow>
 
                   <SettingRow
-                    label={isRu ? "Раздел «Статистика»" : "Stats & Galaxy Map"}
+                    label={isRu ? "Новогодняя атмосфера" : "Winter Overlay"}
                     desc={
                       isRu
-                        ? "Локальная история прослушиваний и созвездие треков"
-                        : "Local listening statistics and interactive Galaxy Map"
+                        ? "Мягкий снегопад и гирлянда поверх любой темы оформления"
+                        : "Gentle snowfall and fairy lights layered over any theme"
+                    }
+                  >
+                    <SettingSwitch
+                      checked={preferences.winterMode !== false}
+                      onToggle={() =>
+                        onUpdatePreferences({
+                          ...preferences,
+                          winterMode: preferences.winterMode === false,
+                        })
+                      }
+                    />
+                  </SettingRow>
+
+                  <SettingRow
+                    label={isRu ? "Раздел «Статистика»" : "Stats section"}
+                    desc={
+                      isRu
+                        ? "Локальная история прослушиваний и топ треков"
+                        : "Local listening statistics and top tracks"
                     }
                   >
                     <SettingSwitch
@@ -1428,7 +1516,11 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                                       type="button"
                                       onClick={onSyncYandex}
                                       disabled={busySource === "yandex"}
-                                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
+                                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer"
+                                      style={{
+                                        backgroundColor: "rgba(var(--awase-accent-rgb), 0.18)",
+                                        borderColor: "rgba(var(--awase-accent-rgb), 0.45)",
+                                      }}
                                     >
                                       <IconRefresh
                                         size={14}
@@ -1446,6 +1538,13 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                                   </>
                                 )}
                               </div>
+                              {isConnected && (
+                                <p className="text-[11px] text-slate-200 bg-white/[0.04] border border-white/[0.1] rounded-xl px-3.5 py-2 leading-relaxed">
+                                  {isRu
+                                    ? "Готово! Треки не импортируются автоматически — нажмите «Загрузить медиатеку», когда захотите перенести свои лайки и плейлисты."
+                                    : "Connected! Your library isn't imported automatically — click \"Sync Library\" whenever you want to pull your likes and playlists."}
+                                </p>
+                              )}
                               <p className="text-[11px] text-slate-300 bg-black/25 border border-white/[0.08] rounded-xl px-3.5 py-2.5 leading-relaxed">
                                 {yandexOpened && !isConnected ? t.yandexHint : `2. ${t.yandexHint}`}
                               </p>
@@ -1510,7 +1609,18 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={onSyncSoundcloud}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer"
+                                  style={
+                                    isConnected
+                                      ? {
+                                          backgroundColor: "rgba(var(--awase-accent-rgb), 0.18)",
+                                          borderColor: "rgba(var(--awase-accent-rgb), 0.45)",
+                                        }
+                                      : {
+                                          backgroundColor: "rgba(255,255,255,0.08)",
+                                          borderColor: "rgba(255,255,255,0.1)",
+                                        }
+                                  }
                                 >
                                   <IconRefresh
                                     size={14}
@@ -1519,6 +1629,13 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                                   <span>{t.importLikes}</span>
                                 </button>
                               </div>
+                              {isConnected && (
+                                <p className="text-[11px] text-slate-200 bg-white/[0.04] border border-white/[0.1] rounded-xl px-3.5 py-2 leading-relaxed">
+                                  {isRu
+                                    ? "Лайки не переносятся сами при входе — нажмите «Загрузить лайки», чтобы импортировать свою медиатеку SoundCloud."
+                                    : "Likes aren't imported automatically on sign-in — click \"Import Likes\" to bring in your SoundCloud library."}
+                                </p>
+                              )}
                             </div>
                           )}
 
@@ -1566,7 +1683,11 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                                     type="button"
                                     disabled={busySource === "vk"}
                                     onClick={() => onSyncVk?.()}
-                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                                    style={{
+                                      backgroundColor: "rgba(var(--awase-accent-rgb), 0.18)",
+                                      borderColor: "rgba(var(--awase-accent-rgb), 0.45)",
+                                    }}
                                   >
                                     <IconRefresh
                                       size={14}
@@ -1576,6 +1697,13 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                                   </button>
                                 )}
                               </div>
+                              {isConnected && (
+                                <p className="text-[11px] text-slate-200 bg-white/[0.04] border border-white/[0.1] rounded-xl px-3.5 py-2 leading-relaxed">
+                                  {isRu
+                                    ? "Сервис подключён. Нажмите «Синхронизировать», чтобы импортировать ваши аудиозаписи из VK Музыки."
+                                    : "Connected! Click \"Sync\" whenever you want to import your VK Music library."}
+                                </p>
+                              )}
                               <div className="flex gap-2">
                                 <input
                                   type="password"
@@ -1831,105 +1959,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </div>
               </div>
 
-              <div className="awase-card rounded-2xl p-5 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-display font-semibold text-base text-white">
-                      {isRu ? "Горячие клавиши" : "Keyboard shortcuts"}
-                    </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      {isRu
-                        ? "По умолчанию работают только безопасные клавиши. Глобальный режим включает управление даже в играх."
-                        : "Only safe defaults are active initially. Enable global mode to control playback while in games."}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdatePreferences({
-                        ...preferences,
-                        keybinds: { ...DEFAULT_KEYBINDS },
-                      })
-                    }
-                    className="px-3 py-1.5 rounded-xl text-xs font-medium bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-300 hover:text-white transition-colors cursor-pointer"
-                  >
-                    {isRu ? "Сбросить" : "Reset"}
-                  </button>
-                </div>
-
-                <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
-                  <SettingRow
-                    label={isRu ? "Глобальные бинды (в играх)" : "Global hotkeys (in games)"}
-                    desc={
-                      isRu
-                        ? "По умолчанию выключено — включите, если нужно управлять без alt-tab"
-                        : "Off by default — enable to control playback without alt-tabbing"
-                    }
-                  >
-                    <SettingSwitch
-                      checked={Boolean(preferences.globalKeybindsEnabled)}
-                      onToggle={() =>
-                        onUpdatePreferences({
-                          ...preferences,
-                          globalKeybindsEnabled: !preferences.globalKeybindsEnabled,
-                        })
-                      }
-                    />
-                  </SettingRow>
-
-                  {keybindItems.map((item) => {
-                    const active = capturingBind === item.key;
-                    const value = keybinds[item.key] ?? "";
-                    return (
-                      <SettingRow key={item.key} label={isRu ? item.ru : item.en}>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setCapturingBind(active ? null : item.key)}
-                            className="min-w-[126px] px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer border text-center"
-                            style={
-                              active
-                                ? {
-                                    backgroundColor: "rgba(var(--awase-accent-rgb), 0.16)",
-                                    borderColor: "rgba(var(--awase-accent-rgb), 0.55)",
-                                    color: "#fff",
-                                    boxShadow: "0 0 14px rgba(var(--awase-accent-rgb), 0.22)",
-                                  }
-                                : {
-                                    backgroundColor: "rgba(255, 255, 255, 0.04)",
-                                    borderColor: "rgba(255, 255, 255, 0.09)",
-                                    color: "rgba(255, 255, 255, 0.82)",
-                                  }
-                            }
-                          >
-                            {active
-                              ? isRu
-                                ? "Нажмите клавишу…"
-                                : "Press key…"
-                              : formatBindLabel(value)}
-                          </button>
-                          {value && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onUpdatePreferences({
-                                  ...preferences,
-                                  keybinds: { ...keybinds, [item.key]: "" },
-                                })
-                              }
-                              aria-label={isRu ? "Очистить бинд" : "Clear binding"}
-                              className="w-7 h-7 rounded-xl text-slate-500 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                              ×
-                            </button>
-                          )}
-                        </div>
-                      </SettingRow>
-                    );
-                  })}
-                </div>
-              </div>
-
               <div className="awase-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
@@ -1969,6 +1998,61 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                         </button>
                       );
                     })}
+                    {customEqPresets.map((preset) => {
+                      const active = eqState.bands.every(
+                        (v, i) => Math.abs(v - preset.bands[i]) < 0.05
+                      );
+                      return (
+                        <span
+                          key={preset.id}
+                          className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[11px] font-medium transition-all border ${
+                            active
+                              ? "bg-white text-[#050507] border-white shadow-sm font-semibold"
+                              : "bg-white/[0.05] hover:bg-white/[0.11] text-slate-200 border-white/[0.12]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onUpdateEq({ enabled: true, bands: preset.bands })}
+                            className="cursor-pointer py-0.5"
+                          >
+                            {preset.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCustomEqPreset(preset.id)}
+                            aria-label={isRu ? "Удалить пресет" : "Delete preset"}
+                            className={`w-4 h-4 rounded-full inline-flex items-center justify-center text-[12px] leading-none cursor-pointer transition-colors ${
+                              active ? "hover:bg-black/15 text-[#050507]/70" : "hover:bg-white/15 text-slate-400 hover:text-rose-300"
+                            }`}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <input
+                      type="text"
+                      value={eqPresetName}
+                      maxLength={24}
+                      onChange={(e) => setEqPresetName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleSaveCustomEqPreset();
+                      }}
+                      placeholder={isRu ? "Название своего пресета…" : "Custom preset name…"}
+                      className="flex-1 min-w-[170px] max-w-[260px] px-3 py-1.5 rounded-xl bg-black/35 border border-white/[0.1] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                    />
+                    <button
+                      type="button"
+                      disabled={!eqPresetName.trim()}
+                      onClick={handleSaveCustomEqPreset}
+                      className="px-3.5 py-1.5 rounded-xl bg-white/[0.1] hover:bg-white/[0.16] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+                    >
+                      {isRu ? "Сохранить пресет" : "Save Preset"}
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-5 gap-2">
@@ -2061,7 +2145,15 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="relative w-14 h-14 rounded-xl bg-black/45 border border-white/[0.1] flex items-center justify-center shrink-0 overflow-hidden">
-                          <AwaseLogo size={28} />
+                          {preferences.rpcCustomImage?.trim().match(/^https?:\/\//i) ? (
+                            <img
+                              src={preferences.rpcCustomImage.trim()}
+                              alt=""
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <AwaseLogo size={28} />
+                          )}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-semibold text-white truncate">
@@ -2232,6 +2324,53 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                           </button>
                         );
                       })}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-medium text-slate-200">
+                        {isRu
+                          ? "Своя картинка для всех треков (URL)"
+                          : "Custom Cover for All Tracks (URL)"}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={preferences.rpcCustomImage ?? ""}
+                          maxLength={500}
+                          onChange={(e) =>
+                            onUpdatePreferences({
+                              ...preferences,
+                              rpcCustomImage: e.target.value,
+                            })
+                          }
+                          placeholder={
+                            isRu
+                              ? "https://... (PNG, JPG или GIF)"
+                              : "https://... (PNG, JPG, or GIF)"
+                          }
+                          className="flex-1 px-3 py-2 rounded-xl bg-black/35 border border-white/[0.1] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                        />
+                        {preferences.rpcCustomImage?.trim() && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdatePreferences({
+                                ...preferences,
+                                rpcCustomImage: "",
+                              })
+                            }
+                            aria-label={isRu ? "Очистить картинку" : "Clear custom image"}
+                            className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[10.5px] text-slate-400 leading-snug">
+                        {isRu
+                          ? "Если указать прямую https-ссылку, Discord будет всегда показывать эту обложку независимо от трека."
+                          : "When set to a direct https image link, Discord will always show this cover regardless of the playing track."}
+                      </p>
                     </div>
 
                     {preferences.rpcShowIdle === true && (
@@ -2664,6 +2803,105 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   </SettingRow>
                 </div>
               </div>
+
+              <div className="awase-card rounded-2xl p-5 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display font-semibold text-base text-white">
+                      {isRu ? "Горячие клавиши" : "Keyboard shortcuts"}
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {isRu
+                        ? "По умолчанию работают только безопасные клавиши. Глобальный режим включает управление даже в играх."
+                        : "Only safe defaults are active initially. Enable global mode to control playback while in games."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePreferences({
+                        ...preferences,
+                        keybinds: { ...DEFAULT_KEYBINDS },
+                      })
+                    }
+                    className="px-3 py-1.5 rounded-xl text-xs font-medium bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {isRu ? "Сбросить" : "Reset"}
+                  </button>
+                </div>
+
+                <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
+                  <SettingRow
+                    label={isRu ? "Глобальные бинды (в играх)" : "Global hotkeys (in games)"}
+                    desc={
+                      isRu
+                        ? "По умолчанию выключено — включите, если нужно управлять без alt-tab"
+                        : "Off by default — enable to control playback without alt-tabbing"
+                    }
+                  >
+                    <SettingSwitch
+                      checked={Boolean(preferences.globalKeybindsEnabled)}
+                      onToggle={() =>
+                        onUpdatePreferences({
+                          ...preferences,
+                          globalKeybindsEnabled: !preferences.globalKeybindsEnabled,
+                        })
+                      }
+                    />
+                  </SettingRow>
+
+                  {keybindItems.map((item) => {
+                    const active = capturingBind === item.key;
+                    const value = keybinds[item.key] ?? "";
+                    return (
+                      <SettingRow key={item.key} label={isRu ? item.ru : item.en}>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setCapturingBind(active ? null : item.key)}
+                            className="min-w-[126px] px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer border text-center"
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: "rgba(var(--awase-accent-rgb), 0.16)",
+                                    borderColor: "rgba(var(--awase-accent-rgb), 0.55)",
+                                    color: "#fff",
+                                    boxShadow: "0 0 14px rgba(var(--awase-accent-rgb), 0.22)",
+                                  }
+                                : {
+                                    backgroundColor: "rgba(255, 255, 255, 0.04)",
+                                    borderColor: "rgba(255, 255, 255, 0.09)",
+                                    color: "rgba(255, 255, 255, 0.82)",
+                                  }
+                            }
+                          >
+                            {active
+                              ? isRu
+                                ? "Нажмите клавишу…"
+                                : "Press key…"
+                              : formatBindLabel(value)}
+                          </button>
+                          {value && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdatePreferences({
+                                  ...preferences,
+                                  keybinds: { ...keybinds, [item.key]: "" },
+                                })
+                              }
+                              aria-label={isRu ? "Очистить бинд" : "Clear binding"}
+                              className="w-7 h-7 rounded-xl text-slate-500 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      </SettingRow>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
       </div>
@@ -2675,7 +2913,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300 tabular-nums">
-                v{updateInfo?.currentVersion ?? "0.5.6"}
+                v{updateInfo?.currentVersion ?? "0.5.7"}
               </span>
               {updateInfo && (
                 <span
@@ -2697,7 +2935,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
               {isRu ? "Разработчик: " : "Made by "}
               <span className="text-white font-medium">Mono no Aware</span>
             </div>
-            {updateErr && <div className="text-[11px] text-rose-300 mt-0.5">{updateErr}</div>}
           </div>
         </div>
 
@@ -2717,17 +2954,13 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
           )}
           <button
             type="button"
-            disabled={updateBusy}
-            onClick={handleCheckUpdates}
-            className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+            onClick={() => onOpenExternalUrl("https://discord.gg/QZnG8R6ncR")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#5865F2]/20 hover:bg-[#5865F2]/30 border border-[#5865F2]/40 text-xs font-medium text-[#d7dcff] transition-all active:scale-95 cursor-pointer"
           >
-            {updateBusy
-              ? isRu
-                ? "Проверка..."
-                : "Checking..."
-              : isRu
-                ? "Обновления"
-                : "Check Updates"}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+            </svg>
+            <span>Discord</span>
           </button>
           <button
             type="button"

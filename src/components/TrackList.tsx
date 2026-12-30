@@ -186,7 +186,7 @@ export const TrackList: React.FC<TrackListProps> = ({
 
   return (
     <div ref={listRef} className="awase-card rounded-2xl overflow-visible">
-      <div className="grid grid-cols-[44px_minmax(220px,1.15fr)_minmax(160px,1fr)_176px_64px] items-center px-4 py-2.5 border-b border-white/[0.07] text-xs font-medium text-slate-400">
+      <div className="grid grid-cols-[44px_minmax(220px,1.15fr)_minmax(160px,1fr)_196px_64px] items-center px-4 py-2.5 border-b border-white/[0.07] text-xs font-medium text-slate-400">
         <button
           type="button"
           onClick={() => onChangeSort?.("added")}
@@ -240,7 +240,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                 }
               }}
               style={{ height: ROW_H }}
-              className={`awase-track-row group grid grid-cols-[44px_minmax(220px,1.15fr)_minmax(160px,1fr)_176px_64px] items-center px-4 text-xs transition-colors duration-150 last:rounded-b-2xl cursor-pointer ${
+              className={`awase-track-row group grid grid-cols-[44px_minmax(220px,1.15fr)_minmax(160px,1fr)_196px_64px] items-center px-4 text-xs transition-colors duration-150 last:rounded-b-2xl cursor-pointer ${
                 isSelected
                   ? "bg-cyanpulse/12"
                   : active
@@ -356,7 +356,7 @@ export const TrackList: React.FC<TrackListProps> = ({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
-                className="flex items-center justify-end gap-1 w-[172px] pr-2"
+                className="flex items-center justify-center gap-1 w-[196px]"
               >
                 <button
                   type="button"

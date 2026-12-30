@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { AppLanguage, EqualizerState } from "../types";
 import { TRANSLATIONS } from "../lib/i18n";
 import { IconEqualizer, IconWinClose } from "./AwaseIcons";
@@ -90,6 +90,61 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [dragBand, setDragBand] = useState<number | null>(null);
   const [hoverBand, setHoverBand] = useState<number | null>(null);
+  const [customPresets, setCustomPresets] = useState<
+    Array<{ id: string; name: string; bands: [number, number, number, number, number] }>
+  >(() => {
+    try {
+      const raw = localStorage.getItem("awase_custom_eq_presets_v1");
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [presetDraft, setPresetDraft] = useState("");
+
+  useEffect(() => {
+    const sync = () => {
+      try {
+        const raw = localStorage.getItem("awase_custom_eq_presets_v1");
+        const parsed = raw ? JSON.parse(raw) : [];
+        setCustomPresets(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        setCustomPresets([]);
+      }
+    };
+    window.addEventListener("awase:eq-presets-changed", sync);
+    return () => window.removeEventListener("awase:eq-presets-changed", sync);
+  }, []);
+
+  const saveCustomPreset = () => {
+    const clean = presetDraft.trim().slice(0, 24);
+    if (!clean) return;
+    const next = [
+      ...customPresets.filter((p) => p.name.toLowerCase() !== clean.toLowerCase()),
+      {
+        id: `${Date.now()}`,
+        name: clean,
+        bands: [...eqState.bands] as [number, number, number, number, number],
+      },
+    ].slice(0, 12);
+    setCustomPresets(next);
+    setPresetDraft("");
+    try {
+      localStorage.setItem("awase_custom_eq_presets_v1", JSON.stringify(next));
+    } catch {}
+    window.dispatchEvent(new Event("awase:eq-presets-changed"));
+  };
+
+  const deleteCustomPreset = (id: string) => {
+    const next = customPresets.filter((p) => p.id !== id);
+    setCustomPresets(next);
+    try {
+      localStorage.setItem("awase_custom_eq_presets_v1", JSON.stringify(next));
+    } catch {}
+    window.dispatchEvent(new Event("awase:eq-presets-changed"));
+  };
 
   const svgW = 316;
   const svgH = 128;
@@ -98,7 +153,11 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
   const pts = buildEqPoints(eqState.bands, svgW, svgH, padX, padY);
   const curveD = buildSmoothPath(pts);
 
-  const activePreset = EQ_PRESETS.find((p) => isPresetActive(eqState.bands, p.bands))?.name ?? "Custom";
+  const activeCustomPreset = customPresets.find((p) => isPresetActive(eqState.bands, p.bands));
+  const activePreset =
+    EQ_PRESETS.find((p) => isPresetActive(eqState.bands, p.bands))?.name ??
+    activeCustomPreset?.name ??
+    "Custom";
 
   const updateBand = (idx: number, val: number) => {
     const next = [...eqState.bands] as [number, number, number, number, number];
@@ -387,6 +446,59 @@ export const EqualizerPopover: React.FC<EqualizerPopoverProps> = ({
                 </button>
               );
             })}
+            {customPresets.map((p) => {
+              const active = isPresetActive(eqState.bands, p.bands) && eqState.enabled;
+              return (
+                <span
+                  key={p.id}
+                  className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[10.5px] font-medium border transition-all duration-150 ${
+                    active
+                      ? "bg-white text-[#050507] border-white shadow-sm"
+                      : "bg-white/[0.06] hover:bg-white/[0.11] border-white/[0.14] text-white/80 hover:text-white"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onUpdate({ enabled: true, bands: p.bands })}
+                    className="cursor-pointer py-0.5"
+                  >
+                    {p.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteCustomPreset(p.id)}
+                    aria-label={isRu ? "Удалить пресет" : "Delete preset"}
+                    className={`w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[11px] leading-none cursor-pointer ${
+                      active ? "hover:bg-black/15 text-[#050507]/70" : "hover:bg-white/15 text-white/50 hover:text-rose-300"
+                    }`}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={presetDraft}
+              maxLength={24}
+              onChange={(e) => setPresetDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveCustomPreset();
+              }}
+              placeholder={isRu ? "Сохранить кривую как..." : "Save curve as..."}
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/[0.09] text-[11px] text-white placeholder:text-white/35 focus:outline-none focus:border-white/25"
+            />
+            <button
+              type="button"
+              disabled={!presetDraft.trim()}
+              onClick={saveCustomPreset}
+              className="px-2.5 py-1.5 rounded-xl bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-[11px] font-medium text-white transition-all active:scale-95 disabled:opacity-35 cursor-pointer shrink-0"
+            >
+              {isRu ? "Сохранить" : "Save"}
+            </button>
           </div>
         </div>
 

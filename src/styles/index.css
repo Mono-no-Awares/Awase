@@ -459,3 +459,37 @@ html[data-theme="anime"] .awase-hero-scrim {
     transform: translateX(340%);
   }
 }
+
+@keyframes awase67Fly {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.35) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(calc(-50% + var(--dx) * 0.14), calc(-50% + var(--dy) * 0.14), 0) scale(1.12) rotate(calc(var(--rot) * 0.25));
+  }
+  70% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--dx)), calc(-50% + var(--dy)), 0) scale(var(--sc, 0.85)) rotate(var(--rot));
+  }
+}
+
+.awase-67-particle {
+  will-change: transform, opacity;
+  animation: awase67Fly var(--dur, 1.5s) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) both;
+}
+
+@keyframes awaseTwinkle {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}

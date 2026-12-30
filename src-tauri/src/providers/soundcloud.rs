@@ -500,7 +500,7 @@ pub async fn sync_likes(
         base_url, active_cid
     ));
 
-    for _page in 0..25 {
+    for _page in 0..500 {
         let Some(mut page_url) = next_url.take() else {
             break;
         };
@@ -1359,87 +1359,6 @@ fn looks_like_audio(bytes: &[u8]) -> bool {
         return true;
     }
     false
-}
-
-pub async fn resolve_progressive_url(
-    client: &Client,
-    client_id: &str,
-    track_id: &str,
-) -> Result<(String, bool), String> {
-    let client = &crate::providers::bypass_client(client);
-    let mut active_cid = client_id.to_string();
-    let track_url = format!("{}/tracks/{}", SC_API, track_id);
-    let mut resp = client
-        .get(&track_url)
-        .query(&[("client_id", active_cid.as_str())])
-        .timeout(Duration::from_secs(6))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
-        if let Ok(fresh_cid) = resolve_client_id(client, None).await {
-            active_cid = fresh_cid;
-            resp = client
-                .get(&track_url)
-                .query(&[("client_id", active_cid.as_str())])
-                .timeout(Duration::from_secs(6))
-                .send()
-                .await
-                .map_err(|e| e.to_string())?;
-        }
-    }
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
-    }
-    let json: Value = resp.json().await.map_err(|e| e.to_string())?;
-    if json.get("policy").and_then(|v| v.as_str()) == Some("BLOCK") {
-        return Err("[SC_UNAVAILABLE] Track unavailable".to_string());
-    }
-    let track_auth = json
-        .get("track_authorization")
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
-    let transcodings = json
-        .get("media")
-        .and_then(|m| m.get("transcodings"))
-        .and_then(|t| t.as_array())
-        .ok_or_else(|| "NO_PROGRESSIVE".to_string())?;
-    let prog = transcodings
-        .iter()
-        .find(|t| {
-            t.get("format")
-                .and_then(|f| f.get("protocol"))
-                .and_then(|p| p.as_str())
-                == Some("progressive")
-        })
-        .ok_or_else(|| "NO_PROGRESSIVE".to_string())?;
-    let stream_api = prog
-        .get("url")
-        .and_then(|u| u.as_str())
-        .ok_or_else(|| "NO_PROGRESSIVE".to_string())?;
-    let mut params = vec![("client_id", active_cid.as_str())];
-    if let Some(ref auth) = track_auth {
-        params.push(("track_authorization", auth.as_str()));
-    }
-    let s_resp = client
-        .get(stream_api)
-        .query(&params)
-        .timeout(Duration::from_secs(6))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !s_resp.status().is_success() {
-        return Err(format!("Stream HTTP {}", s_resp.status()));
-    }
-    let resolved: Value = s_resp.json().await.map_err(|e| e.to_string())?;
-    let final_url = resolved
-        .get("url")
-        .and_then(|u| u.as_str())
-        .ok_or_else(|| "NO_PROGRESSIVE".to_string())?
-        .to_string();
-    let mode = RU_BYPASS_MODE.load(Ordering::Relaxed);
-    let use_small = mode == 1 || (mode == 0 && is_host_throttled(&final_url));
-    Ok((final_url, use_small))
 }
 
 pub async fn resolve_and_download(

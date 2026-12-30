@@ -310,6 +310,18 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                               <span>aura monster</span>
                             </span>
                           )}
+                          {p.badges?.includes("recruiter") && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-transparent border border-blue-400/55 text-[9.5px] font-semibold text-blue-300 shrink-0">
+                              <span className="text-[10.5px] leading-none">ぞ</span>
+                              <span>Recruiter</span>
+                            </span>
+                          )}
+                          {p.badges?.includes("ny_2027") && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-transparent border border-sky-200/55 text-[9.5px] font-semibold text-sky-100 shrink-0">
+                              <span>❄</span>
+                              <span>NY &apos;27</span>
+                            </span>
+                          )}
                           {p.badges?.includes("og") && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-transparent border border-amber-300/55 text-[9.5px] font-bold text-amber-200 shrink-0">
                               <svg

@@ -52,7 +52,6 @@ interface PlayerDockProps {
   onCycleRepeat: () => void;
   onToggleLike: (trackId: string) => void;
   onStartWave?: (track: Track) => void;
-  onRepostSoundCloud?: (track: Track) => void;
   onToggleQueue: () => void;
   onToggleEq: () => void;
   onToggleLyrics: () => void;
@@ -85,7 +84,6 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
   onCycleRepeat,
   onToggleLike,
   onStartWave,
-  onRepostSoundCloud,
   onToggleQueue,
   onToggleEq,
   onToggleLyrics,
@@ -237,32 +235,19 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
               <button
                 type="button"
                 onClick={() => onStartWave(currentTrack)}
-                aria-label={language === "ru" ? "Волна по треку" : "Start track wave"}
-                className="p-2 rounded-full shrink-0 transition-all active:scale-95 cursor-pointer text-slate-300 hover:text-cyanpulse hover:bg-white/[0.08]"
+                aria-label={language === "ru" ? "Волна по этому треку" : "Start wave from this track"}
+                className="inline-flex items-center gap-1.5 h-8 px-2 rounded-full shrink-0 transition-all active:scale-95 cursor-pointer text-slate-300 hover:text-white hover:bg-white/[0.08]"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 opacity-85">
                   <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
                   <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
                   <circle cx="12" cy="12" r="2" />
                   <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
                   <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
                 </svg>
-              </button>
-            )}
-
-            {currentTrack.source === "soundcloud" && onRepostSoundCloud && (
-              <button
-                type="button"
-                onClick={() => onRepostSoundCloud(currentTrack)}
-                aria-label={language === "ru" ? "Репост в SoundCloud" : "Repost on SoundCloud"}
-                className="p-2 rounded-full shrink-0 transition-all active:scale-95 cursor-pointer text-slate-300 hover:text-[#ff5500] hover:bg-[#ff5500]/10"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m17 2 4 4-4 4" />
-                  <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
-                  <path d="m7 22-4-4 4-4" />
-                  <path d="M21 13v1a4 4 0 0 1-4 4H3" />
-                </svg>
+                <span className="text-[11px] font-medium whitespace-nowrap">
+                  {language === "ru" ? "Похожие" : "Wave"}
+                </span>
               </button>
             )}
           </div>

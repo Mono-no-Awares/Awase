@@ -5,14 +5,18 @@ use serde::Serialize;
 const MUSIC_DOMAINS: &[&str] = &[
     "soundcloud.com",
     "www.soundcloud.com",
+    "m.soundcloud.com",
+    "api.soundcloud.com",
     "api-v2.soundcloud.com",
     "api-auth.soundcloud.com",
     "sndcdn.com",
+    "i1.sndcdn.com",
     "a-v2.sndcdn.com",
     "cf-media.sndcdn.com",
     "cf-hls-media.sndcdn.com",
     "cf-hls-opus-media.sndcdn.com",
     "cloudfront.net",
+    "playback.media-streaming.soundcloud.cloud",
 ];
 
 static MANAGED_PID: AtomicU32 = AtomicU32::new(0);
@@ -237,13 +241,23 @@ pub fn find_winws_binary(dir: &Path) -> Option<(PathBuf, bool)> {
     None
 }
 
-fn user_list_path(dir: &Path) -> PathBuf {
-    dir.join("lists").join("list-general-user.txt")
+fn list_paths(dir: &Path) -> Vec<PathBuf> {
+    let lists_dir = dir.join("lists");
+    let user_list = lists_dir.join("list-general-user.txt");
+    let general_list = lists_dir.join("list-general.txt");
+    if general_list.is_file() && user_list.is_file() {
+        vec![user_list, general_list]
+    } else if user_list.is_file() {
+        vec![user_list]
+    } else if general_list.is_file() {
+        vec![general_list]
+    } else {
+        vec![user_list]
+    }
 }
 
-pub fn are_domains_injected(dir: &Path) -> bool {
-    let p = user_list_path(dir);
-    let Ok(raw) = std::fs::read_to_string(p) else {
+fn file_has_core_domains(path: &Path) -> bool {
+    let Ok(raw) = std::fs::read_to_string(path) else {
         return false;
     };
     let lines: std::collections::HashSet<String> = raw
@@ -256,12 +270,15 @@ pub fn are_domains_injected(dir: &Path) -> bool {
         .all(|d| lines.contains(*d))
 }
 
-pub fn inject_music_domains(dir: &Path) -> Result<usize, String> {
-    let p = user_list_path(dir);
-    if let Some(parent) = p.parent() {
+pub fn are_domains_injected(dir: &Path) -> bool {
+    list_paths(dir).iter().any(|p| file_has_core_domains(p))
+}
+
+fn inject_into_file(path: &Path) -> Result<usize, String> {
+    if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let existing_raw = std::fs::read_to_string(&p).unwrap_or_default();
+    let existing_raw = std::fs::read_to_string(path).unwrap_or_default();
     let mut existing: std::collections::HashSet<String> = existing_raw
         .lines()
         .map(|l| l.trim().to_ascii_lowercase())
@@ -286,8 +303,16 @@ pub fn inject_music_domains(dir: &Path) -> Result<usize, String> {
         out.push_str(d);
         out.push_str("\r\n");
     }
-    std::fs::write(&p, out).map_err(|e| e.to_string())?;
+    std::fs::write(path, out).map_err(|e| e.to_string())?;
     Ok(to_add.len())
+}
+
+pub fn inject_music_domains(dir: &Path) -> Result<usize, String> {
+    let mut added = 0usize;
+    for path in list_paths(dir) {
+        added += inject_into_file(&path)?;
+    }
+    Ok(added)
 }
 
 pub fn get_status(configured_dir: Option<&str>) -> ZapretStatus {

@@ -253,6 +253,16 @@ pub fn run() {
                 .unwrap_or_else(|_| std::env::temp_dir().join("awase"));
             let db_path = data_dir.join("awase.db");
             let cache_dir = data_dir.join("cache");
+            {
+                let prune_dir = cache_dir.clone();
+                std::thread::spawn(move || {
+                    providers::prune_cache_if_needed(
+                        &prune_dir,
+                        2_500 * 1024 * 1024,
+                        2_000 * 1024 * 1024,
+                    );
+                });
+            }
             let db = Arc::new(Database::open(db_path).expect("failed to initialize awase db"));
             let initial_eq = db.get_equalizer().unwrap_or_default();
             let initial_vol = db

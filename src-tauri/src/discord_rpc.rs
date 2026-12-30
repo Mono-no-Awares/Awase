@@ -50,6 +50,8 @@ pub struct DiscordPresencePayload {
     pub rpc_show_source: bool,
     #[serde(default)]
     pub rpc_idle_text: String,
+    #[serde(default)]
+    pub rpc_custom_image: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -192,31 +194,38 @@ fn pretty_source(src: &str) -> &'static str {
     }
 }
 
-fn track_external_url(source: &str, external_id: Option<&str>) -> Option<String> {
-    let ext = external_id?.trim();
-    if ext.is_empty() {
-        return None;
+fn url_encode_query(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 2);
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else if b == b' ' {
+            out.push_str("%20");
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
     }
-    if ext.starts_with("https://") {
-        return Some(ext.to_string());
-    }
-    match source {
-        "spotify" => Some(format!("https://open.spotify.com/track/{}", ext)),
-        "yandex" => Some(format!("https://music.yandex.ru/track/{}", ext)),
-        _ => None,
-    }
+    out
 }
 
-fn build_buttons(source: &str, external_id: Option<&str>) -> Value {
-    if let Some(url) = track_external_url(source, external_id) {
-        let label = match source {
-            "spotify" => "Listen on Spotify",
-            "yandex" => "Open in Yandex",
-            _ => "Open Track",
-        };
+fn build_buttons(
+    source: &str,
+    _external_id: Option<&str>,
+    title: Option<&str>,
+    artist: Option<&str>,
+) -> Value {
+    let t_clean = title.map(str::trim).unwrap_or("");
+    let a_clean = artist.map(str::trim).unwrap_or("");
+    if !t_clean.is_empty() {
+        let url = format!(
+            "https://awase.duckdns.org/t?s={}&a={}&t={}",
+            url_encode_query(source),
+            url_encode_query(a_clean),
+            url_encode_query(t_clean)
+        );
         json!([
-            { "label": label, "url": url },
-            { "label": "Awase Player", "url": "https://github.com/Mono-no-Awares/Awase/releases" }
+            { "label": "Open in Awase", "url": url },
+            { "label": "Download Awase", "url": "https://github.com/Mono-no-Awares/Awase/releases" }
         ])
     } else {
         json!([
@@ -278,12 +287,25 @@ pub fn update_presence(opts: DiscordPresencePayload) {
                 _ => "Chilling on Awase Stage".to_string(),
             }
         };
+        let idle_img = opts
+            .rpc_custom_image
+            .as_deref()
+            .map(|u| {
+                let trimmed = u.trim();
+                if let Some(rest) = trimmed.strip_prefix("http://") {
+                    format!("https://{}", rest)
+                } else {
+                    trimmed.to_string()
+                }
+            })
+            .filter(|u| u.starts_with("https://") && u.len() < 512)
+            .unwrap_or_else(|| AWASE_ICON_URL.to_string());
         json!({
             "type": 2,
             "details": idle_detail,
             "state": "Idle · Awase Player",
             "assets": {
-                "large_image": AWASE_ICON_URL,
+                "large_image": idle_img,
                 "large_text": format!("Awase v{}", env!("CARGO_PKG_VERSION"))
             }
         })
@@ -415,6 +437,8 @@ pub fn update_presence(opts: DiscordPresencePayload) {
         activity["buttons"] = build_buttons(
             &opts.source,
             if has_track { opts.external_id.as_deref() } else { None },
+            if has_track { opts.title.as_deref() } else { None },
+            if has_track { opts.artist.as_deref() } else { None },
         );
     }
 

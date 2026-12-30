@@ -170,6 +170,7 @@ export const api = {
     rpcShowTimestamps?: boolean;
     rpcShowSource?: boolean;
     rpcIdleText?: string;
+    rpcCustomImage?: string | null;
   }) => invoke<void>("update_discord_presence", { payload }),
   exportUserBackup: (filePath: string) => invoke<void>("export_user_backup", { filePath }),
   importUserBackup: (filePath: string) => invoke<string | null>("import_user_backup", { filePath }),

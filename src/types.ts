@@ -139,6 +139,8 @@ export interface AppPreferences {
   rpcShowTimestamps?: boolean;
   rpcShowSource?: boolean;
   rpcIdleText?: string;
+  rpcCustomImage?: string;
+  winterMode?: boolean;
   keybinds?: Partial<KeybindsConfig>;
   globalKeybindsEnabled?: boolean;
 }

@@ -712,13 +712,14 @@ pub fn set_mini_player_mode(
         if is_max {
             let _ = win.unmaximize();
         }
-        let _ = win.set_min_size(Some(tauri::LogicalSize::new(320.0, 68.0)));
-        let _ = win.set_size(tauri::LogicalSize::new(404.0, 78.0));
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(420.0, 116.0)));
+        let _ = win.set_max_size(Some(tauri::LogicalSize::new(420.0, 116.0)));
+        let _ = win.set_size(tauri::LogicalSize::new(420.0, 116.0));
         if let Ok(Some(mon)) = win.current_monitor() {
             let scale = mon.scale_factor();
             let mon_pos = mon.position();
             let mon_size = mon.size();
-            let island_w = (404.0 * scale) as i32;
+            let island_w = (420.0 * scale) as i32;
             let x = mon_pos.x + ((mon_size.width as i32 - island_w) / 2).max(0);
             let y = mon_pos.y + (14.0 * scale) as i32;
             let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
@@ -730,9 +731,10 @@ pub fn set_mini_player_mode(
         set_window_noactivate(&win, false);
         let _ = win.set_ignore_cursor_events(false);
         let _ = win.set_always_on_top(false);
-        let _ = win.set_min_size(Some(tauri::LogicalSize::new(960.0, 620.0)));
+        let _ = win.set_max_size(None::<tauri::LogicalSize<f64>>);
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(1120.0, 680.0)));
         if let Some((x, y, w, h, was_max)) = state.saved_window_rect.lock().take() {
-            let _ = win.set_size(tauri::PhysicalSize::new(w.max(960), h.max(620)));
+            let _ = win.set_size(tauri::PhysicalSize::new(w.max(1120), h.max(680)));
             let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
             if was_max {
                 let _ = win.maximize();
@@ -757,7 +759,7 @@ pub fn set_mini_player_dock(
         .ok_or_else(|| "Main window not found".to_string())?;
     if docked {
         let _ = win.set_min_size(Some(tauri::LogicalSize::new(180.0, 22.0)));
-        let (w_log, h_log) = if expanded { (404.0, 78.0) } else { (260.0, 26.0) };
+        let (w_log, h_log) = if expanded { (420.0, 116.0) } else { (260.0, 26.0) };
         let _ = win.set_size(tauri::LogicalSize::new(w_log, h_log));
         if let Ok(Some(mon)) = win.current_monitor() {
             let scale = mon.scale_factor();
@@ -770,13 +772,13 @@ pub fn set_mini_player_dock(
         }
         let _ = win.set_always_on_top(true);
     } else {
-        let _ = win.set_min_size(Some(tauri::LogicalSize::new(320.0, 68.0)));
-        let _ = win.set_size(tauri::LogicalSize::new(404.0, 78.0));
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(360.0, 108.0)));
+        let _ = win.set_size(tauri::LogicalSize::new(420.0, 116.0));
         if let Ok(Some(mon)) = win.current_monitor() {
             let scale = mon.scale_factor();
             let mon_pos = mon.position();
             let mon_size = mon.size();
-            let w_phys = (404.0 * scale) as i32;
+            let w_phys = (420.0 * scale) as i32;
             let x = mon_pos.x + ((mon_size.width as i32 - w_phys) / 2).max(0);
             let y = mon_pos.y + (14.0 * scale) as i32;
             let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
@@ -846,7 +848,8 @@ pub fn set_mini_player_gaming_mode(
 
     if enabled {
         set_window_noactivate(&win, true);
-        let _ = win.set_min_size(Some(tauri::LogicalSize::new(260.0, 52.0)));
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(304.0, 58.0)));
+        let _ = win.set_max_size(Some(tauri::LogicalSize::new(304.0, 58.0)));
         let _ = win.set_size(tauri::LogicalSize::new(304.0, 58.0));
         if let Ok(Some(mon)) = win.current_monitor() {
             let scale = mon.scale_factor();
@@ -879,13 +882,14 @@ pub fn set_mini_player_gaming_mode(
     } else {
         let _ = win.set_ignore_cursor_events(false);
         set_window_noactivate(&win, false);
-        let _ = win.set_min_size(Some(tauri::LogicalSize::new(320.0, 68.0)));
-        let _ = win.set_size(tauri::LogicalSize::new(404.0, 78.0));
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(420.0, 116.0)));
+        let _ = win.set_max_size(Some(tauri::LogicalSize::new(420.0, 116.0)));
+        let _ = win.set_size(tauri::LogicalSize::new(420.0, 116.0));
         if let Ok(Some(mon)) = win.current_monitor() {
             let scale = mon.scale_factor();
             let mon_pos = mon.position();
             let mon_size = mon.size();
-            let w_phys = (404.0 * scale) as i32;
+            let w_phys = (420.0 * scale) as i32;
             let x = mon_pos.x + ((mon_size.width as i32 - w_phys) / 2).max(0);
             let y = mon_pos.y + (14.0 * scale) as i32;
             let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
@@ -951,6 +955,9 @@ pub fn set_mini_player_size(app: AppHandle, width: f64, height: f64) -> Result<(
     if let Some(win) = app.get_webview_window("main") {
         let w = width.max(240.0);
         let h = height.max(52.0);
+        let _ = win.set_max_size(None::<tauri::LogicalSize<f64>>);
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(w, h)));
+        let _ = win.set_max_size(Some(tauri::LogicalSize::new(w, h)));
         let _ = win.set_size(tauri::LogicalSize::new(w, h));
         if let (Ok(pos), Ok(Some(mon))) = (win.outer_position(), win.current_monitor()) {
             let scale = mon.scale_factor();
@@ -1806,11 +1813,34 @@ pub async fn get_artist_tracks(
 
     let (sc_res, ym_res, vk_res, yt_res) = tokio::join!(sc_fut, ym_fut, vk_fut, yt_fut);
 
-    let matches_artist = |t: &Track| -> bool {
-        t.artist
+    let normalize_artist_parts = |raw: &str| -> Vec<String> {
+        let cleaned = raw
             .to_lowercase()
-            .split(&[',', '&', '/'][..])
-            .any(|part| part.trim() == target_lower || part.trim().contains(&target_lower))
+            .replace(" feat. ", ",")
+            .replace(" feat ", ",")
+            .replace(" ft. ", ",")
+            .replace(" ft ", ",")
+            .replace(" x ", ",")
+            .replace(" × ", ",")
+            .replace("(", ",")
+            .replace(")", ",");
+        cleaned
+            .split(&[',', '&', '/', ';'][..])
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect()
+    };
+
+    let target_parts = normalize_artist_parts(&clean_artist);
+    let matches_artist = |t: &Track| -> bool {
+        let parts = normalize_artist_parts(&t.artist);
+        if parts.iter().any(|p| p == &target_lower) {
+            return true;
+        }
+        if target_parts.len() > 1 {
+            return target_parts.iter().any(|tp| parts.iter().any(|p| p == tp));
+        }
+        false
     };
 
     let mut out: Vec<Track> = Vec::new();
@@ -3819,7 +3849,37 @@ pub async fn check_for_updates(state: State<'_, AppState>) -> Result<UpdateCheck
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(format!("GitHub API HTTP {}", resp.status()));
+        let status = resp.status();
+        if status.as_u16() == 403 || status.as_u16() == 429 {
+            let fallback_resp = state
+                .http
+                .get("https://github.com/Mono-no-Awares/Awase/releases/latest")
+                .header("User-Agent", concat!("Awase/", env!("CARGO_PKG_VERSION")))
+                .send()
+                .await
+                .map_err(|_| format!("GitHub API HTTP {}", status))?;
+            let final_url = fallback_resp.url().to_string();
+            if let Some(tag) = final_url.rsplit("/tag/").next().filter(|t| !t.is_empty() && *t != final_url) {
+                let clean_tag = tag.split(&['?', '#'][..]).next().unwrap_or(tag).to_string();
+                let ver_no_v = clean_tag.trim_start_matches('v').to_string();
+                let has_update = parse_ver_tuple(&clean_tag) > parse_ver_tuple(&current_version);
+                return Ok(UpdateCheckResult {
+                    current_version,
+                    latest_version: clean_tag.clone(),
+                    has_update,
+                    release_url: format!("https://github.com/Mono-no-Awares/Awase/releases/tag/{}", clean_tag),
+                    release_name: format!("Awase {}", clean_tag),
+                    release_notes: String::new(),
+                    installer_url: Some(format!(
+                        "https://github.com/Mono-no-Awares/Awase/releases/download/{}/Awase_{}_x64-setup.exe",
+                        clean_tag, ver_no_v
+                    )),
+                    installer_name: Some(format!("Awase_{}_x64-setup.exe", ver_no_v)),
+                    installer_size: 0,
+                });
+            }
+        }
+        return Err(format!("GitHub API HTTP {}", status));
     }
     let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
     let latest_version = json
@@ -4246,8 +4306,25 @@ pub async fn connect_vk_token(
     if !tracks.is_empty() {
         state.db.upsert_tracks(&tracks)?;
     }
-    for pl in playlists {
+    for mut pl in playlists {
+        let pl_tracks = vk::fetch_playlist_tracks(&state.http, &clean, &pl.id)
+            .await
+            .unwrap_or_default();
+        if !pl_tracks.is_empty() {
+            pl.track_count = pl_tracks.len();
+            if pl.preview_covers.is_empty() {
+                pl.preview_covers = pl_tracks
+                    .iter()
+                    .filter_map(|t| t.cover_url.clone())
+                    .take(4)
+                    .collect();
+            }
+        }
         state.db.upsert_playlist(&pl)?;
+        for t in &pl_tracks {
+            let _ = state.db.add_track_to_playlist(&pl.id, t);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(160)).await;
     }
     Ok(SourceStatus {
         source: SourceKind::Vk,
@@ -4549,8 +4626,25 @@ pub async fn sync_vk_library(state: State<'_, AppState>) -> Result<usize, String
     if !tracks.is_empty() {
         state.db.upsert_tracks(&tracks)?;
     }
-    for pl in playlists {
+    for mut pl in playlists {
+        let pl_tracks = vk::fetch_playlist_tracks(&state.http, &token, &pl.id)
+            .await
+            .unwrap_or_default();
+        if !pl_tracks.is_empty() {
+            pl.track_count = pl_tracks.len();
+            if pl.preview_covers.is_empty() {
+                pl.preview_covers = pl_tracks
+                    .iter()
+                    .filter_map(|t| t.cover_url.clone())
+                    .take(4)
+                    .collect();
+            }
+        }
         state.db.upsert_playlist(&pl)?;
+        for t in &pl_tracks {
+            let _ = state.db.add_track_to_playlist(&pl.id, t);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(160)).await;
     }
     Ok(count)
 }

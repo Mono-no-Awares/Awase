@@ -2913,7 +2913,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300 tabular-nums">
-                v{updateInfo?.currentVersion ?? "0.5.7"}
+                v{updateInfo?.currentVersion ?? "0.5.8"}
               </span>
               {updateInfo && (
                 <span

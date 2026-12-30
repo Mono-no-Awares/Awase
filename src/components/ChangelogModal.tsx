@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Новогоднее дополнение для всех тем",
-    desc: "Поверх любой темы теперь включён лёгкий снегопад и мягкая гирлянда вверху окна — создаёт праздничную атмосферу, не мешает интерфейсу и при желании отключается в «Темы и вид».",
+    title: "Резкое снижение нагрузки на GPU и CPU",
+    desc: "Полностью переработан фон в теме Aura, снежинки и визуализаторы — размытие обложки больше не пересчитывается по всему экрану каждый кадр, а отрисовка избавилась от тяжёлых теней и лишних перерисовок интерфейса.",
   },
   {
-    title: "Полный импорт VK, SoundCloud и Spotify",
-    desc: "Сняты ограничения на загрузку больших медиатек (до 50 000 треков). Исправлена загрузка треков и обложек внутри плейлистов VK Музыки.",
+    title: "Тихий режим в свёрнутом окне и на фоне",
+    desc: "Когда Awase свёрнут, скрыт в трей или просто находится за другим окном, все анимации, снежинки, шейдеры и частые опросы полностью останавливаются, а память автоматически освобождается.",
   },
   {
-    title: "Discord RPC и обновления без ошибок",
-    desc: "Добавлена своя обложка для всех треков в Discord RPC, исправлен сброс картинки на логотип Awase на паузе и синхронизация таймингов. Устранена ошибка GitHub API 403 при проверке обновлений.",
+    title: "Плавные Резонанс и Профиль без рывков",
+    desc: "Возвращена плавность 60 FPS в визуализаторах, Резонансе и фоне профиля при значительно меньшем расходе ресурсов — всё выглядит так же красиво и отзывчиво, как раньше.",
   },
   {
-    title: "Удобнее эквалайзер, волна и профили",
-    desc: "Создавайте и сохраняйте свои пресеты EQ прямо в попапе плеера и в настройках. Кнопка волны по треку теперь доступна везде, исправлено зависание при возврате в свой профиль, добавлена ссылка на наш Discord-сервер и понятная инструкция по Zapret.",
+    title: "Бережное размытие интерфейса и стабильная работа",
+    desc: "Оптимизировано стекло карточек и попапов во всех темах, убраны лишние обновления компонентов на пульсации обложки и исправлен баг со снегопадом, который продолжал работать в скрытом окне.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "New Year Overlay for Every Theme",
-    desc: "A lightweight falling snow effect and soft twinkling lights now layer cleanly over any theme. Enabled by default and toggleable anytime in Themes & UI.",
+    title: "Major GPU & CPU Usage Reduction",
+    desc: "Reworked the Aura theme backdrop, snowfall overlay, and visualizers so cover blur is no longer recomputed across the full screen every frame, and removed heavy canvas shadow blurs and redundant redraws.",
   },
   {
-    title: "Full Library Import for VK, SoundCloud & Spotify",
-    desc: "Removed restrictive import limits (now up to 50,000 tracks). Fixed VK Music playlists so all tracks and preview covers load properly.",
+    title: "Near-Zero Usage When Minimized or in Background",
+    desc: "When Awase is minimized, hidden to tray, or unfocused behind another window, animations, snowfall, shaders, and high-frequency polling pause automatically and working memory is trimmed.",
   },
   {
-    title: "Discord RPC & Update Check Fixes",
-    desc: "Added custom cover image URL support for Discord Rich Presence, fixed pause/idle reverting cleanly to the Awase logo, and tightened timestamp sync. Fixed GitHub API 403 rate-limit errors during update checks.",
+    title: "Smooth 60 FPS Resonance & Profile",
+    desc: "Restored buttery-smooth 60 FPS motion across Resonance, visualizers, and profile backdrops while keeping resource usage dramatically lower and visuals just as crisp.",
   },
   {
-    title: "Custom EQ Presets, Wave Everywhere & Profile Polish",
-    desc: "Save and switch custom EQ presets directly from the player popover or Settings. Track Wave is now available across every list, fixed returning to your own profile, added the official Discord server link, and added a 3-step Zapret guide.",
+    title: "Lighter Glass Blur & Bug Fixes",
+    desc: "Tuned backdrop blur across cards and popovers for every theme, removed unnecessary React re-renders during cover pulse animations, and fixed snowfall continuing to tick while the window was hidden.",
   },
 ];
 

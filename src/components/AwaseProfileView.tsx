@@ -13,6 +13,7 @@ import type {
 import type { CoverPalette } from "../lib/colorExtract";
 import { api } from "../lib/ipc";
 import { resolveCoverUrl } from "../lib/coverUrl";
+import { isAppActive, subscribeAppActive } from "../lib/perf";
 import { getProfileApiUrl } from "../lib/profileApi";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
@@ -318,15 +319,28 @@ const ProfileBannerVisualizer: React.FC<{
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-theme"] });
 
-    const draw = () => {
+    let appFocused = isAppActive();
+    let lastDraw = 0;
+
+    const draw = (now: number) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (!appFocused) {
+        raf = 0;
+        return;
+      }
+      const isActivelyPlaying = playingRef.current;
+      if (isActivelyPlaying && lastDraw > 0 && now - lastDraw < 16) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = now;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
-      if (w > 0 && h > 0 && (canvas.width !== w * dpr || canvas.height !== h * dpr)) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+      if (w > 0 && h > 0 && (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr))) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
       }
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
@@ -431,33 +445,34 @@ const ProfileBannerVisualizer: React.FC<{
       }
 
       ctx.restore();
-      if (!document.hidden) {
+      if (appFocused && playingRef.current) {
         raf = requestAnimationFrame(draw);
       } else {
         raf = 0;
       }
     };
 
-    const onVis = () => {
-      if (document.hidden) {
+    const unsub = subscribeAppActive((next) => {
+      appFocused = next;
+      if (!appFocused) {
         if (raf) {
           cancelAnimationFrame(raf);
           raf = 0;
         }
       } else if (!raf) {
+        lastDraw = 0;
         raf = requestAnimationFrame(draw);
       }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    if (!document.hidden) {
+    });
+    if (appFocused) {
       raf = requestAnimationFrame(draw);
     }
     return () => {
       mo.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
+      unsub();
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [mode, accentRgb, accentRgb2]);
+  }, [mode, accentRgb, accentRgb2, isPlaying]);
 
   if (mode === "off") return null;
   return (
@@ -1476,12 +1491,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
       <div className="relative max-w-3xl mx-auto py-8 pb-12 awase-view-enter">
         <div className="relative overflow-hidden rounded-3xl awase-card p-8 sm:p-10 shadow-2xl">
           <div
-            className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-25"
-            style={{ background: "radial-gradient(circle, #ff5500 0%, transparent 70%)" }}
+            className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full opacity-25"
+            style={{ background: "radial-gradient(circle, #ff5500 0%, rgba(255, 85, 0, 0) 68%)" }}
           />
           <div
-            className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full blur-3xl opacity-20"
-            style={{ background: "radial-gradient(circle, rgb(var(--awase-accent-rgb)) 0%, transparent 70%)" }}
+            className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full opacity-20"
+            style={{ background: "radial-gradient(circle, rgb(var(--awase-accent-rgb)) 0%, rgba(0, 0, 0, 0) 68%)" }}
           />
 
           <div className="relative z-10 flex flex-col items-center text-center space-y-6">
@@ -2335,8 +2350,8 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
               <div
                 style={{
                   background: "rgba(10, 14, 22, 0.56)",
-                  backdropFilter: "blur(22px) saturate(160%)",
-                  WebkitBackdropFilter: "blur(22px) saturate(160%)",
+                  backdropFilter: "blur(10px) saturate(125%)",
+                  WebkitBackdropFilter: "blur(10px) saturate(125%)",
                   border: "1px solid rgba(255,255,255,0.06)",
                   boxShadow: "0 12px 32px rgba(0,0,0,0.36)",
                   borderRadius: "16px",

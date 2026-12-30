@@ -450,23 +450,43 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() != "main" {
-                    return;
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    let state = window.app_handle().state::<AppState>();
+                    if state
+                        .close_to_tray
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                    {
+                        let _ = window.emit("awase://window-hidden", true);
+                        let _ = window.hide();
+                        trim_process_tree_memory();
+                        api.prevent_close();
+                    } else {
+                        crate::zapret::stop_managed();
+                        state.engine.stop();
+                        window.app_handle().exit(0);
+                    }
                 }
-                let state = window.app_handle().state::<AppState>();
-                if state
-                    .close_to_tray
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                {
-                    let _ = window.hide();
-                    trim_process_tree_memory();
-                    api.prevent_close();
-                } else {
-                    crate::zapret::stop_managed();
-                    state.engine.stop();
-                    window.app_handle().exit(0);
+                WindowEvent::Resized(_) => {
+                    let minimized = window.is_minimized().unwrap_or(false);
+                    let visible = window.is_visible().unwrap_or(true);
+                    let hidden = minimized || !visible;
+                    let _ = window.emit("awase://window-hidden", hidden);
+                    if minimized {
+                        trim_process_tree_memory();
+                    }
                 }
+                WindowEvent::Focused(focused) => {
+                    let minimized = window.is_minimized().unwrap_or(false);
+                    let visible = window.is_visible().unwrap_or(true);
+                    if *focused && !minimized && visible {
+                        let _ = window.emit("awase://window-hidden", false);
+                    }
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![

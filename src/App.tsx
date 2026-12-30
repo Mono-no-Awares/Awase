@@ -28,6 +28,8 @@ import { getProfileApiUrl } from "./lib/profileApi";
 import { AwaseLogo } from "./components/AwaseIcons";
 import { ChangelogModal } from "./components/ChangelogModal";
 import { NewYearOverlay } from "./components/NewYearOverlay";
+import { AuraBackdrop } from "./components/AuraBackdrop";
+import { isAppActive, isAppHidden, setNativeWindowHidden, subscribeAppActive } from "./lib/perf";
 import { NewYearModal } from "./components/NewYearModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { UpdateModal } from "./components/UpdateModal";
@@ -472,8 +474,26 @@ export const App: React.FC = () => {
   }>({ track: null, ms: 0, lastTick: 0 });
 
   const [telemetry, setTelemetry] = useState<AudioTelemetry>(INITIAL_TELEMETRY);
+  const [appActive, setAppActive] = useState<boolean>(() => isAppActive());
   const telemetryRef = useRef<AudioTelemetry>(INITIAL_TELEMETRY);
   telemetryRef.current = telemetry;
+
+  useEffect(() => {
+    const unsub = subscribeAppActive(setAppActive);
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<boolean>("awase://window-hidden", (event) => {
+      setNativeWindowHidden(Boolean(event.payload));
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unsub();
+      unlisten?.();
+    };
+  }, []);
   const [coverPalette, setCoverPalette] = useState<CoverPalette>({
     primary: "#E2E8F0",
     secondary: "#A78BFA",
@@ -825,7 +845,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.5.7") {
+        if (seenVer !== "0.5.8") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -943,15 +963,16 @@ export const App: React.FC = () => {
   }, [refreshLibrary]);
 
   useEffect(() => {
-    const intervalMs =
-      activeView === "resonance" && telemetry.isPlaying
+    const intervalMs = !appActive
+      ? 1000
+      : activeView === "resonance" && telemetry.isPlaying
         ? 33
         : telemetry.isPlaying
-          ? 160
+          ? 180
           : 1000;
     let inFlight = false;
     const timer = window.setInterval(() => {
-      if (document.hidden || inFlight) return;
+      if (isAppHidden() || inFlight) return;
       inFlight = true;
       api
         .getTelemetry()
@@ -976,7 +997,7 @@ export const App: React.FC = () => {
         });
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [telemetry.isPlaying, activeView]);
+  }, [telemetry.isPlaying, activeView, appActive]);
 
   const currentTrack = useMemo(() => {
     if (currentIndex >= 0 && currentIndex < queue.length) {
@@ -2337,31 +2358,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="h-screen w-screen flex flex-col awase-app-shell overflow-hidden relative">
-      {activeTheme === "aura" && (
-        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-          {auraCoverUrl ? (
-            <img
-              src={auraCoverUrl}
-              alt=""
-              className="w-full h-full object-cover awase-aura-img blur-[88px] saturate-[1.85] opacity-60 transition-all duration-1000"
-            />
-          ) : (
-            <div
-              className="w-full h-full transition-all duration-1000"
-              style={{
-                background: `radial-gradient(circle at 22% 24%, rgba(var(--awase-accent-rgb), 0.34), transparent 55%), radial-gradient(circle at 80% 78%, rgba(var(--awase-accent2-rgb), 0.3), transparent 55%)`,
-              }}
-            />
-          )}
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(circle at 50% 35%, rgba(7, 7, 11, 0.25), rgba(7, 7, 11, 0.78) 88%)",
-            }}
-          />
-        </div>
-      )}
+      {activeTheme === "aura" && <AuraBackdrop coverUrl={auraCoverUrl} />}
 
       {activeTheme === "anime" && (() => {
         const scene = ANIME_TAB_SCENES[activeView] ?? ANIME_TAB_SCENES.stage;
@@ -3648,11 +3645,11 @@ export const App: React.FC = () => {
       />
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.7"
+        version="0.5.8"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.7" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.8" }));
         }}
       />
       <UpdateModal

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { isAppActive, subscribeAppActive } from "../lib/perf";
 
 interface LiquidAuroraCanvasProps {
   spectrum: number[];
@@ -19,7 +20,7 @@ void main() {
 `;
 
 const FRAG_SRC = `
-precision highp float;
+precision mediump float;
 varying vec2 v_uv;
 uniform float u_time;
 uniform float u_bass;
@@ -51,7 +52,7 @@ float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
   mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     v += a * noise(p);
     p = rot * p * 2.02;
     a *= 0.5;
@@ -215,9 +216,9 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
     const uC2 = gl.getUniformLocation(prog, "u_c2");
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1) * 0.65;
-      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-      const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+      const scale = 0.55;
+      const w = Math.max(1, Math.min(800, Math.floor(canvas.clientWidth * scale)));
+      const h = Math.max(1, Math.min(480, Math.floor(canvas.clientHeight * scale)));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -230,20 +231,21 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
     let raf = 0;
     let last = performance.now();
     let lastDraw = 0;
+    let active = isAppActive();
 
     const frame = (now: number) => {
-      if (document.hidden) {
+      if (!active) {
         raf = 0;
         return;
       }
       const st = stateRef.current;
-      const minInterval = !st.isPlaying && st.curPlay < 0.01 ? 100 : 30;
+      const minInterval = !st.isPlaying && st.curPlay < 0.02 ? 120 : 16;
       if (now - lastDraw < minInterval) {
         raf = requestAnimationFrame(frame);
         return;
       }
       lastDraw = now;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.min(0.08, (now - last) / 1000);
       last = now;
 
       const bins = st.spectrum;
@@ -292,8 +294,9 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
       raf = requestAnimationFrame(frame);
     };
 
-    const onVisibilityChange = () => {
-      if (document.hidden) {
+    const unsub = subscribeAppActive((next) => {
+      active = next;
+      if (!active) {
         if (raf) {
           cancelAnimationFrame(raf);
           raf = 0;
@@ -303,15 +306,14 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
         lastDraw = 0;
         raf = requestAnimationFrame(frame);
       }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    });
 
-    if (!document.hidden) {
+    if (active) {
       raf = requestAnimationFrame(frame);
     }
 
     return () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      unsub();
       if (raf) cancelAnimationFrame(raf);
       ro.disconnect();
       gl.deleteBuffer(buf);

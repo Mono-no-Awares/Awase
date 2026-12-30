@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { isAppActive, subscribeAppActive } from "../lib/perf";
 import type {
   AppLanguage,
   AudioTelemetry,
@@ -136,7 +137,11 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
     gy: 50,
     active: false,
   });
-  const [subBassPulse, setSubBassPulse] = useState(0);
+  const coverWrapRef = useRef<HTMLDivElement | null>(null);
+  const coverTiltRef = useRef(coverTilt);
+  coverTiltRef.current = coverTilt;
+  const isPlayingRef = useRef(telemetry.isPlaying);
+  isPlayingRef.current = telemetry.isPlaying;
   const subBassTargetRef = useRef(0);
   const subBassSmoothRef = useRef(0);
   const menusRef = useRef<HTMLDivElement | null>(null);
@@ -154,42 +159,51 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   useEffect(() => {
     let raf = 0;
     let lastTick = 0;
+    let active = isAppActive();
+    const applyTransform = (pulse: number) => {
+      const el = coverWrapRef.current;
+      if (!el) return;
+      const tilt = coverTiltRef.current;
+      const scale = isPlayingRef.current ? (1 + pulse * 0.025).toFixed(4) : "0.92";
+      el.style.transform = `rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg) scale(${scale})`;
+    };
     const tick = (now: number) => {
-      if (document.hidden) {
+      if (!active) {
         raf = 0;
         return;
       }
-      if (now - lastTick >= 28) {
+      if (now - lastTick >= 16) {
         lastTick = now;
         const target = subBassTargetRef.current;
         const cur = subBassSmoothRef.current;
         if (cur !== 0 || target !== 0) {
-          const next = cur + (target - cur) * 0.18;
+          const next = cur + (target - cur) * 0.2;
           const clamped = Math.abs(next) < 0.002 && target === 0 ? 0 : next;
           if (Math.abs(clamped - cur) > 0.001 || clamped === 0) {
             subBassSmoothRef.current = clamped;
-            setSubBassPulse(clamped);
+            applyTransform(clamped);
           }
         }
       }
       raf = requestAnimationFrame(tick);
     };
-    const onVis = () => {
-      if (document.hidden) {
+    const unsub = subscribeAppActive((next) => {
+      active = next;
+      if (!active) {
         if (raf) {
           cancelAnimationFrame(raf);
           raf = 0;
         }
       } else if (!raf) {
+        lastTick = 0;
         raf = requestAnimationFrame(tick);
       }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    if (!document.hidden) {
+    });
+    if (active) {
       raf = requestAnimationFrame(tick);
     }
     return () => {
-      document.removeEventListener("visibilitychange", onVis);
+      unsub();
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
@@ -545,18 +559,17 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
           }}
         >
           <div
+            ref={coverWrapRef}
             className="relative w-[clamp(144px,25vmin,224px)] h-[clamp(144px,25vmin,224px)] rounded-[18px] overflow-hidden bg-[#0A0B0E] flex items-center justify-center"
             style={{
               transform: `rotateX(${coverTilt.rx.toFixed(2)}deg) rotateY(${coverTilt.ry.toFixed(2)}deg) scale(${
-                telemetry.isPlaying ? (1 + subBassPulse * 0.025).toFixed(4) : "0.92"
+                telemetry.isPlaying ? "1" : "0.92"
               })`,
               filter: telemetry.isPlaying ? "brightness(1)" : "brightness(0.85)",
               boxShadow: telemetry.isPlaying
-                ? `0 ${Math.round(24 + subBassPulse * 18)}px ${Math.round(64 + subBassPulse * 42)}px -8px ${coverPalette.glow}`
+                ? `0 28px 72px -8px ${coverPalette.glow}`
                 : "0 12px 28px -8px rgba(0, 0, 0, 0.78)",
-              transition: coverTilt.active
-                ? "transform 90ms ease-out, filter 420ms ease, box-shadow 180ms ease-out"
-                : "transform 0.6s cubic-bezier(0.23, 1, 0.32, 1), filter 420ms ease, box-shadow 420ms ease",
+              transition: "filter 420ms ease, box-shadow 420ms ease",
               willChange: "transform",
             }}
           >

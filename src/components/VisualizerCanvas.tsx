@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import type { MiniVisualizerMode, VisualizerStyle } from "../types";
+import { isAppActive, subscribeAppActive } from "../lib/perf";
 
 interface VisualizerCanvasProps {
   spectrum: number[];
@@ -11,21 +12,34 @@ interface VisualizerCanvasProps {
   className?: string;
 }
 
-function hexToRgba(hex: string, alpha: number): string {
+const colorCache = new Map<string, [number, number, number]>();
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const cached = colorCache.get(hex);
+  if (cached) return cached;
   const clean = hex.replace("#", "").trim();
+  let rgb: [number, number, number] = [226, 232, 240];
   if (clean.length === 3) {
-    const r = parseInt(clean[0] + clean[0], 16);
-    const g = parseInt(clean[1] + clean[1], 16);
-    const b = parseInt(clean[2] + clean[2], 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    rgb = [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  } else if (clean.length === 6) {
+    rgb = [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
   }
-  if (clean.length === 6) {
-    const r = parseInt(clean.slice(0, 2), 16);
-    const g = parseInt(clean.slice(2, 4), 16);
-    const b = parseInt(clean.slice(4, 6), 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-  return `rgba(226, 232, 240, ${alpha})`;
+  if (colorCache.size > 64) colorCache.clear();
+  colorCache.set(hex, rgb);
+  return rgb;
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const [r, g, b] = parseHexRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
@@ -86,8 +100,11 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    const draw = () => {
-      if (document.hidden) {
+    let lastDraw = 0;
+    let active = isAppActive();
+
+    const draw = (now: number) => {
+      if (!active) {
         animId = 0;
         return;
       }
@@ -101,13 +118,13 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
         styleMode: mode,
       } = dataRef.current;
 
+      const minInterval = playing ? 16 : 64;
+      if (now - lastDraw < minInterval) return;
+      lastDraw = now;
+
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       if (!width || !height) return;
-
-      if (document.hidden) {
-        return;
-      }
 
       ctx.clearRect(0, 0, width, height);
 
@@ -220,12 +237,13 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
           lineGrad.addColorStop(0.78, hexToRgba(colB, 0.72 - r * 0.08));
           lineGrad.addColorStop(1, hexToRgba(colB, 0));
 
+          ctx.strokeStyle = hexToRgba(colA, 0.16);
+          ctx.lineWidth = (3.0 - r * 0.32) * 2.8;
+          ctx.stroke();
+
           ctx.strokeStyle = lineGrad;
           ctx.lineWidth = 3.0 - r * 0.32;
-          ctx.shadowColor = colA;
-          ctx.shadowBlur = 18;
           ctx.stroke();
-          ctx.shadowBlur = 0;
         }
 
         for (const p of particles) {
@@ -288,12 +306,12 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
             if (s === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
-          ctx.strokeStyle = hexToRgba("#FFFFFF", 0.52 + tCfg.react * 0.45);
-          ctx.lineWidth = 2.8;
-          ctx.shadowColor = tCfg.color;
-          ctx.shadowBlur = 18;
+          ctx.strokeStyle = hexToRgba(tCfg.color, 0.22 + tCfg.react * 0.18);
+          ctx.lineWidth = 7;
           ctx.stroke();
-          ctx.shadowBlur = 0;
+          ctx.strokeStyle = hexToRgba("#FFFFFF", 0.52 + tCfg.react * 0.45);
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
           ctx.restore();
         }
 
@@ -341,10 +359,7 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
           ctx.beginPath();
           ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
           ctx.fillStyle = hexToRgba(a.col, Math.min(1, depthAlpha + a.e * 0.35));
-          ctx.shadowColor = a.col;
-          ctx.shadowBlur = a.z < 0 ? 16 : 6;
           ctx.fill();
-          ctx.shadowBlur = 0;
         }
         return;
       }
@@ -392,12 +407,14 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
         }
         ctx.closePath();
         const ringColor = ring % 2 === 0 ? accent : secondary;
+        if (ring < 2) {
+          ctx.strokeStyle = hexToRgba(ringColor, 0.16);
+          ctx.lineWidth = (2.1 - ring * 0.28) * 3.1;
+          ctx.stroke();
+        }
         ctx.strokeStyle = hexToRgba(ringColor, 0.52 - ring * 0.09);
         ctx.lineWidth = 2.1 - ring * 0.28;
-        ctx.shadowColor = ringColor;
-        ctx.shadowBlur = ring < 2 ? 12 : 4;
         ctx.stroke();
-        ctx.shadowBlur = 0;
       }
 
       for (let p = 0; p < 16; p++) {
@@ -412,22 +429,23 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
       }
     };
 
-    const onVis = () => {
-      if (document.hidden) {
+    const unsub = subscribeAppActive((next) => {
+      active = next;
+      if (!active) {
         if (animId) {
           cancelAnimationFrame(animId);
           animId = 0;
         }
       } else if (!animId) {
+        lastDraw = 0;
         animId = requestAnimationFrame(draw);
       }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    if (!document.hidden) {
+    });
+    if (active) {
       animId = requestAnimationFrame(draw);
     }
     return () => {
-      document.removeEventListener("visibilitychange", onVis);
+      unsub();
       if (animId) cancelAnimationFrame(animId);
       ro.disconnect();
     };
@@ -463,19 +481,21 @@ export const MiniSpectrumStrip: React.FC<{
     const bars = new Array(32).fill(0);
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      canvas.width = Math.floor(rect.width * dpr);
-      canvas.height = Math.floor(rect.height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = Math.floor(rect.width);
+      canvas.height = Math.floor(rect.height);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
 
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    const draw = () => {
+    let lastDraw = 0;
+    let active = isAppActive();
+
+    const draw = (now: number) => {
       const {
         spectrum: spec,
         isPlaying: playing,
@@ -484,20 +504,29 @@ export const MiniSpectrumStrip: React.FC<{
       } = stateRef.current;
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
-      if (document.hidden || vizMode === "off") {
-        if (w && h) ctx.clearRect(0, 0, w, h);
+      if (!active || vizMode === "off") {
+        if (vizMode === "off" && w && h) ctx.clearRect(0, 0, w, h);
         animId = 0;
         return;
       }
-      animId = requestAnimationFrame(draw);
-      if (!w || !h) return;
+      if (now - lastDraw < (playing ? 34 : 80)) {
+        animId = requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = now;
+      if (!w || !h) {
+        animId = requestAnimationFrame(draw);
+        return;
+      }
 
       ctx.clearRect(0, 0, w, h);
 
       phase += playing ? 0.05 : 0.015;
+      let settled = !playing;
       for (let i = 0; i < bars.length; i++) {
         const target = playing ? spec[i] ?? 0 : 0.04;
         bars[i] += (target - bars[i]) * 0.25;
+        if (Math.abs(bars[i] - target) > 0.004) settled = false;
       }
 
       if (vizMode === "wave") {
@@ -516,42 +545,48 @@ export const MiniSpectrumStrip: React.FC<{
         grad.addColorStop(1, hexToRgba(accent, 0.03));
         ctx.fillStyle = grad;
         ctx.fill();
-        return;
+      } else {
+        const gap = 3;
+        const barW = Math.max(2, (w - gap * (bars.length - 1)) / bars.length);
+        ctx.fillStyle = hexToRgba(accent, playing ? 0.55 : 0.16);
+        for (let i = 0; i < bars.length; i++) {
+          const barH = Math.max(2, bars[i] * h * 0.85);
+          const x = i * (barW + gap);
+          const y = h - barH;
+          ctx.beginPath();
+          ctx.roundRect(x, y, barW, barH, 2);
+          ctx.fill();
+        }
       }
 
-      const gap = 3;
-      const barW = Math.max(2, (w - gap * (bars.length - 1)) / bars.length);
-      for (let i = 0; i < bars.length; i++) {
-        const barH = Math.max(2, bars[i] * h * 0.85);
-        const x = i * (barW + gap);
-        const y = h - barH;
-        ctx.fillStyle = hexToRgba(accent, playing ? 0.55 : 0.16);
-        ctx.beginPath();
-        ctx.roundRect(x, y, barW, barH, 2);
-        ctx.fill();
+      if (playing || !settled) {
+        animId = requestAnimationFrame(draw);
+      } else {
+        animId = 0;
       }
     };
 
-    const onVis = () => {
-      if (document.hidden) {
+    const unsub = subscribeAppActive((next) => {
+      active = next;
+      if (!active) {
         if (animId) {
           cancelAnimationFrame(animId);
           animId = 0;
         }
       } else if (!animId) {
+        lastDraw = 0;
         animId = requestAnimationFrame(draw);
       }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    if (!document.hidden) {
+    });
+    if (active) {
       animId = requestAnimationFrame(draw);
     }
     return () => {
-      document.removeEventListener("visibilitychange", onVis);
+      unsub();
       if (animId) cancelAnimationFrame(animId);
       ro.disconnect();
     };
-  }, [mode]);
+  }, [mode, isPlaying]);
 
   return (
     <canvas

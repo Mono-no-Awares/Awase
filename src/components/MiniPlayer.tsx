@@ -136,9 +136,10 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
     const barCount = 16;
     const smoothed = new Float32Array(barCount);
     let raf = 0;
+    let lastDraw = 0;
 
-    const draw = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const draw = (now: number) => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = Math.floor(72 * dpr);
       const h = Math.floor(26 * dpr);
       if (canvas.width !== w || canvas.height !== h) {
@@ -152,6 +153,11 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
         raf = 0;
         return;
       }
+      if (now - lastDraw < 41) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = now;
 
       ctx.clearRect(0, 0, w, h);
 
@@ -162,8 +168,6 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       grad.addColorStop(0, st.primary);
       grad.addColorStop(1, st.secondary);
       ctx.fillStyle = grad;
-      ctx.shadowColor = st.primary;
-      ctx.shadowBlur = 6 * dpr;
 
       for (let i = 0; i < barCount; i++) {
         const binIdx = Math.min(st.spectrum.length - 1, Math.floor((i / barCount) * 20));

@@ -3,6 +3,7 @@ import type { AppLanguage, AudioTelemetry, Track } from "../types";
 import type { CoverPalette } from "../lib/colorExtract";
 import { api } from "../lib/ipc";
 import { SOURCE_META } from "../lib/sources";
+import { getLiveTelemetryFrame, useTelemetryProgress } from "../lib/telemetryStore";
 import {
   IconHeart,
   IconNext,
@@ -51,6 +52,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   onExpand,
 }) => {
   const isRu = language === "ru";
+  const progressSnap = useTelemetryProgress();
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
   const [hovered, setHovered] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -112,8 +114,8 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
   callbacksRef.current = { onPrev, onNext, onTogglePlay };
 
   const meta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
-  const duration = telemetry.durationMs || currentTrack?.durationMs || 0;
-  const shownPosMs = dragSeekMs !== null ? dragSeekMs : telemetry.positionMs;
+  const duration = progressSnap.durationMs || telemetry.durationMs || currentTrack?.durationMs || 0;
+  const shownPosMs = dragSeekMs !== null ? dragSeekMs : progressSnap.positionMs;
   const progress = duration > 0 ? Math.min(100, Math.max(0, (shownPosMs / duration) * 100)) : 0;
   const shownVol = dragVol !== null ? dragVol : telemetry.muted ? 0 : telemetry.volume;
 
@@ -148,7 +150,11 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       }
 
       const st = vizRef.current;
-      if (document.hidden || !st.isPlaying || st.hiddenCanvas) {
+      const live = getLiveTelemetryFrame();
+      const livePlaying = live.updatedAt > 0 ? live.isPlaying : st.isPlaying;
+      const livePeak = live.updatedAt > 0 ? live.peak : st.peak;
+      const liveSpec = live.updatedAt > 0 && live.spectrum.length > 0 ? live.spectrum : st.spectrum;
+      if (document.hidden || !livePlaying || st.hiddenCanvas) {
         ctx.clearRect(0, 0, w, h);
         raf = 0;
         return;
@@ -170,9 +176,9 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({
       ctx.fillStyle = grad;
 
       for (let i = 0; i < barCount; i++) {
-        const binIdx = Math.min(st.spectrum.length - 1, Math.floor((i / barCount) * 20));
-        const raw = st.isPlaying
-          ? Math.min(1, (st.spectrum[binIdx] ?? 0) * 1.35 + st.peak * 0.2)
+        const binIdx = Math.min(liveSpec.length - 1, Math.floor((i / barCount) * 20));
+        const raw = livePlaying
+          ? Math.min(1, (liveSpec[binIdx] ?? 0) * 1.35 + livePeak * 0.2)
           : 0.08;
         const speed = raw > smoothed[i] ? 0.42 : 0.14;
         smoothed[i] += (raw - smoothed[i]) * speed;

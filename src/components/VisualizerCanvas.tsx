@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import type { MiniVisualizerMode, VisualizerStyle } from "../types";
 import { isAppActive, subscribeAppActive } from "../lib/perf";
+import { getLiveTelemetryFrame } from "../lib/telemetryStore";
 
 interface VisualizerCanvasProps {
   spectrum: number[];
@@ -110,13 +111,17 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
       }
       animId = requestAnimationFrame(draw);
       const {
-        spectrum: spec,
-        peak: pk,
-        isPlaying: playing,
+        spectrum: specProp,
+        peak: pkProp,
+        isPlaying: playingProp,
         accentColor: accent,
         secondaryColor: secondary,
         styleMode: mode,
       } = dataRef.current;
+      const live = getLiveTelemetryFrame();
+      const playing = live.updatedAt > 0 ? live.isPlaying : playingProp;
+      const pk = live.updatedAt > 0 ? live.peak : pkProp;
+      const spec = live.updatedAt > 0 && live.spectrum.length > 0 ? live.spectrum : specProp;
 
       const minInterval = playing ? 16 : 64;
       if (now - lastDraw < minInterval) return;
@@ -497,11 +502,14 @@ export const MiniSpectrumStrip: React.FC<{
 
     const draw = (now: number) => {
       const {
-        spectrum: spec,
-        isPlaying: playing,
+        spectrum: specProp,
+        isPlaying: playingProp,
         accentColor: accent,
         mode: vizMode,
       } = stateRef.current;
+      const live = getLiveTelemetryFrame();
+      const playing = live.updatedAt > 0 ? live.isPlaying : playingProp;
+      const spec = live.updatedAt > 0 && live.spectrum.length > 0 ? live.spectrum : specProp;
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (!active || vizMode === "off") {

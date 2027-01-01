@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
+const auraCache = new Map<string, ImageData>();
+
 export const AuraBackdrop: React.FC<{ coverUrl: string | null }> = ({ coverUrl }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
@@ -9,19 +11,35 @@ export const AuraBackdrop: React.FC<{ coverUrl: string | null }> = ({ coverUrl }
       setLoadedUrl(null);
       return;
     }
+    const canvas = canvasRef.current;
+    const cached = auraCache.get(coverUrl);
+    if (cached && canvas) {
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        if (canvas.width !== 64 || canvas.height !== 64) {
+          canvas.width = 64;
+          canvas.height = 64;
+        }
+        ctx.putImageData(cached, 0, 0);
+        auraCache.delete(coverUrl);
+        auraCache.set(coverUrl, cached);
+        setLoadedUrl(coverUrl);
+        return;
+      }
+    }
     let cancelled = false;
     const img = new Image();
     img.decoding = "async";
     img.onload = () => {
       if (cancelled) return;
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext("2d");
+      const target = canvasRef.current;
+      if (!target) return;
+      const ctx = target.getContext("2d");
       if (!ctx) return;
       const size = 64;
-      if (canvas.width !== size || canvas.height !== size) {
-        canvas.width = size;
-        canvas.height = size;
+      if (target.width !== size || target.height !== size) {
+        target.width = size;
+        target.height = size;
       }
       const iw = img.naturalWidth || 1;
       const ih = img.naturalHeight || 1;
@@ -33,6 +51,14 @@ export const AuraBackdrop: React.FC<{ coverUrl: string | null }> = ({ coverUrl }
       ctx.filter = "blur(8px) saturate(1.65)";
       ctx.drawImage(img, (size - sw) * 0.5 - 8, (size - sh) * 0.5 - 8, sw + 16, sh + 16);
       ctx.restore();
+      try {
+        const snapshot = ctx.getImageData(0, 0, size, size);
+        if (auraCache.size >= 16) {
+          const oldest = auraCache.keys().next().value;
+          if (oldest !== undefined) auraCache.delete(oldest);
+        }
+        auraCache.set(coverUrl, snapshot);
+      } catch {}
       setLoadedUrl(coverUrl);
     };
     img.onerror = () => {

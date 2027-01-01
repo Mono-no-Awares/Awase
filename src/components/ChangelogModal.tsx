@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Резкое снижение нагрузки на GPU и CPU",
-    desc: "Полностью переработан фон в теме Aura, снежинки и визуализаторы — размытие обложки больше не пересчитывается по всему экрану каждый кадр, а отрисовка избавилась от тяжёлых теней и лишних перерисовок интерфейса.",
+    title: "Игровой режим прямо в шапке окна",
+    desc: "По умолчанию анимации и визуализаторы остаются плавными даже на втором мониторе без фокуса. Нажмите иконку геймпада в верхнем баре (или в настройках), чтобы в фоне снижать нагрузку на GPU и CPU до минимума.",
   },
   {
-    title: "Тихий режим в свёрнутом окне и на фоне",
-    desc: "Когда Awase свёрнут, скрыт в трей или просто находится за другим окном, все анимации, снежинки, шейдеры и частые опросы полностью останавливаются, а память автоматически освобождается.",
+    title: "Быстрый YouTube Music без лишнего прокси",
+    desc: "Встроенный обход блокировок больше не включается по умолчанию для пользователей без ограничений сети — поиск, обложки и воспроизведение YouTube Music теперь работают заметно быстрее.",
   },
   {
-    title: "Плавные Резонанс и Профиль без рывков",
-    desc: "Возвращена плавность 60 FPS в визуализаторах, Резонансе и фоне профиля при значительно меньшем расходе ресурсов — всё выглядит так же красиво и отзывчиво, как раньше.",
+    title: "Плавный караоке-текст и обновлённый автоапдейтер",
+    desc: "Убраны рывки при подсветке строк и слов в тексте песен, добавлена удобная кнопка ручной проверки обновлений рядом с версией, а после скачивания апдейта Awase теперь перезапускается сам.",
   },
   {
-    title: "Бережное размытие интерфейса и стабильная работа",
-    desc: "Оптимизировано стекло карточек и попапов во всех темах, убраны лишние обновления компонентов на пульсации обложки и исправлен баг со снегопадом, который продолжал работать в скрытом окне.",
+    title: "Ещё меньше нагрузки и аккуратнее интерфейс",
+    desc: "Ускорен аудиоспектр и снижено количество лишних перерисовок интерфейса, убрано избыточное размытие карточек, а стрелка выбора шрифта в настройках стала чёткой и пропорциональной.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Major GPU & CPU Usage Reduction",
-    desc: "Reworked the Aura theme backdrop, snowfall overlay, and visualizers so cover blur is no longer recomputed across the full screen every frame, and removed heavy canvas shadow blurs and redundant redraws.",
+    title: "Quick Gaming Mode in the Title Bar",
+    desc: "Animations and visualizers now stay smooth by default even on a second monitor without focus. Toggle the gamepad icon in the top bar (or Settings) to pause background animations and minimize GPU/CPU usage.",
   },
   {
-    title: "Near-Zero Usage When Minimized or in Background",
-    desc: "When Awase is minimized, hidden to tray, or unfocused behind another window, animations, snowfall, shaders, and high-frequency polling pause automatically and working memory is trimmed.",
+    title: "Faster YouTube Music Worldwide",
+    desc: "The built-in DPI bypass is no longer enabled by default for unrestricted connections, making YouTube Music search and playback much snappier.",
   },
   {
-    title: "Smooth 60 FPS Resonance & Profile",
-    desc: "Restored buttery-smooth 60 FPS motion across Resonance, visualizers, and profile backdrops while keeping resource usage dramatically lower and visuals just as crisp.",
+    title: "Silky Lyrics & Auto-Relaunch Updates",
+    desc: "Fixed choppy lyric highlight sweeps, added a manual update check button right next to the app version, and made Awase automatically relaunch after installing an update.",
   },
   {
-    title: "Lighter Glass Blur & Bug Fixes",
-    desc: "Tuned backdrop blur across cards and popovers for every theme, removed unnecessary React re-renders during cover pulse animations, and fixed snowfall continuing to tick while the window was hidden.",
+    title: "Lower GPU Overhead & UI Polish",
+    desc: "Optimized spectrum processing, eliminated redundant UI re-renders and heavy card blurs, and upgraded the font selector arrow in Settings.",
   },
 ];
 

@@ -25,11 +25,20 @@ import { resolveCoverUrl } from "./lib/coverUrl";
 import { getSourceName, SOURCE_META } from "./lib/sources";
 import { api } from "./lib/ipc";
 import { getProfileApiUrl } from "./lib/profileApi";
+import { hexToRgba, loadCustomThemes } from "./lib/customThemes";
 import { AwaseLogo } from "./components/AwaseIcons";
 import { ChangelogModal } from "./components/ChangelogModal";
 import { NewYearOverlay } from "./components/NewYearOverlay";
 import { AuraBackdrop } from "./components/AuraBackdrop";
-import { isAppActive, isAppHidden, setNativeWindowHidden, subscribeAppActive } from "./lib/perf";
+import {
+  isAppActive,
+  isAppHidden,
+  setGamingMode,
+  setNativeWindowHidden,
+  setNativeWindowVisibility,
+  subscribeAppActive,
+} from "./lib/perf";
+import { getLiveTelemetryFrame, updateLiveTelemetryFrame } from "./lib/telemetryStore";
 import { NewYearModal } from "./components/NewYearModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { UpdateModal } from "./components/UpdateModal";
@@ -114,7 +123,7 @@ function hexToRgbTriplet(hex: string): string {
   return "226 232 240";
 }
 
-const VALID_THEMES = new Set(["obsidian", "aura", "anime"]);
+const VALID_THEMES = new Set(["obsidian", "aura", "anime", "custom"]);
 
 const ANIME_TAB_SCENES: Record<
   ActiveView,
@@ -242,6 +251,16 @@ function loadPrefs(): AppPreferences {
 
 export const App: React.FC = () => {
   const [booting, setBooting] = useState(true);
+  const [bootMounted, setBootMounted] = useState(true);
+
+  useEffect(() => {
+    if (booting) {
+      setBootMounted(true);
+      return;
+    }
+    const id = window.setTimeout(() => setBootMounted(false), 750);
+    return () => window.clearTimeout(id);
+  }, [booting]);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [newYearOpen, setNewYearOpen] = useState(() => {
     try {
@@ -477,21 +496,40 @@ export const App: React.FC = () => {
   const [appActive, setAppActive] = useState<boolean>(() => isAppActive());
   const telemetryRef = useRef<AudioTelemetry>(INITIAL_TELEMETRY);
   telemetryRef.current = telemetry;
+  const lastMetaSeqRef = useRef<number>(0);
+  const currentTrackRef = useRef<Track | null>(null);
+  const crossfadeSecsRef = useRef<number>(0);
+  const pushDiscordPresenceRef = useRef<(posOverrideMs?: number) => void>(() => {});
+  const executeHotkeyActionRef = useRef<(action: string) => void>(() => {});
+  const handleDeepLinkRef = useRef<(raw: string) => void>(() => {});
+  const getActiveRpcLyricRef = useRef<(posMs: number) => string | null>(() => null);
+  const discordRpcConfigRef = useRef<{ enabled: boolean; style?: string }>({
+    enabled: false,
+    style: undefined,
+  });
 
   useEffect(() => {
     const unsub = subscribeAppActive(setAppActive);
     let disposed = false;
-    let unlisten: (() => void) | undefined;
+    let unlistenHidden: (() => void) | undefined;
+    let unlistenVis: (() => void) | undefined;
     listen<boolean>("awase://window-hidden", (event) => {
       setNativeWindowHidden(Boolean(event.payload));
     }).then((fn) => {
       if (disposed) fn();
-      else unlisten = fn;
+      else unlistenHidden = fn;
+    });
+    listen<{ hidden: boolean; occluded: boolean }>("awase://window-visibility", (event) => {
+      setNativeWindowVisibility(Boolean(event.payload?.hidden), Boolean(event.payload?.occluded));
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenVis = fn;
     });
     return () => {
       disposed = true;
       unsub();
-      unlisten?.();
+      unlistenHidden?.();
+      unlistenVis?.();
     };
   }, []);
   const [coverPalette, setCoverPalette] = useState<CoverPalette>({
@@ -505,6 +543,7 @@ export const App: React.FC = () => {
     document.documentElement.style.fontSize = FONT_SIZE_MAP[preferences.fontScale];
     document.documentElement.style.setProperty("--awase-font", fontCss);
     document.documentElement.dataset.motion = preferences.motionStyle;
+    setGamingMode(Boolean(preferences.gamingMode));
     const json = JSON.stringify(preferences);
     try {
       localStorage.setItem("awase_prefs", json);
@@ -893,102 +932,215 @@ export const App: React.FC = () => {
       }
     } catch {}
 
+    const handleDeepLink = (raw: string) => {
+      const cleaned = raw.trim().replace(/^"+|"+$/g, "");
+      if (!cleaned) return;
+      const plMatch = cleaned.match(/^awase:\/\/p\/([A-Za-z0-9_-]{4,16})/i);
+      if (plMatch) {
+        void importSharedRef.current?.(plMatch[1]);
+        return;
+      }
+      if (/^awase:\/\/t\/?\?/i.test(cleaned)) {
+        try {
+          const u = new URL(cleaned.replace(/^awase:\/\/t\/?/i, "https://awase.local/t"));
+          const source = u.searchParams.get("s") || "soundcloud";
+          const artist = (u.searchParams.get("a") || "").trim();
+          const title = (u.searchParams.get("t") || "").trim();
+          if (title) {
+            handlePlayNowPlayingRef.current?.({
+              source,
+              artist,
+              title,
+              coverUrl: null,
+            });
+          }
+        } catch {}
+        return;
+      }
+      const m = cleaned.match(/^awase:\/\/u\/([^?#]+)/i);
+      if (!m) return;
+      const slug = decodeURIComponent(m[1]).replace(/^[@#]/, "").replace(/\/+$/, "").trim();
+      if (!slug) return;
+      if (/^-?\d+$/.test(slug)) {
+        setProfileTarget({ uid: Number(slug), nonce: Date.now() });
+        setActiveView("sc_profile");
+      } else {
+        api
+          .profileApiRequest(
+            `${getProfileApiUrl()}/api/profile/${encodeURIComponent(slug)}`,
+            "GET"
+          )
+          .then(([status, text]) => {
+            if (status >= 200 && status < 300) {
+              const parsed = JSON.parse(text) as { profile?: { uid?: number } };
+              if (typeof parsed?.profile?.uid === "number") {
+                setProfileTarget({ uid: parsed.profile.uid, nonce: Date.now() });
+                setActiveView("sc_profile");
+              }
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    handleDeepLinkRef.current = handleDeepLink;
+
     const checkDeepLink = () => {
       if (document.hidden) return;
       api
         .takePendingDeepLink()
         .then((raw) => {
-          if (!raw) return;
-          const cleaned = raw.trim().replace(/^"+|"+$/g, "");
-          const plMatch = cleaned.match(/^awase:\/\/p\/([A-Za-z0-9_-]{4,16})/i);
-          if (plMatch) {
-            void importSharedRef.current?.(plMatch[1]);
-            return;
-          }
-          if (/^awase:\/\/t\/?\?/i.test(cleaned)) {
-            try {
-              const u = new URL(cleaned.replace(/^awase:\/\/t\/?/i, "https://awase.local/t"));
-              const source = u.searchParams.get("s") || "soundcloud";
-              const artist = (u.searchParams.get("a") || "").trim();
-              const title = (u.searchParams.get("t") || "").trim();
-              if (title) {
-                handlePlayNowPlayingRef.current?.({
-                  source,
-                  artist,
-                  title,
-                  coverUrl: null,
-                });
-              }
-            } catch {}
-            return;
-          }
-          const m = cleaned.match(/^awase:\/\/u\/([^?#]+)/i);
-          if (!m) return;
-          const slug = decodeURIComponent(m[1]).replace(/^[@#]/, "").replace(/\/+$/, "").trim();
-          if (!slug) return;
-          if (/^-?\d+$/.test(slug)) {
-            setProfileTarget({ uid: Number(slug), nonce: Date.now() });
-            setActiveView("sc_profile");
-          } else {
-            api
-              .profileApiRequest(
-                `${getProfileApiUrl()}/api/profile/${encodeURIComponent(slug)}`,
-                "GET"
-              )
-              .then(([status, text]) => {
-                if (status >= 200 && status < 300) {
-                  const parsed = JSON.parse(text) as { profile?: { uid?: number } };
-                  if (typeof parsed?.profile?.uid === "number") {
-                    setProfileTarget({ uid: parsed.profile.uid, nonce: Date.now() });
-                    setActiveView("sc_profile");
-                  }
-                }
-              })
-              .catch(() => {});
-          }
+          if (raw) handleDeepLink(raw);
         })
         .catch(() => {});
     };
     checkDeepLink();
     window.addEventListener("focus", checkDeepLink);
-    const deepLinkTimer = window.setInterval(checkDeepLink, 1500);
+    let disposed = false;
+    let unlistenDeepLink: (() => void) | undefined;
+    listen<string>("awase://deep-link", (ev) => {
+      if (ev.payload) handleDeepLinkRef.current(ev.payload);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenDeepLink = fn;
+    });
     api.getEqualizer().then(setEqState).catch(() => {});
     api.getDspEffect().then(setDspEffect).catch(() => {});
     api.getCrossfade().then(setCrossfadeSecs).catch(() => {});
-    api.getTelemetry().then(setTelemetry).catch(() => {});
+    api.getTelemetry().then((full) => {
+      setTelemetry(full);
+      updateLiveTelemetryFrame({
+        isPlaying: full.isPlaying,
+        positionMs: full.positionMs,
+        durationMs: full.durationMs,
+        volume: full.volume,
+        muted: full.muted,
+        peak: full.peak,
+        rmsLeft: full.rmsLeft,
+        rmsRight: full.rmsRight,
+        bufferedPct: full.bufferedPct ?? 100,
+        spectrum: full.spectrum,
+      }, true);
+    }).catch(() => {});
     return () => {
+      disposed = true;
       window.removeEventListener("focus", checkDeepLink);
-      window.clearInterval(deepLinkTimer);
+      unlistenDeepLink?.();
     };
   }, [refreshLibrary]);
 
   useEffect(() => {
+    const needSpectrum =
+      appActive &&
+      (miniPlayer ||
+        activeView === "resonance" ||
+        activeView === "stage" ||
+        activeView === "sc_profile" ||
+        (preferences.miniVisualizer !== "off" && !lyricsOpen));
     const intervalMs = !appActive
       ? 1000
-      : activeView === "resonance" && telemetry.isPlaying
-        ? 33
-        : telemetry.isPlaying
-          ? 180
-          : 1000;
+      : !telemetry.isPlaying
+        ? 1000
+        : miniPlayer
+          ? 45
+          : activeView === "resonance" || activeView === "stage" || activeView === "sc_profile"
+            ? 33
+            : preferences.miniVisualizer !== "off" && !lyricsOpen
+              ? 50
+              : 250;
     let inFlight = false;
     const timer = window.setInterval(() => {
       if (isAppHidden() || inFlight) return;
       inFlight = true;
       api
-        .getTelemetry()
-        .then((next) => {
+        .getAudioFrame(needSpectrum)
+        .then((frame) => {
+          updateLiveTelemetryFrame(frame);
+
+          const curTrack = currentTrackRef.current;
+          const prevTel = telemetryRef.current;
+          if (curTrack && prevTel.currentTrackId === curTrack.id && frame.positionMs < 3000) {
+            crossfadeTriggeredRef.current = null;
+            crossfadeActiveUntilRef.current = 0;
+          }
+          const cfSecs = crossfadeSecsRef.current;
+          if (
+            frame.isPlaying &&
+            curTrack &&
+            cfSecs > 0 &&
+            curTrack.source !== "spotify" &&
+            prevTel.currentTrackId === curTrack.id
+          ) {
+            const dur = frame.durationMs || 0;
+            const cfMs = cfSecs * 1000;
+            if (dur > cfMs + 2500) {
+              const remaining = dur - frame.positionMs;
+              if (remaining > 200 && remaining <= cfMs) {
+                if (crossfadeTriggeredRef.current !== curTrack.id) {
+                  crossfadeTriggeredRef.current = curTrack.id;
+                  crossfadeActiveUntilRef.current = performance.now() + cfMs + 2500;
+                  handleNextRef.current();
+                }
+              }
+            }
+          }
+          if (frame.isPlaying && curTrack) {
+            const expected =
+              lastRpcPosRef.current.pos + (performance.now() - lastRpcPosRef.current.ts);
+            if (Math.abs(frame.positionMs - expected) > 1200) {
+              pushDiscordPresenceRef.current(frame.positionMs);
+            } else if (
+              discordRpcConfigRef.current.enabled &&
+              discordRpcConfigRef.current.style === "lyrics"
+            ) {
+              const nextLine = getActiveRpcLyricRef.current(frame.positionMs);
+              if (nextLine && nextLine !== rpcLyricsRef.current.lastLine) {
+                pushDiscordPresenceRef.current(frame.positionMs);
+              }
+            }
+          }
+
+          if (frame.metaSeq !== lastMetaSeqRef.current) {
+            lastMetaSeqRef.current = frame.metaSeq;
+            api
+              .getTelemetry()
+              .then((full) => {
+                setTelemetry(full);
+                updateLiveTelemetryFrame({
+                  metaSeq: frame.metaSeq,
+                  isPlaying: full.isPlaying,
+                  positionMs: full.positionMs,
+                  durationMs: full.durationMs,
+                  volume: full.volume,
+                  muted: full.muted,
+                  peak: full.peak,
+                  rmsLeft: full.rmsLeft,
+                  rmsRight: full.rmsRight,
+                  bufferedPct: full.bufferedPct ?? 100,
+                  spectrum: full.spectrum,
+                });
+              })
+              .catch(() => {});
+            return;
+          }
+
           setTelemetry((prev) => {
             if (
-              !prev.isPlaying &&
-              !next.isPlaying &&
-              prev.positionMs === next.positionMs &&
-              prev.currentTrackId === next.currentTrackId &&
-              prev.muted === next.muted &&
-              prev.volume === next.volume
+              prev.isPlaying === frame.isPlaying &&
+              prev.durationMs === frame.durationMs &&
+              prev.muted === frame.muted &&
+              Math.abs(prev.volume - frame.volume) <= 0.002
             ) {
               return prev;
             }
-            return next;
+            return {
+              ...prev,
+              isPlaying: frame.isPlaying,
+              positionMs: frame.positionMs,
+              durationMs: frame.durationMs,
+              muted: frame.muted,
+              volume: frame.volume,
+              bufferedPct: frame.bufferedPct,
+            };
           });
         })
         .catch(() => {})
@@ -997,7 +1149,7 @@ export const App: React.FC = () => {
         });
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [telemetry.isPlaying, activeView, appActive]);
+  }, [telemetry.isPlaying, activeView, appActive, miniPlayer, lyricsOpen, preferences.miniVisualizer]);
 
   const currentTrack = useMemo(() => {
     if (currentIndex >= 0 && currentIndex < queue.length) {
@@ -1008,6 +1160,12 @@ export const App: React.FC = () => {
     }
     return null;
   }, [currentIndex, queue, telemetry.currentTrackId, tracks]);
+  currentTrackRef.current = currentTrack;
+  crossfadeSecsRef.current = crossfadeSecs;
+  discordRpcConfigRef.current = {
+    enabled: preferences.discordRpc,
+    style: preferences.rpcStyle,
+  };
 
   useEffect(() => {
     nowPlayingRef.current =
@@ -1066,55 +1224,108 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(id);
   }, [currentTrack?.id]);
 
-  const rawTheme = preferences.appTheme ?? "aura";
-  const activeTheme = (VALID_THEMES.has(rawTheme) ? rawTheme : "aura") as
-    | "obsidian"
-    | "aura"
-    | "anime";
-
-  const STATIC_AWASE_PALETTE: CoverPalette =
-    activeTheme === "anime"
-      ? {
-          primary: "#C4B5FD",
-          secondary: "#A78BFA",
-          glow: "rgba(167, 139, 250, 0.30)",
-        }
-      : {
-          primary: "#C4B5FD",
-          secondary: "#A78BFA",
-          glow: "rgba(167, 139, 250, 0.34)",
-        };
-
-  const activePalette: CoverPalette =
-    preferences.themeMode === "static"
-      ? STATIC_AWASE_PALETTE
-      : coverPalette;
+  const [customThemes, setCustomThemes] = useState(() => loadCustomThemes());
 
   useEffect(() => {
-    document.documentElement.dataset.theme = activeTheme;
-  }, [activeTheme]);
+    const sync = () => setCustomThemes(loadCustomThemes());
+    window.addEventListener("awase-custom-themes-updated", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("awase-custom-themes-updated", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const rawTheme = preferences.appTheme ?? "aura";
+  const activeCustomTheme = useMemo(() => {
+    if (rawTheme !== "custom") return null;
+    if (!customThemes.length) return null;
+    return (
+      customThemes.find((ct) => ct.id === preferences.activeCustomThemeId) ??
+      customThemes[0]
+    );
+  }, [rawTheme, customThemes, preferences.activeCustomThemeId]);
+  const activeTheme = (
+    rawTheme === "custom"
+      ? activeCustomTheme
+        ? "custom"
+        : "aura"
+      : VALID_THEMES.has(rawTheme)
+        ? rawTheme
+        : "aura"
+  ) as "obsidian" | "aura" | "anime" | "custom";
+
+  const STATIC_AWASE_PALETTE: CoverPalette =
+    activeTheme === "custom" && activeCustomTheme
+      ? {
+          primary: activeCustomTheme.accent,
+          secondary: activeCustomTheme.accent2,
+          glow: hexToRgba(activeCustomTheme.accent, 0.34),
+        }
+      : activeTheme === "anime"
+        ? {
+            primary: "#C4B5FD",
+            secondary: "#A78BFA",
+            glow: "rgba(167, 139, 250, 0.30)",
+          }
+        : {
+            primary: "#C4B5FD",
+            secondary: "#A78BFA",
+            glow: "rgba(167, 139, 250, 0.34)",
+          };
+
+  const activePalette: CoverPalette =
+    activeTheme === "custom" && activeCustomTheme
+      ? STATIC_AWASE_PALETTE
+      : preferences.themeMode === "static"
+        ? STATIC_AWASE_PALETTE
+        : coverPalette;
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = activeTheme === "custom" ? "anime" : activeTheme;
+    const st = document.documentElement.style;
+    if (activeTheme === "custom" && activeCustomTheme) {
+      const alpha = activeCustomTheme.cardOpacity / 100;
+      const hoverAlpha = Math.min(0.98, alpha + 0.12);
+      st.setProperty("--awase-void", activeCustomTheme.voidBg);
+      st.setProperty("--awase-card-bg", hexToRgba(activeCustomTheme.cardBg, alpha));
+      st.setProperty("--awase-card-hover-bg", hexToRgba(activeCustomTheme.cardBg, hoverAlpha));
+      st.setProperty("--awase-chrome-bg", hexToRgba(activeCustomTheme.voidBg, 0.62));
+      st.setProperty("--awase-dock-bg", hexToRgba(activeCustomTheme.voidBg, 0.68));
+      st.setProperty("--awase-surface-blur", `${activeCustomTheme.surfaceBlur}px`);
+    } else {
+      st.removeProperty("--awase-void");
+      st.removeProperty("--awase-card-bg");
+      st.removeProperty("--awase-card-hover-bg");
+      st.removeProperty("--awase-chrome-bg");
+      st.removeProperty("--awase-dock-bg");
+      st.removeProperty("--awase-surface-blur");
+    }
+  }, [activeTheme, activeCustomTheme]);
 
   useEffect(() => {
     const useCover = currentTrack !== null;
     const activeAccent =
-      preferences.themeMode === "static"
-        ? STATIC_AWASE_PALETTE.primary
-        : useCover
-          ? activePalette.primary
-          : activeTheme === "anime"
-            ? "#C4B5FD"
-            : "#E2E8F0";
+      activeTheme === "custom" && activeCustomTheme
+        ? activeCustomTheme.accent
+        : preferences.themeMode === "static"
+          ? STATIC_AWASE_PALETTE.primary
+          : useCover
+            ? activePalette.primary
+            : activeTheme === "anime"
+              ? "#C4B5FD"
+              : "#E2E8F0";
     const activeAccent2 =
-      preferences.themeMode === "static"
-        ? STATIC_AWASE_PALETTE.secondary
-        : useCover
-          ? activePalette.secondary
-          : activeTheme === "anime"
-            ? "#A78BFA"
+      activeTheme === "custom" && activeCustomTheme
+        ? activeCustomTheme.accent2
+        : preferences.themeMode === "static"
+          ? STATIC_AWASE_PALETTE.secondary
+          : useCover
+            ? activePalette.secondary
             : "#A78BFA";
     document.documentElement.style.setProperty("--awase-accent-rgb", hexToRgbTriplet(activeAccent));
     document.documentElement.style.setProperty("--awase-accent2-rgb", hexToRgbTriplet(activeAccent2));
-  }, [activePalette.primary, activePalette.secondary, activeTheme, currentTrack, preferences.themeMode]);
+  }, [activePalette.primary, activePalette.secondary, activeTheme, activeCustomTheme, currentTrack, preferences.themeMode]);
 
   const rpcLyricsRef = useRef<{
     trackId: string | null;
@@ -1170,10 +1381,15 @@ export const App: React.FC = () => {
       }
       rpcLyricsRef.current.lastPushTs = performance.now();
       const customRpcImg = preferences.rpcCustomImage?.trim();
-      const effectiveCoverUrl =
+      const hasValidCustom = Boolean(
         customRpcImg && (customRpcImg.startsWith("https://") || customRpcImg.startsWith("http://"))
-          ? customRpcImg
-          : currentTrack?.coverUrl ?? null;
+      );
+      const fallbackOnly = Boolean(preferences.rpcCustomImageFallbackOnly);
+      const hasTrackCover = Boolean(currentTrack?.coverUrl?.trim());
+      const useCustomRpcImg = hasValidCustom && (!fallbackOnly || !hasTrackCover);
+      const effectiveCoverUrl = useCustomRpcImg
+        ? customRpcImg!
+        : currentTrack?.coverUrl ?? null;
       api
         .updateDiscordPresence({
           enabled: preferences.discordRpc,
@@ -1200,7 +1416,7 @@ export const App: React.FC = () => {
           rpcShowTimestamps: preferences.rpcShowTimestamps !== false,
           rpcShowSource: preferences.rpcShowSource !== false,
           rpcIdleText: preferences.rpcIdleText ?? "",
-          rpcCustomImage: customRpcImg || null,
+          rpcCustomImage: useCustomRpcImg ? customRpcImg || null : null,
         })
         .catch(() => {});
     },
@@ -1216,6 +1432,7 @@ export const App: React.FC = () => {
       preferences.rpcShowSource,
       preferences.rpcIdleText,
       preferences.rpcCustomImage,
+      preferences.rpcCustomImageFallbackOnly,
       activeView,
       lyricsOpen,
       currentTrack?.id,
@@ -1241,7 +1458,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     const trackChanged = lastRpcTrackIdRef.current !== (currentTrack?.id ?? null);
     lastRpcTrackIdRef.current = currentTrack?.id ?? null;
-    pushDiscordPresence(trackChanged ? 0 : telemetry.positionMs);
+    const livePos = getLiveTelemetryFrame().updatedAt > 0
+      ? getLiveTelemetryFrame().positionMs
+      : telemetryRef.current.positionMs;
+    pushDiscordPresence(trackChanged ? 0 : livePos);
   }, [
     preferences.discordRpc,
     preferences.discordAppId,
@@ -1265,22 +1485,8 @@ export const App: React.FC = () => {
     currentTrack?.durationMs,
     telemetry.isPlaying,
   ]);
-
-  useEffect(() => {
-    if (!telemetry.isPlaying || !currentTrack) return;
-    const expected =
-      lastRpcPosRef.current.pos + (performance.now() - lastRpcPosRef.current.ts);
-    if (Math.abs(telemetry.positionMs - expected) > 1200) {
-      pushDiscordPresence(telemetry.positionMs);
-      return;
-    }
-    if (preferences.discordRpc && preferences.rpcStyle === "lyrics") {
-      const nextLine = getActiveRpcLyric(telemetry.positionMs);
-      if (nextLine && nextLine !== rpcLyricsRef.current.lastLine) {
-        pushDiscordPresence(telemetry.positionMs);
-      }
-    }
-  }, [telemetry.positionMs, telemetry.isPlaying, currentTrack?.id, preferences.discordRpc, preferences.rpcStyle, getActiveRpcLyric]);
+  pushDiscordPresenceRef.current = pushDiscordPresence;
+  getActiveRpcLyricRef.current = getActiveRpcLyric;
 
   const schedulePrefetch = useCallback((items: Array<Track | null | undefined>) => {
     for (const tid of prefetchTimersRef.current) {
@@ -1749,6 +1955,11 @@ export const App: React.FC = () => {
         return;
       }
       lastHotkeyRef.current = { action, ts: now };
+      const live = getLiveTelemetryFrame();
+      const curPos = live.updatedAt > 0 ? live.positionMs : telemetryRef.current.positionMs;
+      const curDur = live.updatedAt > 0 ? live.durationMs : telemetryRef.current.durationMs;
+      const curVol = telemetryRef.current.volume;
+      const curMuted = telemetryRef.current.muted;
       if (action === "playPause") {
         handleTogglePlay();
       } else if (action === "nextTrack") {
@@ -1756,24 +1967,24 @@ export const App: React.FC = () => {
       } else if (action === "prevTrack") {
         handlePrev();
       } else if (action === "seekForward" && currentTrack) {
-        const dur = telemetry.durationMs || currentTrack.durationMs || 0;
-        const targetMs = Math.min(dur > 0 ? dur : telemetry.positionMs + 5000, telemetry.positionMs + 5000);
-        setTelemetry((prev) => ({ ...prev, positionMs: targetMs }));
+        const dur = curDur || currentTrack.durationMs || 0;
+        const targetMs = Math.min(dur > 0 ? dur : curPos + 5000, curPos + 5000);
+        updateLiveTelemetryFrame({ positionMs: targetMs }, true);
         api.seekPlayback(targetMs).catch(() => {});
       } else if (action === "seekBackward" && currentTrack) {
-        const targetMs = Math.max(0, telemetry.positionMs - 5000);
-        setTelemetry((prev) => ({ ...prev, positionMs: targetMs }));
+        const targetMs = Math.max(0, curPos - 5000);
+        updateLiveTelemetryFrame({ positionMs: targetMs }, true);
         api.seekPlayback(targetMs).catch(() => {});
       } else if (action === "volumeUp") {
-        const nextVol = Math.min(1, Math.round((telemetry.volume + 0.05) * 100) / 100);
+        const nextVol = Math.min(1, Math.round((curVol + 0.05) * 100) / 100);
         setTelemetry((prev) => ({ ...prev, volume: nextVol, muted: false }));
         api.setVolume(nextVol).catch(() => {});
       } else if (action === "volumeDown") {
-        const nextVol = Math.max(0, Math.round((telemetry.volume - 0.05) * 100) / 100);
+        const nextVol = Math.max(0, Math.round((curVol - 0.05) * 100) / 100);
         setTelemetry((prev) => ({ ...prev, volume: nextVol }));
         api.setVolume(nextVol).catch(() => {});
       } else if (action === "toggleMute") {
-        const next = !telemetry.muted;
+        const next = !curMuted;
         setTelemetry((prev) => ({ ...prev, muted: next }));
         api.setMuted(next).catch(() => {});
       } else if (action === "toggleLike" && currentTrack) {
@@ -1787,13 +1998,10 @@ export const App: React.FC = () => {
       handleNext,
       handlePrev,
       currentTrack,
-      telemetry.durationMs,
-      telemetry.positionMs,
-      telemetry.volume,
-      telemetry.muted,
       handleStartTrackWave,
     ]
   );
+  executeHotkeyActionRef.current = executeHotkeyAction;
 
   useEffect(() => {
     const binds = { ...DEFAULT_KEYBINDS, ...(preferences.keybinds ?? {}) };
@@ -1827,30 +2035,34 @@ export const App: React.FC = () => {
   }, [preferences.keybinds, executeHotkeyAction]);
 
   useEffect(() => {
-    if (!preferences.globalKeybindsEnabled) return;
+    if (!preferences.globalKeybindsEnabled) {
+      api.setGlobalHotkeys([]).catch(() => {});
+      return;
+    }
     const binds = { ...DEFAULT_KEYBINDS, ...(preferences.keybinds ?? {}) };
     const pairs: Array<[string, string]> = Object.entries(binds)
       .filter(([, combo]) => Boolean(combo && combo.trim()))
       .map(([k, combo]) => [k, combo.trim()]);
-    if (pairs.length === 0) return;
-    let cancelled = false;
-    const timer = window.setInterval(() => {
-      if (cancelled) return;
-      api
-        .pollGlobalHotkeys(pairs)
-        .then((actions) => {
-          if (cancelled || !actions.length) return;
-          for (const a of actions) {
-            executeHotkeyAction(a);
-          }
-        })
-        .catch(() => {});
-    }, 80);
+    api.setGlobalHotkeys(pairs).catch(() => {});
     return () => {
-      cancelled = true;
-      window.clearInterval(timer);
+      api.setGlobalHotkeys([]).catch(() => {});
     };
-  }, [preferences.globalKeybindsEnabled, preferences.keybinds, executeHotkeyAction]);
+  }, [preferences.globalKeybindsEnabled, preferences.keybinds]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<string>("awase://global-hotkey", (ev) => {
+      if (ev.payload) executeHotkeyActionRef.current(ev.payload);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -2236,7 +2448,24 @@ export const App: React.FC = () => {
     return tracks.filter((item) => item.source === sourceFilter && item.liked);
   }, [tracks, playlistTracks, selectedPlaylistId, sourceFilter]);
 
-  const likedCount = useMemo(() => tracks.filter((item) => item.liked).length, [tracks]);
+  const likedIdSet = useMemo(() => {
+    const s = new Set<string>();
+    for (let i = 0; i < tracks.length; i++) {
+      if (tracks[i].liked) s.add(tracks[i].id);
+    }
+    return s;
+  }, [tracks]);
+
+  const likedCount = likedIdSet.size;
+
+  const stageRecentTracks = useMemo(
+    () =>
+      recentPlayed.map((rt) => ({
+        ...rt,
+        liked: likedIdSet.has(rt.id),
+      })),
+    [recentPlayed, likedIdSet]
+  );
 
   const selectedPlaylist = useMemo(
     () => playlists.find((p) => p.id === selectedPlaylistId) ?? null,
@@ -2248,42 +2477,6 @@ export const App: React.FC = () => {
       api.getDspEffect().then(setDspEffect).catch(() => {});
     }
   }, [eqOpen]);
-
-  useEffect(() => {
-    if (!telemetry.isPlaying || !currentTrack || crossfadeSecs <= 0) return;
-    if (currentTrack.source === "spotify") return;
-    if (telemetry.currentTrackId !== currentTrack.id) return;
-    const dur = telemetry.durationMs || 0;
-    const cfMs = crossfadeSecs * 1000;
-    if (dur <= cfMs + 2500) return;
-    const remaining = dur - telemetry.positionMs;
-    if (remaining > 200 && remaining <= cfMs) {
-      if (crossfadeTriggeredRef.current !== currentTrack.id) {
-        crossfadeTriggeredRef.current = currentTrack.id;
-        crossfadeActiveUntilRef.current = performance.now() + cfMs + 2500;
-        handleNextRef.current();
-      }
-    }
-  }, [
-    telemetry.positionMs,
-    telemetry.durationMs,
-    telemetry.isPlaying,
-    telemetry.currentTrackId,
-    currentTrack?.id,
-    currentTrack?.source,
-    crossfadeSecs,
-  ]);
-
-  useEffect(() => {
-    if (
-      currentTrack &&
-      telemetry.currentTrackId === currentTrack.id &&
-      telemetry.positionMs < 3000
-    ) {
-      crossfadeTriggeredRef.current = null;
-      crossfadeActiveUntilRef.current = 0;
-    }
-  }, [currentTrack?.id, telemetry.currentTrackId, telemetry.positionMs]);
 
   const sourceCounts = useMemo(() => {
     const counts: Partial<Record<SourceKind, number>> = {};
@@ -2360,6 +2553,56 @@ export const App: React.FC = () => {
     <div className="h-screen w-screen flex flex-col awase-app-shell overflow-hidden relative">
       {activeTheme === "aura" && <AuraBackdrop coverUrl={auraCoverUrl} />}
 
+      {activeTheme === "custom" && activeCustomTheme && (
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundColor: activeCustomTheme.voidBg,
+              backgroundImage: `radial-gradient(circle at 20% 24%, ${hexToRgba(activeCustomTheme.accent, 0.22)}, transparent 58%), radial-gradient(circle at 80% 76%, ${hexToRgba(activeCustomTheme.accent2, 0.18)}, transparent 56%)`,
+            }}
+          />
+          {activeCustomTheme.bgImage && (
+            <img
+              src={activeCustomTheme.bgImage}
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover select-none"
+              style={{
+                opacity: activeCustomTheme.bgOpacity / 100,
+                filter:
+                  activeCustomTheme.bgBlur > 0
+                    ? `blur(${activeCustomTheme.bgBlur}px)`
+                    : "none",
+                transform: activeCustomTheme.bgBlur > 0 ? "scale(1.06)" : undefined,
+              }}
+            />
+          )}
+          {activeCustomTheme.charImage && (
+            <div
+              style={{
+                left: `${activeCustomTheme.charPosX}%`,
+                top: `${activeCustomTheme.charPosY}%`,
+                opacity: activeCustomTheme.charOpacity / 100,
+                transform: `translate(-50%, -50%) scale(${(activeCustomTheme.charScale / 100).toFixed(2)})`,
+                contain: "layout paint",
+              }}
+              className="absolute select-none"
+            >
+              <img
+                src={activeCustomTheme.charImage}
+                alt=""
+                className={`h-[52vh] max-h-[480px] w-auto object-contain select-none ${
+                  activeCustomTheme.charFloat ? "awase-anime-float-slow" : ""
+                }`}
+                style={{
+                  transform: activeCustomTheme.charFlipX ? "scaleX(-1)" : undefined,
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {activeTheme === "anime" && (() => {
         const scene = ANIME_TAB_SCENES[activeView] ?? ANIME_TAB_SCENES.stage;
         return (
@@ -2371,6 +2614,7 @@ export const App: React.FC = () => {
             {scene.src && (
               <div
                 key={activeView}
+                style={{ contain: "layout paint" }}
                 className={`absolute ${scene.posClass} awase-anime-enter select-none`}
               >
                 <div style={scene.flipX ? { transform: "scaleX(-1)" } : undefined}>
@@ -2392,29 +2636,31 @@ export const App: React.FC = () => {
         );
       })()}
 
-      <div
-        className={`fixed inset-0 z-[80] flex flex-col items-center justify-center gap-5 bg-[#050507] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          booting
-            ? "opacity-100 scale-100 pointer-events-auto"
-            : "opacity-0 scale-[1.03] pointer-events-none"
-        }`}
-        style={{
-          backgroundColor: "var(--awase-void)",
-          backgroundImage:
-            "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.16), transparent 62%)",
-        }}
-      >
-        <div className="relative flex items-center justify-center">
-          <span className="absolute w-24 h-24 rounded-full bg-violet-400/20 blur-2xl animate-pulse" />
-          <AwaseLogo size={58} className="relative z-10 transition-transform duration-700" />
+      {bootMounted && (
+        <div
+          className={`fixed inset-0 z-[80] flex flex-col items-center justify-center gap-5 bg-[#050507] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            booting
+              ? "opacity-100 scale-100 pointer-events-auto"
+              : "opacity-0 scale-[1.03] pointer-events-none"
+          }`}
+          style={{
+            backgroundColor: "var(--awase-void)",
+            backgroundImage:
+              "radial-gradient(circle at 50% 45%, rgba(167, 139, 250, 0.16), transparent 62%)",
+          }}
+        >
+          <div className="relative flex items-center justify-center">
+            <span className="absolute w-24 h-24 rounded-full bg-violet-400/20 blur-2xl animate-pulse" />
+            <AwaseLogo size={58} className="relative z-10 transition-transform duration-700" />
+          </div>
+          <div className="font-display text-sm tracking-[0.28em] text-slate-200 uppercase">
+            AWASE
+          </div>
+          <div className="w-36 h-1 rounded-full bg-white/[0.08] overflow-hidden relative">
+            <div className="h-full w-full rounded-full bg-gradient-to-r from-transparent via-violet-300 to-transparent animate-pulse" />
+          </div>
         </div>
-        <div className="font-display text-sm tracking-[0.28em] text-slate-200 uppercase">
-          AWASE
-        </div>
-        <div className="w-36 h-1 rounded-full bg-white/[0.08] overflow-hidden relative">
-          <div className="h-full w-full rounded-full bg-gradient-to-r from-transparent via-violet-300 to-transparent animate-pulse" />
-        </div>
-      </div>
+      )}
 
       <TitleBar
         language={preferences.language}
@@ -2437,6 +2683,20 @@ export const App: React.FC = () => {
           setProfileTarget(null);
           setOwnProfileNonce((n) => n + 1);
           setActiveView("sc_profile");
+        }}
+        gamingMode={Boolean(preferences.gamingMode)}
+        onToggleGamingMode={() => {
+          const next = !preferences.gamingMode;
+          setPreferences((prev) => ({ ...prev, gamingMode: next }));
+          notify(
+            preferences.language === "ru"
+              ? next
+                ? "Игровой режим включён"
+                : "Игровой режим выключен"
+              : next
+                ? "Gaming Mode enabled"
+                : "Gaming Mode disabled"
+          );
         }}
         settingsActive={activeView === "sources"}
         onOpenSettings={() => setActiveView("sources")}
@@ -2522,10 +2782,7 @@ export const App: React.FC = () => {
             <StageView
               language={preferences.language}
               tracks={tracks}
-              recentTracks={recentPlayed.map((rt) => ({
-                ...rt,
-                liked: tracks.some((lt) => lt.id === rt.id && lt.liked),
-              }))}
+              recentTracks={stageRecentTracks}
               currentTrack={currentTrack}
               telemetry={telemetry}
               statuses={statuses}
@@ -2616,6 +2873,7 @@ export const App: React.FC = () => {
               onPrev={handlePrev}
               onNext={handleNext}
               onSeek={(ms) => {
+                updateLiveTelemetryFrame({ positionMs: ms }, true);
                 api.seekPlayback(ms).catch(() => {});
                 pushDiscordPresence(ms);
               }}
@@ -3299,6 +3557,7 @@ export const App: React.FC = () => {
           language={preferences.language}
           queue={queue}
           currentIndex={currentIndex}
+          shuffle={shuffle}
           coverPalette={activePalette}
           onClose={() => setQueueOpen(false)}
           onSelectIndex={async (idx) => {
@@ -3374,7 +3633,10 @@ export const App: React.FC = () => {
         onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={handleNext}
-        onSeek={(ms) => api.seekPlayback(ms).catch(() => {})}
+        onSeek={(ms) => {
+          updateLiveTelemetryFrame({ positionMs: ms }, true);
+          api.seekPlayback(ms).catch(() => {});
+        }}
         onVolumeChange={(v) => {
           setTelemetry((prev) => ({ ...prev, volume: v, muted: false }));
           api.setVolume(v).catch(() => {});
@@ -3549,7 +3811,10 @@ export const App: React.FC = () => {
         onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={handleNext}
-        onSeek={(ms) => api.seekPlayback(ms).catch(() => {})}
+        onSeek={(ms) => {
+          updateLiveTelemetryFrame({ positionMs: ms }, true);
+          api.seekPlayback(ms).catch(() => {});
+        }}
         onVolumeChange={(v) => {
           setTelemetry((prev) => ({ ...prev, volume: v, muted: false }));
           api.setVolume(v).catch(() => {});
@@ -3603,7 +3868,7 @@ export const App: React.FC = () => {
           onPrev={handlePrev}
           onNext={handleNext}
           onSeek={(posMs) => {
-            setTelemetry((prev) => ({ ...prev, positionMs: posMs }));
+            updateLiveTelemetryFrame({ positionMs: posMs }, true);
             api.seekPlayback(posMs).catch(() => {});
           }}
           onVolumeChange={(v) => {
@@ -3645,11 +3910,11 @@ export const App: React.FC = () => {
       />
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.8"
+        version="0.5.9"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.8" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.9" }));
         }}
       />
       <UpdateModal

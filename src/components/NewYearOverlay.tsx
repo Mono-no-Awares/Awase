@@ -12,12 +12,12 @@ interface Snowflake {
   bucket: 0 | 1 | 2;
 }
 
-const LIGHT_COLORS = [
-  "rgba(255, 224, 150, 0.85)",
-  "rgba(255, 168, 180, 0.8)",
-  "rgba(165, 225, 255, 0.85)",
-  "rgba(210, 190, 255, 0.8)",
-];
+const LIGHT_RGB = [
+  "255, 224, 150",
+  "255, 168, 180",
+  "165, 225, 255",
+  "210, 190, 255",
+] as const;
 
 const BUCKET_STYLES = [
   "rgba(241, 245, 249, 0.22)",
@@ -36,13 +36,21 @@ export const NewYearOverlay: React.FC<{ enabled: boolean }> = ({ enabled }) => {
     if (!ctx) return;
 
     let raf = 0;
-    let width = window.innerWidth;
-    let height = window.innerHeight;
+    let vw = window.innerWidth;
+    let vh = window.innerHeight;
+    let width = Math.min(1280, Math.max(1, Math.floor(vw * 0.65)));
+    let height = Math.min(720, Math.max(1, Math.floor(vh * 0.65)));
+    let sx = width / Math.max(1, vw);
+    let sy = height / Math.max(1, vh);
     let active = isAppActive();
 
     const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
+      vw = Math.max(1, window.innerWidth);
+      vh = Math.max(1, window.innerHeight);
+      width = Math.min(1280, Math.max(1, Math.floor(vw * 0.65)));
+      height = Math.min(720, Math.max(1, Math.floor(vh * 0.65)));
+      sx = width / vw;
+      sy = height / vh;
       canvas.width = width;
       canvas.height = height;
     };
@@ -51,14 +59,21 @@ export const NewYearOverlay: React.FC<{ enabled: boolean }> = ({ enabled }) => {
 
     const count = 34;
     const flakes: Snowflake[] = Array.from({ length: count }, (_, i) => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
+      x: Math.random() * vw,
+      y: Math.random() * vh,
       r: 0.9 + Math.random() * 2.1,
       speedY: 16 + Math.random() * 26,
       swayAmp: 8 + Math.random() * 16,
       swayFreq: 0.4 + Math.random() * 0.65,
       phase: Math.random() * Math.PI * 2,
       bucket: (i % 3) as 0 | 1 | 2,
+    }));
+
+    const lights = Array.from({ length: 16 }, (_, i) => ({
+      normX: (i + 0.5) / 16,
+      rgb: LIGHT_RGB[i % LIGHT_RGB.length],
+      freq: (Math.PI * 2) / (2.4 + (i % 4) * 0.55),
+      phase: (i * 0.29) % 2,
     }));
 
     let last = performance.now();
@@ -77,12 +92,25 @@ export const NewYearOverlay: React.FC<{ enabled: boolean }> = ({ enabled }) => {
       const t = now / 1000;
 
       ctx.clearRect(0, 0, width, height);
+
+      const lightY = 39 * sy;
+      const lightR = Math.max(1.6, 2.3 * sx);
+      for (let i = 0; i < lights.length; i++) {
+        const l = lights[i];
+        const pulse = 0.5 + 0.5 * Math.sin((t + l.phase) * l.freq);
+        const alpha = (0.3 + pulse * 0.7) * 0.6;
+        ctx.fillStyle = `rgba(${l.rgb}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(l.normX * width, lightY, lightR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
         f.y += f.speedY * dt;
-        if (f.y > height + 8) {
+        if (f.y > vh + 8) {
           f.y = -8;
-          f.x = Math.random() * width;
+          f.x = Math.random() * vw;
         }
       }
       for (let b = 0; b < 3; b++) {
@@ -91,9 +119,11 @@ export const NewYearOverlay: React.FC<{ enabled: boolean }> = ({ enabled }) => {
         for (let i = 0; i < flakes.length; i++) {
           const f = flakes[i];
           if (f.bucket !== b) continue;
-          const drawX = f.x + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp;
-          ctx.moveTo(drawX + f.r, f.y);
-          ctx.arc(drawX, f.y, f.r, 0, Math.PI * 2);
+          const drawX = (f.x + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp) * sx;
+          const drawY = f.y * sy;
+          const drawR = Math.max(0.8, f.r * sx);
+          ctx.moveTo(drawX + drawR, drawY);
+          ctx.arc(drawX, drawY, drawR, 0, Math.PI * 2);
         }
         ctx.fill();
       }
@@ -128,19 +158,6 @@ export const NewYearOverlay: React.FC<{ enabled: boolean }> = ({ enabled }) => {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[15] overflow-hidden" aria-hidden="true">
-      <div className="absolute top-[36px] inset-x-0 h-[10px] flex items-start justify-around px-6 opacity-60">
-        {Array.from({ length: 16 }).map((_, i) => (
-          <span
-            key={i}
-            className="w-[4.5px] h-[4.5px] rounded-full awase-twinkle"
-            style={{
-              backgroundColor: LIGHT_COLORS[i % LIGHT_COLORS.length],
-              animationDuration: `${2.4 + (i % 4) * 0.55}s`,
-              animationDelay: `${(i * 0.29) % 2}s`,
-            }}
-          />
-        ))}
-      </div>
       <canvas ref={canvasRef} className="w-full h-full block" />
     </div>
   );

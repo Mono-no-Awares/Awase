@@ -35,6 +35,8 @@ interface TitleBarProps {
   onOpenMiniPlayer?: () => void;
   scProfileActive?: boolean;
   onOpenScProfile?: () => void;
+  gamingMode?: boolean;
+  onToggleGamingMode?: () => void;
   settingsActive?: boolean;
   onOpenSettings?: () => void;
 }
@@ -51,6 +53,8 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onOpenMiniPlayer,
   scProfileActive = false,
   onOpenScProfile,
+  gamingMode = false,
+  onToggleGamingMode,
   settingsActive = false,
   onOpenSettings,
 }) => {
@@ -358,6 +362,42 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       </form>
 
       <div className="flex items-center gap-1 justify-end">
+        {onToggleGamingMode && (
+          <button
+            type="button"
+            onClick={onToggleGamingMode}
+            aria-label={language === "ru" ? "Игровой режим (минимум ресурсов без фокуса)" : "Gaming Mode (minimal resources when unfocused)"}
+            style={
+              gamingMode
+                ? {
+                    color: "rgb(var(--awase-accent-rgb))",
+                    backgroundColor: "rgb(var(--awase-accent-rgb) / 0.14)",
+                    boxShadow: "inset 0 0 0 1px rgb(var(--awase-accent-rgb) / 0.28)",
+                  }
+                : undefined
+            }
+            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-all duration-200 cursor-pointer ${
+              gamingMode
+                ? ""
+                : "text-slate-300 hover:text-white hover:bg-white/[0.09]"
+            }`}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill={gamingMode ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="transition-transform duration-200 group-hover:scale-110"
+            >
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+            </svg>
+          </button>
+        )}
         {onOpenScProfile && (
           <button
             type="button"

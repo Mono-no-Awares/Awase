@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { isAppActive, subscribeAppActive } from "../lib/perf";
+import { getLiveTelemetryFrame, useTelemetryProgress } from "../lib/telemetryStore";
 import type {
   AppLanguage,
   AudioTelemetry,
@@ -118,8 +119,9 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   showVolumePercent = false,
 }) => {
   const t = TRANSLATIONS[language];
+  const progressSnap = useTelemetryProgress();
   const meta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
-  const duration = telemetry.durationMs || currentTrack?.durationMs || 0;
+  const duration = progressSnap.durationMs || telemetry.durationMs || currentTrack?.durationMs || 0;
   const [scrubMs, setScrubMs] = useState<number | null>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const seekHoldRef = useRef<{ target: number; until: number } | null>(null);
@@ -129,32 +131,22 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
   const [newPlName, setNewPlName] = useState("");
   const [addedPlSet, setAddedPlSet] = useState<Set<string>>(new Set());
   const [coverSrc, setCoverSrc] = useState<string | null>(currentTrack?.coverUrl ?? null);
-  const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
-  const [coverTilt, setCoverTilt] = useState<{ rx: number; ry: number; gx: number; gy: number; active: boolean }>({
+  const mousePosRef = useRef<{ x: number; y: number } | null>(null);
+  const containerRectRef = useRef<DOMRect | null>(null);
+  const coverWrapRef = useRef<HTMLDivElement | null>(null);
+  const coverGlareRef = useRef<HTMLDivElement | null>(null);
+  const coverTiltRef = useRef<{ rx: number; ry: number; gx: number; gy: number; active: boolean }>({
     rx: 0,
     ry: 0,
     gx: 50,
     gy: 50,
     active: false,
   });
-  const coverWrapRef = useRef<HTMLDivElement | null>(null);
-  const coverTiltRef = useRef(coverTilt);
-  coverTiltRef.current = coverTilt;
   const isPlayingRef = useRef(telemetry.isPlaying);
   isPlayingRef.current = telemetry.isPlaying;
-  const subBassTargetRef = useRef(0);
   const subBassSmoothRef = useRef(0);
   const menusRef = useRef<HTMLDivElement | null>(null);
   const playlistMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const spec = telemetry.spectrum;
-    const raw =
-      telemetry.isPlaying && spec && spec.length >= 3
-        ? (spec[0] + spec[1] + spec[2]) / 3
-        : 0;
-    subBassTargetRef.current = Math.min(1, Math.max(0, raw));
-  }, [telemetry.isPlaying, telemetry.spectrum]);
 
   useEffect(() => {
     let raf = 0;
@@ -164,7 +156,10 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
       const el = coverWrapRef.current;
       if (!el) return;
       const tilt = coverTiltRef.current;
-      const scale = isPlayingRef.current ? (1 + pulse * 0.025).toFixed(4) : "0.92";
+      const livePlaying = getLiveTelemetryFrame().updatedAt > 0
+        ? getLiveTelemetryFrame().isPlaying
+        : isPlayingRef.current;
+      const scale = livePlaying ? (1 + pulse * 0.025).toFixed(4) : "0.92";
       el.style.transform = `rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg) scale(${scale})`;
     };
     const tick = (now: number) => {
@@ -174,7 +169,14 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
       }
       if (now - lastTick >= 16) {
         lastTick = now;
-        const target = subBassTargetRef.current;
+        const live = getLiveTelemetryFrame();
+        const spec = live.spectrum;
+        const playing = live.updatedAt > 0 ? live.isPlaying : isPlayingRef.current;
+        const raw =
+          playing && spec && spec.length >= 3
+            ? (spec[0] + spec[1] + spec[2]) / 3
+            : 0;
+        const target = Math.min(1, Math.max(0, raw));
         const cur = subBassSmoothRef.current;
         if (cur !== 0 || target !== 0) {
           const next = cur + (target - cur) * 0.2;
@@ -213,14 +215,14 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
     if (!hold) return;
     if (
       performance.now() >= hold.until ||
-      Math.abs(telemetry.positionMs - hold.target) < 1100
+      Math.abs(progressSnap.positionMs - hold.target) < 1100
     ) {
       seekHoldRef.current = null;
       if (!isScrubbing) setScrubMs(null);
     }
-  }, [telemetry.positionMs, isScrubbing]);
+  }, [progressSnap.positionMs, isScrubbing]);
 
-  const displayPos = scrubMs ?? telemetry.positionMs;
+  const displayPos = scrubMs ?? progressSnap.positionMs;
   const progress = duration > 0 ? Math.min(100, (displayPos / duration) * 100) : 0;
 
   const coverStageRef = useRef<number>(0);
@@ -304,16 +306,26 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
 
   return (
     <div
+      onMouseEnter={(e) => {
+        containerRectRef.current = e.currentTarget.getBoundingClientRect();
+      }}
       onMouseMove={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
+        let rect = containerRectRef.current;
+        if (!rect || rect.width <= 0 || rect.height <= 0) {
+          rect = e.currentTarget.getBoundingClientRect();
+          containerRectRef.current = rect;
+        }
         if (rect.width > 0 && rect.height > 0) {
-          setMousePos({
+          mousePosRef.current = {
             x: (e.clientX - rect.left) / rect.width,
             y: (e.clientY - rect.top) / rect.height,
-          });
+          };
         }
       }}
-      onMouseLeave={() => setMousePos(null)}
+      onMouseLeave={() => {
+        containerRectRef.current = null;
+        mousePosRef.current = null;
+      }}
       data-surface="dark"
       className="relative isolate h-full min-h-[500px] rounded-3xl overflow-hidden awase-card flex flex-col justify-between p-6 awase-view-enter"
     >
@@ -333,7 +345,7 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             isPlaying={telemetry.isPlaying}
             accentColor={coverPalette.primary}
             secondaryColor={coverPalette.secondary}
-            mousePos={mousePos}
+            mousePosRef={mousePosRef}
           />
         ) : (
           <VisualizerCanvas
@@ -546,23 +558,40 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
             if (rect.width <= 0 || rect.height <= 0) return;
             const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
             const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-            setCoverTilt({
-              rx: (0.5 - ny) * 14,
-              ry: (nx - 0.5) * 14,
-              gx: (1 - nx) * 100,
-              gy: (1 - ny) * 100,
-              active: true,
-            });
+            const rx = (0.5 - ny) * 14;
+            const ry = (nx - 0.5) * 14;
+            const gx = (1 - nx) * 100;
+            const gy = (1 - ny) * 100;
+            coverTiltRef.current = { rx, ry, gx, gy, active: true };
+            if (coverWrapRef.current) {
+              const scale = isPlayingRef.current
+                ? (1 + subBassSmoothRef.current * 0.025).toFixed(4)
+                : "0.92";
+              coverWrapRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${scale})`;
+            }
+            if (coverGlareRef.current) {
+              coverGlareRef.current.style.opacity = "1";
+              coverGlareRef.current.style.background = `radial-gradient(circle at ${gx.toFixed(1)}% ${gy.toFixed(1)}%, rgba(255, 255, 255, 0.14) 0%, transparent 62%)`;
+            }
           }}
           onMouseLeave={() => {
-            setCoverTilt((prev) => ({ ...prev, rx: 0, ry: 0, active: false }));
+            coverTiltRef.current = { ...coverTiltRef.current, rx: 0, ry: 0, active: false };
+            if (coverWrapRef.current) {
+              const scale = isPlayingRef.current
+                ? (1 + subBassSmoothRef.current * 0.025).toFixed(4)
+                : "0.92";
+              coverWrapRef.current.style.transform = `rotateX(0deg) rotateY(0deg) scale(${scale})`;
+            }
+            if (coverGlareRef.current) {
+              coverGlareRef.current.style.opacity = "0";
+            }
           }}
         >
           <div
             ref={coverWrapRef}
             className="relative w-[clamp(144px,25vmin,224px)] h-[clamp(144px,25vmin,224px)] rounded-[18px] overflow-hidden bg-[#0A0B0E] flex items-center justify-center"
             style={{
-              transform: `rotateX(${coverTilt.rx.toFixed(2)}deg) rotateY(${coverTilt.ry.toFixed(2)}deg) scale(${
+              transform: `rotateX(0deg) rotateY(0deg) scale(${
                 telemetry.isPlaying ? "1" : "0.92"
               })`,
               filter: telemetry.isPlaying ? "brightness(1)" : "brightness(0.85)",
@@ -612,10 +641,12 @@ export const ResonanceView: React.FC<ResonanceViewProps> = ({
               <SourceIcon source={meta.id} size={54} />
             )}
             <div
+              ref={coverGlareRef}
               className="absolute inset-0 pointer-events-none transition-opacity duration-300"
               style={{
-                opacity: coverTilt.active ? 1 : 0,
-                background: `radial-gradient(circle at ${coverTilt.gx.toFixed(1)}% ${coverTilt.gy.toFixed(1)}%, rgba(255, 255, 255, 0.14) 0%, transparent 62%)`,
+                opacity: 0,
+                background:
+                  "radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.14) 0%, transparent 62%)",
                 mixBlendMode: "overlay",
               }}
             />

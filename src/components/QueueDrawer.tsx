@@ -11,6 +11,7 @@ interface QueueDrawerProps {
   language: AppLanguage;
   queue: Track[];
   currentIndex: number;
+  shuffle?: boolean;
   coverPalette: CoverPalette;
   onClose: () => void;
   onSelectIndex: (index: number) => void;
@@ -24,6 +25,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   language,
   queue,
   currentIndex,
+  shuffle = false,
   coverPalette,
   onClose,
   onSelectIndex,
@@ -98,10 +100,13 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   const upcomingItems = useMemo(() => {
     if (!renderBody) return [];
     const indexed = queue.map((track, idx) => ({ track, idx }));
+    if (shuffle) {
+      return indexed.filter((item) => item.idx !== currentIndex);
+    }
     return currentIndex >= 0 && currentIndex < queue.length
       ? [...indexed.slice(currentIndex + 1), ...indexed.slice(0, currentIndex)]
       : indexed;
-  }, [queue, currentIndex, renderBody]);
+  }, [queue, currentIndex, shuffle, renderBody]);
 
   const virtualize = upcomingItems.length > 40;
 

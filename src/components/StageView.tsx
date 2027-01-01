@@ -64,6 +64,25 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
   const t = TRANSLATIONS[language];
   const activeMeta = currentTrack ? SOURCE_META[currentTrack.source] : SOURCE_META.local;
   const recentTracks = recentPlayedProp ?? [];
+  const sourceTrackCounts = React.useMemo(() => {
+    const counts: Record<SourceKind, number> = {
+      local: 0,
+      yandex: 0,
+      spotify: 0,
+      soundcloud: 0,
+      youtube: 0,
+      vk: 0,
+    };
+    for (let i = 0; i < tracks.length; i++) {
+      const tItem = tracks[i];
+      if (tItem.source === "local") {
+        counts.local += 1;
+      } else if (tItem.liked) {
+        counts[tItem.source] += 1;
+      }
+    }
+    return counts;
+  }, [tracks]);
 
   return (
     <div className="space-y-8 pb-8 max-w-[1520px] mx-auto awase-view-enter">
@@ -176,11 +195,7 @@ export const StageView: React.FC<StageViewProps> = React.memo(({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
           {SOURCE_ORDER.map((sourceId) => {
             const status = statuses.find((s) => s.source === sourceId);
-            const count = tracks.filter((tItem) =>
-              sourceId === "local"
-                ? tItem.source === "local"
-                : tItem.source === sourceId && tItem.liked
-            ).length;
+            const count = sourceTrackCounts[sourceId] ?? 0;
             const connected = status?.connected ?? false;
             const subtitle =
               count > 0

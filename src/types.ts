@@ -78,7 +78,28 @@ export type FontFamilyChoice = "dm" | "grotesk" | "segoe" | "mono" | "expressway
 
 export type MotionStyle = "fluid" | "snappy" | "silk";
 
-export type AppTheme = "obsidian" | "aura" | "anime";
+export type AppTheme = "obsidian" | "aura" | "anime" | "custom";
+
+export interface CustomThemeConfig {
+  id: string;
+  name: string;
+  voidBg: string;
+  cardBg: string;
+  accent: string;
+  accent2: string;
+  cardOpacity: number;
+  surfaceBlur: number;
+  bgImage: string | null;
+  bgOpacity: number;
+  bgBlur: number;
+  charImage: string | null;
+  charPosX: number;
+  charPosY: number;
+  charScale: number;
+  charOpacity: number;
+  charFlipX: boolean;
+  charFloat: boolean;
+}
 
 export interface WrappedTrackItem {
   trackId: string;
@@ -121,6 +142,7 @@ export interface AppPreferences {
   coverAdaptiveTheme: boolean;
   themeMode?: "adaptive" | "static";
   appTheme?: AppTheme;
+  activeCustomThemeId?: string | null;
   motionStyle: MotionStyle;
   shareCardEnabled?: boolean;
   showVolumePercent?: boolean;
@@ -140,7 +162,9 @@ export interface AppPreferences {
   rpcShowSource?: boolean;
   rpcIdleText?: string;
   rpcCustomImage?: string;
+  rpcCustomImageFallbackOnly?: boolean;
   winterMode?: boolean;
+  gamingMode?: boolean;
   keybinds?: Partial<KeybindsConfig>;
   globalKeybindsEnabled?: boolean;
 }
@@ -224,6 +248,25 @@ export interface AudioTelemetry {
   rmsRight: number;
   peak: number;
   bufferedPct?: number;
+}
+
+export interface AudioFrame {
+  isPlaying: boolean;
+  metaSeq: number;
+  positionMs: number;
+  durationMs: number;
+  volume: number;
+  muted: boolean;
+  peak: number;
+  rmsLeft: number;
+  rmsRight: number;
+  bufferedPct: number;
+  spectrum: number[];
+}
+
+export interface WindowVisibilityPayload {
+  hidden: boolean;
+  occluded: boolean;
 }
 
 export interface LocalFolder {

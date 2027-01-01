@@ -54,6 +54,8 @@ export const api = {
   setVolume: (volume: number) => invoke<void>("set_volume", { volume }),
   setMuted: (muted: boolean) => invoke<void>("set_muted", { muted }),
   getTelemetry: () => invoke<AudioTelemetry>("get_telemetry"),
+  getAudioFrame: (needSpectrum: boolean) =>
+    invoke<import("../types").AudioFrame>("get_audio_frame", { needSpectrum }),
   getEqualizer: () => invoke<EqualizerState>("get_equalizer"),
   setEqualizer: (state: EqualizerState) => invoke<void>("set_equalizer", { eqState: state }),
   getDspEffect: () => invoke<number>("get_dsp_effect"),
@@ -176,6 +178,8 @@ export const api = {
   importUserBackup: (filePath: string) => invoke<string | null>("import_user_backup", { filePath }),
   getWaveTracks: (source: "yandex" | "soundcloud" | "mix", reset?: boolean) =>
     invoke<Track[]>("get_wave_tracks", { source, reset }),
+  setGlobalHotkeys: (binds: Array<[string, string]>) =>
+    invoke<void>("set_global_hotkeys", { binds }),
   pollGlobalHotkeys: (binds: Array<[string, string]>) =>
     invoke<string[]>("poll_global_hotkeys", { binds }),
   getTrackWave: (seedTrack: Track) =>

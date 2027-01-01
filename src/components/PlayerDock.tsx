@@ -10,6 +10,7 @@ import type {
 import type { CoverPalette } from "../lib/colorExtract";
 import { TRANSLATIONS } from "../lib/i18n";
 import { formatDuration, SOURCE_META, splitArtistParts } from "../lib/sources";
+import { useTelemetryProgress } from "../lib/telemetryStore";
 import {
   IconEqualizer,
   IconHeart,
@@ -92,10 +93,11 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
   showVolumePercent = false,
 }) => {
   const t = TRANSLATIONS[language];
+  const progressSnap = useTelemetryProgress();
   const sourceMeta = currentTrack
     ? SOURCE_META[currentTrack.source]
     : SOURCE_META.local;
-  const duration = telemetry.durationMs || currentTrack?.durationMs || 0;
+  const duration = progressSnap.durationMs || telemetry.durationMs || currentTrack?.durationMs || 0;
   const [scrubMs, setScrubMs] = useState<number | null>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const seekHoldRef = React.useRef<{ target: number; until: number } | null>(null);
@@ -106,14 +108,14 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
     if (!hold) return;
     if (
       performance.now() >= hold.until ||
-      Math.abs(telemetry.positionMs - hold.target) < 1100
+      Math.abs(progressSnap.positionMs - hold.target) < 1100
     ) {
       seekHoldRef.current = null;
       if (!isScrubbing) setScrubMs(null);
     }
-  }, [telemetry.positionMs, isScrubbing]);
+  }, [progressSnap.positionMs, isScrubbing]);
 
-  const displayPos = scrubMs ?? telemetry.positionMs;
+  const displayPos = scrubMs ?? progressSnap.positionMs;
   const progress = duration > 0 ? Math.min(100, (displayPos / duration) * 100) : 0;
 
   React.useEffect(() => {
@@ -327,7 +329,7 @@ export const PlayerDock: React.FC<PlayerDockProps> = ({
               <div
                 className="absolute inset-y-0 left-0 rounded-full bg-white/[0.18] transition-[width] duration-300 ease-out"
                 style={{
-                  width: `${Math.max(progress, Math.min(100, telemetry.bufferedPct ?? 100))}%`,
+                  width: `${Math.max(progress, Math.min(100, progressSnap.bufferedPct ?? telemetry.bufferedPct ?? 100))}%`,
                 }}
               />
               <div

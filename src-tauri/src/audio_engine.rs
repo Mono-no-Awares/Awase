@@ -4,7 +4,7 @@ use std::io::BufReader;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait};
@@ -14,10 +14,42 @@ use rodio::{Decoder, OutputStream, Sink, Source};
 use rustfft::{num_complex::Complex, FftPlanner};
 use tauri::{AppHandle, Emitter};
 
-use crate::models::{AudioDevice, AudioTelemetry, EqualizerState};
+use crate::models::{AudioDevice, AudioFrame, AudioTelemetry, EqualizerState};
 
 const SPECTRUM_RING_SIZE: usize = 1024;
 const BAND_FREQS: [f32; 5] = [85.0, 230.0, 910.0, 3600.0, 14000.0];
+
+static HANN_WINDOW: OnceLock<[f32; SPECTRUM_RING_SIZE]> = OnceLock::new();
+static SPECTRUM_BINS: OnceLock<[(usize, usize); 32]> = OnceLock::new();
+
+fn hann_window() -> &'static [f32; SPECTRUM_RING_SIZE] {
+    HANN_WINDOW.get_or_init(|| {
+        let mut w = [0.0f32; SPECTRUM_RING_SIZE];
+        let denom = SPECTRUM_RING_SIZE as f32 - 1.0;
+        for (i, slot) in w.iter_mut().enumerate() {
+            *slot = 0.5 * (1.0 - ((2.0 * PI * i as f32) / denom).cos());
+        }
+        w
+    })
+}
+
+fn spectrum_bins() -> &'static [(usize, usize); 32] {
+    SPECTRUM_BINS.get_or_init(|| {
+        let half = SPECTRUM_RING_SIZE / 2;
+        let min_bin = 1.0f32;
+        let max_bin = (half - 1) as f32;
+        let ratio = max_bin / min_bin;
+        let mut bins = [(1usize, 1usize); 32];
+        for (b, slot) in bins.iter_mut().enumerate() {
+            let t0 = b as f32 / 32.0;
+            let t1 = (b + 1) as f32 / 32.0;
+            let start = (min_bin * ratio.powf(t0)).floor() as usize;
+            let end = (min_bin * ratio.powf(t1)).ceil() as usize;
+            *slot = (start.max(1), end.min(half - 1));
+        }
+        bins
+    })
+}
 
 #[derive(Clone, Copy)]
 struct BiquadCoeffs {
@@ -562,7 +594,9 @@ pub struct AudioEngine {
     crossfade_secs: Arc<AtomicU8>,
     unreported_play_ms: Arc<AtomicU64>,
     buffered_pct: Arc<Mutex<Arc<AtomicU8>>>,
+    meta_seq: Arc<AtomicU64>,
     fft_planner: Mutex<FftPlanner<f32>>,
+    fft_scratch: Mutex<Vec<Complex<f32>>>,
 }
 
 fn fade_sink(s: &Sink, from: f32, to: f32, steps: u32, step_ms: u64) {
@@ -608,6 +642,7 @@ impl AudioEngine {
         let crossfade_secs = Arc::new(AtomicU8::new(0));
         let unreported_play_ms = Arc::new(AtomicU64::new(0));
         let buffered_pct = Arc::new(Mutex::new(Arc::new(AtomicU8::new(100))));
+        let meta_seq = Arc::new(AtomicU64::new(1));
 
         let (tx, rx) = mpsc::channel::<AudioCommand>();
 
@@ -626,6 +661,7 @@ impl AudioEngine {
         let crossfade_t = Arc::clone(&crossfade_secs);
         let unreported_play_ms_t = Arc::clone(&unreported_play_ms);
         let buffered_pct_t = Arc::clone(&buffered_pct);
+        let meta_seq_t = Arc::clone(&meta_seq);
 
         std::thread::spawn(move || {
             let mut follow_default = true;
@@ -801,6 +837,7 @@ impl AudioEngine {
                                 *channels_t.lock() = ch;
                                 *codec_t.lock() = codec_label.to_uppercase();
                                 bitrate_kbps_t.store(br, Ordering::SeqCst);
+                                meta_seq_t.fetch_add(1, Ordering::Relaxed);
                                 is_playing_t.store(true, Ordering::SeqCst);
                                 ended_notified = false;
                                 Ok(())
@@ -898,6 +935,7 @@ impl AudioEngine {
                                 *channels_t.lock() = ch;
                                 *codec_t.lock() = codec_label.to_uppercase();
                                 bitrate_kbps_t.store(br, Ordering::SeqCst);
+                                meta_seq_t.fetch_add(1, Ordering::Relaxed);
                                 is_playing_t.store(true, Ordering::SeqCst);
                                 ended_notified = false;
                                 Ok(())
@@ -949,6 +987,7 @@ impl AudioEngine {
                             }
                             last_played_frames = 0;
                             position_ms_t.store(0, Ordering::SeqCst);
+                            meta_seq_t.fetch_add(1, Ordering::Relaxed);
                             is_playing_t.store(false, Ordering::SeqCst);
                         }
                         AudioCommand::Seek(pos_ms, reply) => {
@@ -1020,6 +1059,7 @@ impl AudioEngine {
                                     follow_default = true;
                                     active_device_name = def_name.clone();
                                     *device_name_t.lock() = def_name;
+                                    meta_seq_t.fetch_add(1, Ordering::Relaxed);
                                     is_playing_t.store(false, Ordering::SeqCst);
                                     ended_notified = true;
                                     return Ok(());
@@ -1058,6 +1098,7 @@ impl AudioEngine {
                                     follow_default = false;
                                     active_device_name = resolved_name.clone();
                                     *device_name_t.lock() = resolved_name;
+                                    meta_seq_t.fetch_add(1, Ordering::Relaxed);
                                     is_playing_t.store(false, Ordering::SeqCst);
                                     ended_notified = true;
                                     return Ok(());
@@ -1123,7 +1164,9 @@ impl AudioEngine {
             crossfade_secs,
             unreported_play_ms,
             buffered_pct,
+            meta_seq,
             fft_planner: Mutex::new(FftPlanner::new()),
+            fft_scratch: Mutex::new(vec![Complex::new(0.0, 0.0); SPECTRUM_RING_SIZE]),
         })
     }
 
@@ -1283,6 +1326,39 @@ impl AudioEngine {
         self.current_track_id.lock().clone()
     }
 
+    pub fn get_audio_frame(&self, need_spectrum: bool) -> AudioFrame {
+        let playing = self.is_playing.load(Ordering::Relaxed);
+        let (rms_l, rms_r, peak, spectrum) = if playing {
+            if need_spectrum {
+                let (ring_copy, ring_pos, rms_l, rms_r, peak) = {
+                    let st = self.shared.lock();
+                    (st.ring, st.ring_pos, st.rms_left, st.rms_right, st.peak)
+                };
+                let spec = self.compute_spectrum(&ring_copy, ring_pos);
+                (rms_l, rms_r, peak, spec)
+            } else {
+                let st = self.shared.lock();
+                (st.rms_left, st.rms_right, st.peak, Vec::new())
+            }
+        } else {
+            (0.0, 0.0, 0.0, Vec::new())
+        };
+
+        AudioFrame {
+            is_playing: playing,
+            meta_seq: self.meta_seq.load(Ordering::Relaxed),
+            position_ms: self.position_ms.load(Ordering::Relaxed),
+            duration_ms: self.duration_ms.load(Ordering::Relaxed),
+            volume: *self.volume.lock(),
+            muted: self.muted.load(Ordering::Relaxed),
+            peak,
+            rms_left: rms_l,
+            rms_right: rms_r,
+            buffered_pct: self.buffered_pct.lock().load(Ordering::Relaxed),
+            spectrum,
+        }
+    }
+
     pub fn get_telemetry(&self) -> AudioTelemetry {
         let playing = self.is_playing.load(Ordering::SeqCst);
         let (ring_copy, ring_pos, rms_l, rms_r, peak) = {
@@ -1317,38 +1393,31 @@ impl AudioEngine {
     }
 
     fn compute_spectrum(&self, ring: &[f32; SPECTRUM_RING_SIZE], ring_pos: usize) -> Vec<f32> {
-        let mut buf: Vec<Complex<f32>> = Vec::with_capacity(SPECTRUM_RING_SIZE);
-        for i in 0..SPECTRUM_RING_SIZE {
-            let idx = (ring_pos + i) % SPECTRUM_RING_SIZE;
-            let hann =
-                0.5 * (1.0 - ((2.0 * PI * i as f32) / (SPECTRUM_RING_SIZE as f32 - 1.0)).cos());
-            buf.push(Complex::new(ring[idx] * hann, 0.0));
-        }
-
+        let window = hann_window();
+        let bins = spectrum_bins();
+        let mask = SPECTRUM_RING_SIZE - 1;
         let fft = {
             let mut planner = self.fft_planner.lock();
             planner.plan_fft_forward(SPECTRUM_RING_SIZE)
         };
+        let mut buf = self.fft_scratch.lock();
+        for i in 0..SPECTRUM_RING_SIZE {
+            let idx = (ring_pos + i) & mask;
+            buf[i] = Complex::new(ring[idx] * window[i], 0.0);
+        }
         fft.process(&mut buf);
 
-        let half = SPECTRUM_RING_SIZE / 2;
         let mut bands = Vec::with_capacity(32);
-        let min_bin = 1.0f32;
-        let max_bin = (half - 1) as f32;
-        for b in 0..32 {
-            let t0 = b as f32 / 32.0;
-            let t1 = (b + 1) as f32 / 32.0;
-            let start = (min_bin * (max_bin / min_bin).powf(t0)).floor() as usize;
-            let end = (min_bin * (max_bin / min_bin).powf(t1)).ceil() as usize;
+        for &(start, end) in bins.iter() {
             let mut sum = 0.0f32;
             let mut count = 0usize;
-            for k in start.max(1)..=end.min(half - 1) {
-                sum += buf[k].norm();
+            for item in &buf[start..=end] {
+                sum += item.norm();
                 count += 1;
             }
             let avg = if count > 0 { sum / count as f32 } else { 0.0 };
             let scaled = (avg / 38.0).powf(0.62).clamp(0.0, 1.0);
-            bands.push(scaled);
+            bands.push((scaled * 1000.0).round() * 0.001);
         }
         bands
     }

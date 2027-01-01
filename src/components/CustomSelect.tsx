@@ -104,13 +104,22 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           {icon && <span className="text-slate-400 shrink-0">{icon}</span>}
           <span className="truncate">{current ? current.label : placeholder}</span>
         </span>
-        <span
-          className={`text-slate-400 text-[10px] transition-transform duration-200 ${
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className={`text-slate-400 shrink-0 transition-transform duration-200 ${
             open ? "rotate-180" : ""
           }`}
         >
-          ▾
-        </span>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </button>
 
       {open &&

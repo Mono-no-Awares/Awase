@@ -178,6 +178,12 @@ fn ensure_single_instance() {
 pub fn run() {
     #[cfg(windows)]
     {
+        if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+            std::env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--enable-gpu-rasterization --enable-zero-copy --disable-features=CalculateNativeWinOcclusion,msWebOOUI,msPdfOOUI",
+            );
+        }
         ensure_single_instance();
         register_awase_uri_scheme();
     }
@@ -305,7 +311,7 @@ pub fn run() {
                 .ok()
                 .flatten()
                 .and_then(|s| s.parse::<u8>().ok())
-                .unwrap_or(dpi_bypass::MODE_DPI);
+                .unwrap_or(dpi_bypass::MODE_OFF);
             let net_proxy = db
                 .get_setting("network_proxy_url")
                 .ok()
@@ -447,6 +453,35 @@ pub fn run() {
             }
             let _ = tray_builder.build(app)?;
 
+            let watcher_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut tick: u32 = 0;
+                let mut last_vis: Option<crate::models::WindowVisibilityPayload> = None;
+                loop {
+                    let has_hk = commands::has_registered_hotkeys();
+                    std::thread::sleep(std::time::Duration::from_millis(if has_hk { 80 } else { 400 }));
+                    if has_hk {
+                        for action in commands::poll_registered_hotkeys() {
+                            let _ = watcher_handle.emit("awase://global-hotkey", action);
+                        }
+                    }
+                    let check_periodic = (has_hk && tick % 15 == 0) || (!has_hk && tick % 3 == 0);
+                    tick = tick.wrapping_add(1);
+                    if check_periodic {
+                        if let Some(link) = commands::take_pending_deep_link() {
+                            let _ = watcher_handle.emit("awase://deep-link", link);
+                        }
+                        if let Some(w) = watcher_handle.get_webview_window("main") {
+                            let vis = commands::check_main_window_visibility(&w);
+                            if last_vis != Some(vis) {
+                                last_vis = Some(vis);
+                                let _ = w.emit("awase://window-visibility", vis);
+                            }
+                        }
+                    }
+                }
+            });
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -517,6 +552,7 @@ pub fn run() {
             commands::set_volume,
             commands::set_muted,
             commands::get_telemetry,
+            commands::get_audio_frame,
             commands::get_equalizer,
             commands::set_equalizer,
             commands::get_dsp_effect,
@@ -567,6 +603,7 @@ pub fn run() {
             commands::export_user_backup,
             commands::import_user_backup,
             commands::get_wave_tracks,
+            commands::set_global_hotkeys,
             commands::poll_global_hotkeys,
             commands::get_track_wave,
             commands::get_playlist_wave,

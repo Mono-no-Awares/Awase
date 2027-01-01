@@ -4,6 +4,7 @@ import type { CoverPalette } from "../lib/colorExtract";
 import { api } from "../lib/ipc";
 import { resolveCoverUrl } from "../lib/coverUrl";
 import { getSourceName, SOURCE_ORDER } from "../lib/sources";
+import { useTelemetryProgress } from "../lib/telemetryStore";
 import {
   IconNext,
   IconPause,
@@ -73,6 +74,7 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
   onOpenArtist,
 }) => {
   const isRu = language === "ru";
+  const progressSnap = useTelemetryProgress();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -124,8 +126,8 @@ export const ArtistModal: React.FC<ArtistModalProps> = ({
   };
 
   const heroCover = tracks.find((t) => t.coverUrl)?.coverUrl ?? null;
-  const durationMs = telemetry?.durationMs || currentTrack?.durationMs || 0;
-  const positionMs = telemetry?.positionMs || 0;
+  const durationMs = progressSnap.durationMs || telemetry?.durationMs || currentTrack?.durationMs || 0;
+  const positionMs = progressSnap.positionMs || telemetry?.positionMs || 0;
   const progressPct = durationMs > 0 ? Math.min(100, Math.max(0, (positionMs / durationMs) * 100)) : 0;
   const vol = telemetry?.volume ?? 0.8;
   const muted = telemetry?.muted ?? false;

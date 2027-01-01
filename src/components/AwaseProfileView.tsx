@@ -14,6 +14,7 @@ import type { CoverPalette } from "../lib/colorExtract";
 import { api } from "../lib/ipc";
 import { resolveCoverUrl } from "../lib/coverUrl";
 import { isAppActive, subscribeAppActive } from "../lib/perf";
+import { getLiveTelemetryFrame } from "../lib/telemetryStore";
 import { getProfileApiUrl } from "../lib/profileApi";
 import { SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import {
@@ -329,7 +330,8 @@ const ProfileBannerVisualizer: React.FC<{
         raf = 0;
         return;
       }
-      const isActivelyPlaying = playingRef.current;
+      const live = getLiveTelemetryFrame();
+      const isActivelyPlaying = live.updatedAt > 0 ? live.isPlaying : playingRef.current;
       if (isActivelyPlaying && lastDraw > 0 && now - lastDraw < 16) {
         raf = requestAnimationFrame(draw);
         return;
@@ -349,9 +351,10 @@ const ProfileBannerVisualizer: React.FC<{
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, w, h);
 
-      const spec = specRef.current;
-      const active = playingRef.current;
-      phase += active ? 0.045 + peakRef.current * 0.06 : 0.012;
+      const spec = live.updatedAt > 0 && live.spectrum.length > 0 ? live.spectrum : specRef.current;
+      const active = isActivelyPlaying;
+      const pk = live.updatedAt > 0 ? live.peak : peakRef.current;
+      phase += active ? 0.045 + pk * 0.06 : 0.012;
 
       for (let i = 0; i < smooth.length; i++) {
         const idx = Math.min(spec.length - 1, Math.floor((i / smooth.length) * spec.length));

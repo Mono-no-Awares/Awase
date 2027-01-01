@@ -29,6 +29,8 @@ function boostVibrancy(r: number, g: number, b: number): [number, number, number
   return [nr, ng, nb];
 }
 
+const paletteCache = new Map<string, CoverPalette>();
+
 export async function extractCoverPalette(
   coverUrl: string | null | undefined,
   fallbackPrimary: string,
@@ -41,6 +43,21 @@ export async function extractCoverPalette(
       glow: `${fallbackPrimary}55`,
     };
   }
+
+  const cacheKey = `${coverUrl}|${fallbackPrimary}|${fallbackSecondary}`;
+  const cached = paletteCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const storePalette = (palette: CoverPalette): CoverPalette => {
+    if (paletteCache.size >= 128) {
+      const oldest = paletteCache.keys().next().value;
+      if (oldest !== undefined) paletteCache.delete(oldest);
+    }
+    paletteCache.set(cacheKey, palette);
+    return palette;
+  };
 
   const initialSrc = resolveCoverUrl(coverUrl, false) ?? coverUrl;
 
@@ -133,11 +150,13 @@ export async function extractCoverPalette(
 
         const primary = rgbToHex(p1[0], p1[1], p1[2]);
         const secondary = rgbToHex(p2[0], p2[1], p2[2]);
-        resolve({
-          primary,
-          secondary,
-          glow: `rgba(${Math.round(p1[0])}, ${Math.round(p1[1])}, ${Math.round(p1[2])}, 0.36)`,
-        });
+        resolve(
+          storePalette({
+            primary,
+            secondary,
+            glow: `rgba(${Math.round(p1[0])}, ${Math.round(p1[1])}, ${Math.round(p1[2])}, 0.36)`,
+          })
+        );
       } catch {
         resolve({
           primary: fallbackPrimary,

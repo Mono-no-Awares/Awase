@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { isAppActive, subscribeAppActive } from "../lib/perf";
+import { getLiveTelemetryFrame } from "../lib/telemetryStore";
 
 interface LiquidAuroraCanvasProps {
   spectrum: number[];
@@ -8,6 +9,7 @@ interface LiquidAuroraCanvasProps {
   accentColor: string;
   secondaryColor: string;
   mousePos?: { x: number; y: number } | null;
+  mousePosRef?: React.MutableRefObject<{ x: number; y: number } | null>;
 }
 
 const VERT_SRC = `
@@ -133,12 +135,14 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
   accentColor,
   secondaryColor,
   mousePos = null,
+  mousePosRef,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef({
     spectrum,
     peak,
     isPlaying,
+    mousePosRef,
     targetC1: hexToRgb01(accentColor),
     targetC2: hexToRgb01(secondaryColor),
     curC1: hexToRgb01(accentColor),
@@ -154,11 +158,12 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
   stateRef.current.spectrum = spectrum;
   stateRef.current.peak = peak;
   stateRef.current.isPlaying = isPlaying;
+  stateRef.current.mousePosRef = mousePosRef;
   stateRef.current.targetC1 = hexToRgb01(accentColor);
   stateRef.current.targetC2 = hexToRgb01(secondaryColor);
   if (mousePos) {
     stateRef.current.targetMouse = [mousePos.x, 1 - mousePos.y];
-  } else {
+  } else if (!mousePosRef) {
     stateRef.current.targetMouse = [0.5, 0.5];
   }
 
@@ -239,7 +244,15 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
         return;
       }
       const st = stateRef.current;
-      const minInterval = !st.isPlaying && st.curPlay < 0.02 ? 120 : 16;
+      const live = getLiveTelemetryFrame();
+      const livePlaying = live.updatedAt > 0 ? live.isPlaying : st.isPlaying;
+      const livePeak = live.updatedAt > 0 ? live.peak : st.peak;
+      const bins = live.updatedAt > 0 && live.spectrum.length > 0 ? live.spectrum : st.spectrum;
+      if (st.mousePosRef) {
+        const mp = st.mousePosRef.current;
+        st.targetMouse = mp ? [mp.x, 1 - mp.y] : [0.5, 0.5];
+      }
+      const minInterval = !livePlaying && st.curPlay < 0.02 ? 120 : 16;
       if (now - lastDraw < minInterval) {
         raf = requestAnimationFrame(frame);
         return;
@@ -248,7 +261,6 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
       const dt = Math.min(0.08, (now - last) / 1000);
       last = now;
 
-      const bins = st.spectrum;
       let bassRaw = 0;
       let energyRaw = 0;
       if (bins.length > 0) {
@@ -258,12 +270,12 @@ export const LiquidAuroraCanvas: React.FC<LiquidAuroraCanvasProps> = ({
         for (let i = 0; i < bins.length; i++) energyRaw += bins[i];
         energyRaw /= bins.length;
       }
-      const targetBass = Math.min(1, bassRaw * 0.7 + st.peak * 0.45);
-      const targetEnergy = Math.min(1, energyRaw * 0.8 + st.peak * 0.3);
+      const targetBass = Math.min(1, bassRaw * 0.7 + livePeak * 0.45);
+      const targetEnergy = Math.min(1, energyRaw * 0.8 + livePeak * 0.3);
 
       st.curBass += (targetBass - st.curBass) * 0.14;
       st.curEnergy += (targetEnergy - st.curEnergy) * 0.1;
-      st.curPlay += ((st.isPlaying ? 1 : 0) - st.curPlay) * 0.06;
+      st.curPlay += ((livePlaying ? 1 : 0) - st.curPlay) * 0.06;
 
       for (let i = 0; i < 3; i++) {
         st.curC1[i] += (st.targetC1[i] - st.curC1[i]) * 0.04;

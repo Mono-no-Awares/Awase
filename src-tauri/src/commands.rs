@@ -24,8 +24,8 @@ use crate::db::Database;
 use crate::local_scanner;
 use crate::lyrics::{self, LyricsPayload};
 use crate::models::{
-    AudioDevice, AudioTelemetry, EqualizerState, LocalFolder, Playlist,
-    SourceKind, SourceStatus, Track,
+    AudioDevice, AudioFrame, AudioTelemetry, EqualizerState, LocalFolder, Playlist,
+    SourceKind, SourceStatus, Track, WindowVisibilityPayload,
 };
 use crate::providers::{self, soundcloud, spotify, vk, yandex, youtube};
 
@@ -652,6 +652,132 @@ pub fn set_muted(state: State<'_, AppState>, muted: bool) {
 #[tauri::command]
 pub fn get_telemetry(state: State<'_, AppState>) -> AudioTelemetry {
     state.engine.get_telemetry()
+}
+
+#[tauri::command]
+pub fn get_audio_frame(state: State<'_, AppState>, need_spectrum: bool) -> AudioFrame {
+    state.engine.get_audio_frame(need_spectrum)
+}
+
+pub fn check_main_window_visibility(win: &tauri::WebviewWindow) -> WindowVisibilityPayload {
+    let minimized = win.is_minimized().unwrap_or(false);
+    let visible = win.is_visible().unwrap_or(true);
+    let hidden = minimized || !visible;
+    if hidden {
+        return WindowVisibilityPayload {
+            hidden: true,
+            occluded: true,
+        };
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if win.is_always_on_top().unwrap_or(false) {
+            return WindowVisibilityPayload {
+                hidden: false,
+                occluded: false,
+            };
+        }
+        #[repr(C)]
+        struct Rect {
+            left: i32,
+            top: i32,
+            right: i32,
+            bottom: i32,
+        }
+        extern "system" {
+            fn GetForegroundWindow() -> isize;
+            fn GetShellWindow() -> isize;
+            fn GetDesktopWindow() -> isize;
+            fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
+            fn IsWindowVisible(hwnd: isize) -> i32;
+            fn IsIconic(hwnd: isize) -> i32;
+            fn GetWindowLongPtrW(hwnd: isize, n_index: i32) -> isize;
+            fn GetWindowRect(hwnd: isize, lp_rect: *mut Rect) -> i32;
+            fn MonitorFromWindow(hwnd: isize, dw_flags: u32) -> isize;
+        }
+        let Ok(hwnd) = win.hwnd() else {
+            return WindowVisibilityPayload {
+                hidden: false,
+                occluded: false,
+            };
+        };
+        let main_hwnd = hwnd.0 as isize;
+        if main_hwnd == 0 {
+            return WindowVisibilityPayload {
+                hidden: false,
+                occluded: false,
+            };
+        }
+        unsafe {
+            let fg = GetForegroundWindow();
+            if fg == 0 || fg == main_hwnd || fg == GetShellWindow() || fg == GetDesktopWindow() {
+                return WindowVisibilityPayload {
+                    hidden: false,
+                    occluded: false,
+                };
+            }
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(fg, &mut pid);
+            if pid == std::process::id() || IsWindowVisible(fg) == 0 || IsIconic(fg) != 0 {
+                return WindowVisibilityPayload {
+                    hidden: false,
+                    occluded: false,
+                };
+            }
+            const GWL_EXSTYLE: i32 = -20;
+            const WS_EX_LAYERED: isize = 0x00080000;
+            const WS_EX_TRANSPARENT: isize = 0x00000020;
+            const WS_EX_TOOLWINDOW: isize = 0x00000080;
+            let ex_style = GetWindowLongPtrW(fg, GWL_EXSTYLE);
+            if (ex_style & (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW)) != 0 {
+                return WindowVisibilityPayload {
+                    hidden: false,
+                    occluded: false,
+                };
+            }
+            let my_mon = MonitorFromWindow(main_hwnd, 2);
+            let fg_mon = MonitorFromWindow(fg, 2);
+            if my_mon == 0 || fg_mon == 0 || my_mon != fg_mon {
+                return WindowVisibilityPayload {
+                    hidden: false,
+                    occluded: false,
+                };
+            }
+            let mut my_rect = Rect {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            let mut fg_rect = Rect {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if GetWindowRect(main_hwnd, &mut my_rect) == 0
+                || GetWindowRect(fg, &mut fg_rect) == 0
+            {
+                return WindowVisibilityPayload {
+                    hidden: false,
+                    occluded: false,
+                };
+            }
+            let occluded = fg_rect.left <= my_rect.left
+                && fg_rect.top <= my_rect.top
+                && fg_rect.right >= my_rect.right
+                && fg_rect.bottom >= my_rect.bottom;
+            return WindowVisibilityPayload {
+                hidden: false,
+                occluded,
+            };
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    WindowVisibilityPayload {
+        hidden,
+        occluded: hidden,
+    }
 }
 
 #[tauri::command]
@@ -2736,6 +2862,32 @@ pub async fn get_wave_tracks(
     } else {
         Ok(sc_tracks)
     }
+}
+
+static REGISTERED_HOTKEYS: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
+
+#[tauri::command]
+pub fn set_global_hotkeys(binds: Vec<(String, String)>) {
+    let lock = REGISTERED_HOTKEYS.get_or_init(|| Mutex::new(Vec::new()));
+    *lock.lock() = binds;
+}
+
+pub fn has_registered_hotkeys() -> bool {
+    REGISTERED_HOTKEYS
+        .get()
+        .map(|l| !l.lock().is_empty())
+        .unwrap_or(false)
+}
+
+pub fn poll_registered_hotkeys() -> Vec<String> {
+    let Some(lock) = REGISTERED_HOTKEYS.get() else {
+        return Vec::new();
+    };
+    let binds = lock.lock().clone();
+    if binds.is_empty() {
+        return Vec::new();
+    }
+    poll_global_hotkeys(binds)
 }
 
 #[tauri::command]

@@ -105,6 +105,29 @@ pub struct AudioTelemetry {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AudioFrame {
+    pub is_playing: bool,
+    pub meta_seq: u64,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub volume: f32,
+    pub muted: bool,
+    pub peak: f32,
+    pub rms_left: f32,
+    pub rms_right: f32,
+    pub buffered_pct: u8,
+    pub spectrum: Vec<f32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowVisibilityPayload {
+    pub hidden: bool,
+    pub occluded: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LocalFolder {
     pub path: String,
     pub track_count: usize,

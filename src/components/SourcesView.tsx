@@ -8,6 +8,7 @@ import {
   type AppTheme,
   type AudioDevice,
   type CacheStats,
+  type CustomThemeConfig,
   type EqualizerState,
   type FontFamilyChoice,
   type FontScale,
@@ -28,6 +29,15 @@ import { getSourceName, SOURCE_META, SOURCE_ORDER } from "../lib/sources";
 import { CustomSelect } from "./CustomSelect";
 import { EqFader } from "./EqFader";
 import { EQ_PRESETS } from "./EqualizerPopover";
+import { CustomThemeEditorModal } from "./CustomThemeEditorModal";
+import {
+  createBlankCustomTheme,
+  deleteCustomThemeById,
+  exportThemeJson,
+  importThemeJson,
+  loadCustomThemes,
+  upsertCustomTheme,
+} from "../lib/customThemes";
 import animeGirlCyan from "../assets/anime/girl-cyan.png";
 import animeGirlViolet from "../assets/anime/girl-violet.png";
 import {
@@ -644,6 +654,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
   const [cacheClearing, setCacheClearing] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateCheckError, setUpdateCheckError] = useState<string | null>(null);
   const [customEqPresets, setCustomEqPresets] = useState<
     Array<{ id: string; name: string; bands: [number, number, number, number, number] }>
   >(() => {
@@ -661,6 +673,135 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   const [wipeBusy, setWipeBusy] = useState(false);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [scPlaylistInput, setScPlaylistInput] = useState("");
+  const [customThemes, setCustomThemes] = useState<CustomThemeConfig[]>(() => loadCustomThemes());
+  const [themeEditorOpen, setThemeEditorOpen] = useState(false);
+  const [editingTheme, setEditingTheme] = useState<CustomThemeConfig>(() =>
+    createBlankCustomTheme(isRu)
+  );
+  const [themeImportOpen, setThemeImportOpen] = useState(false);
+  const [themeImportText, setThemeImportText] = useState("");
+  const [themeImportError, setThemeImportError] = useState<string | null>(null);
+  const [settingsSearch, setSettingsSearch] = useState("");
+  const [settingsSearchOpen, setSettingsSearchOpen] = useState(false);
+  const [settingsSearchFocused, setSettingsSearchFocused] = useState(false);
+  const settingsSearchInputRef = React.useRef<HTMLInputElement | null>(null);
+  const searchBlurTimerRef = React.useRef<number | null>(null);
+  const [copiedThemeId, setCopiedThemeId] = useState<string | null>(null);
+
+  const clearSearchBlurTimer = () => {
+    if (searchBlurTimerRef.current !== null) {
+      window.clearTimeout(searchBlurTimerRef.current);
+      searchBlurTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearSearchBlurTimer(), []);
+
+  const settingsIndex = React.useMemo(
+    () => [
+      { tab: "appearance" as const, anchor: "themes", labelRu: "Темы оформления", labelEn: "App Themes", kw: "theme тема темы obsidian aura anime оформление фон стиль вид дизайн внешний темная олед oled обсидиан аура аниме" },
+      { tab: "appearance" as const, labelRu: "Мои темы (конструктор)", labelEn: "Custom Themes Builder", anchor: "custom-themes", kw: "custom кастом своя тема конструктор редактор персонаж стикер картинка фото фон json share экспорт импорт обмен цвет поделиться" },
+      { tab: "appearance" as const, anchor: "accent", labelRu: "Цветовой акцент", labelEn: "Accent Color", kw: "accent акцент цвет цвета color palette палитра violet фиолетовый обложка адаптивный статичный" },
+      { tab: "appearance" as const, anchor: "accent", labelRu: "Язык интерфейса", labelEn: "Language", kw: "language язык russian english русский английский перевод ru en locale локаль" },
+      { tab: "appearance" as const, anchor: "accent", labelRu: "Шрифт и размер текста", labelEn: "Font Family & Scale", kw: "font шрифт family размер scale типографика текст буквы dm grotesk expressway segoe mono" },
+      { tab: "appearance" as const, anchor: "motion", labelRu: "Плавность анимаций", labelEn: "Motion Style", kw: "motion анимации анимация плавность transition fluid snappy silk скорость переходов" },
+      { tab: "appearance" as const, anchor: "motion", labelRu: "Игровой режим", labelEn: "Gaming Mode", kw: "gaming game игровой гейминг режим fps gpu cpu нагрузка оптимизация игры лаги фризы фон производительность" },
+      { tab: "appearance" as const, anchor: "motion", labelRu: "Новогодняя атмосфера (снег)", labelEn: "Winter Overlay (Snow)", kw: "snow winter снег снегопад зима новогодняя новогодний атмосфера оверлей новый год" },
+      { tab: "appearance" as const, anchor: "motion", labelRu: "Карточка «Сейчас играет»", labelEn: "Share Now Playing Card", kw: "share card карточка png скриншот буфер поделиться трек" },
+      { tab: "appearance" as const, anchor: "motion", labelRu: "Проценты громкости", labelEn: "Volume Percentages", kw: "volume percent громкость проценты ползунок звук цифры" },
+      { tab: "appearance" as const, anchor: "motion", labelRu: "Статистика (Wrapped)", labelEn: "Stats / Wrapped", kw: "stats wrapped статистика история топ треки прослушивания итоги" },
+      { tab: "services" as const, anchor: "services", labelRu: "Локальные папки", labelEn: "Local Folders", kw: "local folder папка папки музыка диск flac mp3 wav ogg m4a сканер файлы библиотека" },
+      { tab: "services" as const, anchor: "services", labelRu: "Яндекс Музыка", labelEn: "Yandex Music", kw: "yandex яндекс ямузыка токен вход аккаунт авторизация качество lossless flac" },
+      { tab: "services" as const, anchor: "services", labelRu: "SoundCloud", labelEn: "SoundCloud", kw: "soundcloud sc ск саундклауд войти вход токен плейлист обход ru сессия" },
+      { tab: "services" as const, anchor: "services", labelRu: "VK Музыка", labelEn: "VK Music", kw: "vk вк вконтакте музыка токен webview вход авторизация" },
+      { tab: "services" as const, anchor: "services", labelRu: "YouTube Music", labelEn: "YouTube Music", kw: "youtube yt ютуб ютюб мьюзик музыка видео" },
+      { tab: "services" as const, anchor: "services", labelRu: "Spotify импорт", labelEn: "Spotify Import", kw: "spotify спотифай спотик csv json импорт перенос плейлист" },
+      { tab: "audio" as const, anchor: "audio-output", labelRu: "Устройство вывода", labelEn: "Output Device", kw: "audio output device звук устройство вывод наушники колонки динамики микрофон wasapi" },
+      { tab: "audio" as const, anchor: "audio-output", labelRu: "Кроссфейд (Crossfade)", labelEn: "Crossfade", kw: "crossfade кроссфейд кросфейд плавный переход микс треки секунды" },
+      { tab: "audio" as const, anchor: "audio-eq", labelRu: "Эквалайзер и DSP", labelEn: "Equalizer & DSP", kw: "eq equalizer эквалайзер экв бас басы bass treble reverb реверб slowed speed nightcore dsp эффекты пресет частоты" },
+      { tab: "discord" as const, anchor: "discord", labelRu: "Discord Rich Presence", labelEn: "Discord RPC", kw: "discord rpc дс дискорд статус активность текст кнопки стиль отображение профиль" },
+      { tab: "discord" as const, anchor: "discord", labelRu: "Своя картинка в Discord", labelEn: "Discord Custom Cover", kw: "discord image cover дс картинка обложка vk вк ссылка заглушка фоллбэк fallback" },
+      { tab: "system" as const, anchor: "network", labelRu: "Сеть и обход блокировок", labelEn: "Network & DPI Bypass", kw: "network proxy dpi bypass сеть интернет прокси socks5 обход блокировка блокировок zapret запрет direct напрямую впн vpn пинг медленно" },
+      { tab: "system" as const, anchor: "window", labelRu: "Сворачивать в трей", labelEn: "Minimize to Tray", kw: "tray трей закрытие свернуть крестик окно фон скрыть" },
+      { tab: "system" as const, anchor: "window", labelRu: "Автозапуск с Windows", labelEn: "Launch on Startup", kw: "startup autostart автозапуск автостарт windows старт загрузка пк" },
+      { tab: "system" as const, anchor: "storage", labelRu: "Кэш треков и обложек", labelEn: "Cache & Cleanup", kw: "cache кэш кеш память диск очистить удаление место гигабайты" },
+      { tab: "system" as const, anchor: "storage", labelRu: "Резервные копии (Backup)", labelEn: "Backup & Restore", kw: "backup бэкап бекап копия экспорт импорт json база восстановление сброс" },
+      { tab: "system" as const, anchor: "hotkeys", labelRu: "Горячие клавиши (Binds)", labelEn: "Keyboard Shortcuts", kw: "hotkey keybind bind клавиши бинды хоткеи кнопки глобальные управление шорткат" },
+      { tab: "system" as const, anchor: "about", labelRu: "Проверить обновления", labelEn: "Check for Updates", kw: "update updates апдейт обновление версия релиз github гитхаб" },
+    ],
+    []
+  );
+
+  const jumpToSetting = (tab: SettingsSection, anchor: string) => {
+    clearSearchBlurTimer();
+    setSettingsTab(tab);
+    setSettingsSearch("");
+    setSettingsSearchFocused(false);
+    setSettingsSearchOpen(false);
+    window.setTimeout(() => {
+      const target = document.querySelector<HTMLElement>(`[data-settings-anchor="${anchor}"]`);
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.style.transition = "box-shadow 260ms ease, border-color 260ms ease";
+      target.style.boxShadow = "0 0 0 1px rgb(var(--awase-accent-rgb) / 0.55), 0 0 28px -6px rgb(var(--awase-accent-rgb) / 0.35)";
+      window.setTimeout(() => {
+        target.style.boxShadow = "";
+      }, 1500);
+    }, 90);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setSettingsSearchOpen(true);
+        window.setTimeout(() => settingsSearchInputRef.current?.focus(), 40);
+      } else if (e.key === "Escape" && settingsSearchOpen) {
+        setSettingsSearch("");
+        setSettingsSearchFocused(false);
+        setSettingsSearchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settingsSearchOpen]);
+
+  const settingsMatches = React.useMemo(() => {
+    const q = settingsSearch.trim().toLowerCase();
+    if (!q) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const isSubseq = (needle: string, hay: string) => {
+      let i = 0;
+      for (let j = 0; j < hay.length && i < needle.length; j++) {
+        if (hay[j] === needle[i]) i++;
+      }
+      return i === needle.length;
+    };
+    const scored = settingsIndex
+      .map((item) => {
+        const hay = `${item.labelRu} ${item.labelEn} ${item.kw}`.toLowerCase();
+        let score = 0;
+        for (const tk of tokens) {
+          if (item.labelRu.toLowerCase().includes(tk) || item.labelEn.toLowerCase().includes(tk)) {
+            score += 4;
+          } else if (hay.includes(tk)) {
+            score += 2;
+          } else if (tk.length >= 3 && isSubseq(tk, hay)) {
+            score += 1;
+          } else {
+            return null;
+          }
+        }
+        return { item, score };
+      })
+      .filter((x): x is { item: (typeof settingsIndex)[number]; score: number } => x !== null)
+      .sort((a, b) => b.score - a.score);
+    return scored.slice(0, 7).map((x) => x.item);
+  }, [settingsSearch, settingsIndex]);
+
+  const notifyCustomThemesUpdated = () => {
+    window.dispatchEvent(new Event("awase-custom-themes-updated"));
+  };
 
   useEffect(() => {
     api.getRuBypassStatus().then(setRuBypass).catch(() => {});
@@ -874,7 +1015,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
 
   return (
     <div className="pb-10 max-w-[1140px] mx-auto awase-view-enter space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="relative z-40 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-white tracking-tight">
             {isRu ? "Настройки" : "Settings"}
@@ -886,42 +1027,172 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
           </p>
         </div>
 
-        <nav className="inline-flex flex-wrap items-center p-1 rounded-2xl bg-black/35 border border-white/[0.1] gap-1">
-          {navItems.map((item) => {
-            const active = settingsTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSettingsTab(item.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer ${
-                  active
-                    ? "bg-white text-[#07080C] shadow"
-                    : "text-slate-300 hover:text-white hover:bg-white/[0.06]"
-                }`}
+        <div className="relative flex items-center">
+          <nav
+            className={`inline-flex flex-wrap items-center p-1 rounded-2xl bg-black/35 border border-white/[0.1] gap-1 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              settingsSearchOpen
+                ? "opacity-35 scale-[0.99] pointer-events-none select-none"
+                : "opacity-100 scale-100"
+            }`}
+          >
+            {navItems.map((item) => {
+              const active = settingsTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSettingsTab(item.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer ${
+                    active
+                      ? "bg-white text-[#07080C] shadow"
+                      : "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                  }`}
+                >
+                  <span className="shrink-0 opacity-85">{item.icon}</span>
+                  <span>{item.label}</span>
+                  {item.badge && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums ${
+                        active ? "bg-cyanpulse/25 text-current" : "bg-white/[0.1] text-slate-200"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                  {item.dot && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />}
+                </button>
+              );
+            })}
+            <span className="w-px h-4 bg-white/[0.1] mx-0.5 shrink-0" />
+            <button
+              type="button"
+              onClick={() => {
+                clearSearchBlurTimer();
+                setSettingsSearchOpen(true);
+                setSettingsSearchFocused(true);
+                window.setTimeout(() => settingsSearchInputRef.current?.focus(), 40);
+              }}
+              aria-label={isRu ? "Поиск по настройкам" : "Search settings"}
+              className="w-8 h-8 rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.08] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                <span className="shrink-0 opacity-85">{item.icon}</span>
-                <span>{item.label}</span>
-                {item.badge && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums ${
-                      active ? "bg-cyanpulse/25 text-current" : "bg-white/[0.1] text-slate-200"
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-                {item.dot && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />}
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+            </button>
+          </nav>
+
+          <div
+            className={`absolute right-0 inset-y-0 flex items-center transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              settingsSearchOpen
+                ? "w-full min-w-[260px] opacity-100 pointer-events-auto"
+                : "w-10 opacity-0 pointer-events-none"
+            }`}
+          >
+            <div className="relative w-full h-full flex items-center rounded-2xl bg-[#0b0c12]/95 backdrop-blur-xl border border-white/[0.16] shadow-[0_14px_40px_rgba(0,0,0,0.6)] p-1">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="ml-2.5 text-slate-400 shrink-0 pointer-events-none"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                ref={settingsSearchInputRef}
+                type="text"
+                value={settingsSearch}
+                onFocus={() => {
+                  clearSearchBlurTimer();
+                  setSettingsSearchFocused(true);
+                }}
+                onBlur={() => {
+                  clearSearchBlurTimer();
+                  searchBlurTimerRef.current = window.setTimeout(() => {
+                    searchBlurTimerRef.current = null;
+                    setSettingsSearchFocused(false);
+                    setSettingsSearch((cur) => {
+                      if (!cur.trim()) setSettingsSearchOpen(false);
+                      return cur;
+                    });
+                  }, 150);
+                }}
+                onChange={(e) => setSettingsSearch(e.target.value)}
+                placeholder={isRu ? "Найти настройку... (Ctrl+F)" : "Find a setting... (Ctrl+F)"}
+                className="flex-1 min-w-0 h-full px-2.5 bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  clearSearchBlurTimer();
+                  setSettingsSearch("");
+                  setSettingsSearchFocused(false);
+                  setSettingsSearchOpen(false);
+                }}
+                aria-label={isRu ? "Закрыть поиск" : "Close search"}
+                className="w-8 h-8 rounded-xl hover:bg-white/[0.1] text-slate-400 hover:text-white inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              >
+                ×
               </button>
-            );
-          })}
-        </nav>
+            </div>
+
+            {settingsSearchOpen && settingsSearchFocused && settingsSearch.trim().length > 0 && (
+              <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-[120] rounded-2xl bg-[#0e1018]/98 backdrop-blur-xl border border-white/[0.14] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.88)] awase-menu-pop">
+                {settingsMatches.length > 0 ? (
+                  settingsMatches.map((m, idx) => {
+                    const tabLabel = navItems.find((n) => n.id === m.tab)?.label ?? m.tab;
+                    return (
+                      <button
+                        key={`${m.tab}-${idx}`}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          jumpToSetting(m.tab, m.anchor);
+                        }}
+                        className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl hover:bg-white/[0.09] text-left cursor-pointer transition-colors"
+                      >
+                        <span className="text-xs font-medium text-white truncate">
+                          {isRu ? m.labelRu : m.labelEn}
+                        </span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] text-slate-300 shrink-0">
+                          {tabLabel}
+                        </span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="px-3 py-2 text-xs text-slate-400">
+                    {isRu ? "Ничего не найдено" : "No matching settings"}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="relative z-10 space-y-4">
           {settingsTab === "appearance" && (
             <div className="space-y-4 awase-view-enter">
-              <div className="awase-card rounded-2xl p-5 space-y-4">
+              <div data-settings-anchor="themes" className="awase-card rounded-2xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="font-display font-semibold text-base text-white">
@@ -981,9 +1252,228 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     );
                   })}
                 </div>
+
+                <div data-settings-anchor="custom-themes" className="pt-4 mt-1 border-t border-white/[0.06] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-white">
+                        {isRu ? "Мои темы" : "Custom Themes"}
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        {isRu
+                          ? "Свои цвета, фон, картинки персонажей и обмен через JSON"
+                          : "Your own colors, backdrops, character images, and JSON sharing"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setThemeImportText("");
+                          setThemeImportError(null);
+                          setThemeImportOpen((v) => !v);
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[11px] font-medium text-slate-200 hover:text-white cursor-pointer transition-colors"
+                      >
+                        {isRu ? "Импорт JSON" : "Import JSON"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTheme(createBlankCustomTheme(isRu));
+                          setThemeEditorOpen(true);
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-white text-[#050507] hover:bg-white/90 text-[11px] font-semibold cursor-pointer transition-all active:scale-95"
+                      >
+                        {isRu ? "+ Создать тему" : "+ Create Theme"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {themeImportOpen && (
+                    <div className="rounded-xl bg-black/35 border border-white/[0.1] p-3 space-y-2">
+                      <textarea
+                        rows={4}
+                        value={themeImportText}
+                        onChange={(e) => {
+                          setThemeImportText(e.target.value);
+                          setThemeImportError(null);
+                        }}
+                        placeholder={
+                          isRu
+                            ? "Вставьте JSON темы, которым с вами поделились..."
+                            : "Paste a shared theme JSON here..."
+                        }
+                        className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/[0.09] text-[11px] font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-white/30"
+                      />
+                      {themeImportError && (
+                        <div className="text-[11px] text-rose-300">{themeImportError}</div>
+                      )}
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setThemeImportOpen(false)}
+                          className="px-3 py-1.5 rounded-lg text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          {isRu ? "Отмена" : "Cancel"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const imported = importThemeJson(themeImportText);
+                            if (!imported) {
+                              setThemeImportError(
+                                isRu ? "Некорректный JSON темы" : "Invalid theme JSON"
+                              );
+                              return;
+                            }
+                            const next = upsertCustomTheme(imported);
+                            setCustomThemes(next);
+                            notifyCustomThemesUpdated();
+                            onUpdatePreferences({
+                              ...preferences,
+                              appTheme: "custom",
+                              activeCustomThemeId: imported.id,
+                            });
+                            setThemeImportOpen(false);
+                            setThemeImportText("");
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-cyanpulse text-[#050507] text-[11px] font-semibold cursor-pointer"
+                        >
+                          {isRu ? "Импортировать" : "Import"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {customThemes.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {customThemes.map((ct) => {
+                        const isActive =
+                          preferences.appTheme === "custom" &&
+                          preferences.activeCustomThemeId === ct.id;
+                        return (
+                          <div
+                            key={ct.id}
+                            className={`rounded-xl p-2.5 border transition-colors space-y-2 ${
+                              isActive
+                                ? "bg-white/[0.09] border-cyanpulse"
+                                : "bg-white/[0.03] border-white/[0.08] hover:border-white/[0.16]"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdatePreferences({
+                                  ...preferences,
+                                  appTheme: "custom",
+                                  activeCustomThemeId: ct.id,
+                                })
+                              }
+                              className="w-full text-left space-y-1.5 cursor-pointer"
+                            >
+                              <div
+                                className="relative h-14 rounded-lg overflow-hidden border border-white/[0.08]"
+                                style={{ backgroundColor: ct.voidBg }}
+                              >
+                                {ct.bgImage && (
+                                  <img
+                                    src={ct.bgImage}
+                                    alt=""
+                                    className="absolute inset-0 w-full h-full object-cover"
+                                    style={{ opacity: Math.min(0.9, ct.bgOpacity / 100) }}
+                                  />
+                                )}
+                                {ct.charImage && (
+                                  <img
+                                    src={ct.charImage}
+                                    alt=""
+                                    className="absolute right-1 bottom-0 h-12 w-auto object-contain"
+                                    style={{ opacity: ct.charOpacity / 100 }}
+                                  />
+                                )}
+                                <div className="absolute left-2 bottom-2 flex items-center gap-1">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full"
+                                    style={{ backgroundColor: ct.accent }}
+                                  />
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full"
+                                    style={{ backgroundColor: ct.accent2 }}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 px-0.5">
+                                <span className="text-xs font-semibold text-white truncate">
+                                  {ct.name}
+                                </span>
+                                {isActive && (
+                                  <span className="text-[10px] font-semibold text-cyanpulse shrink-0">
+                                    {isRu ? "Активна" : "Active"}
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                            <div className="flex items-center gap-1 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingTheme(ct);
+                                  setThemeEditorOpen(true);
+                                }}
+                                className="flex-1 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] text-[10.5px] text-slate-300 hover:text-white cursor-pointer transition-colors"
+                              >
+                                {isRu ? "Изменить" : "Edit"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard
+                                    .writeText(exportThemeJson(ct))
+                                    .then(() => {
+                                      setCopiedThemeId(ct.id);
+                                      window.setTimeout(() => setCopiedThemeId(null), 1600);
+                                    })
+                                    .catch(() => {});
+                                }}
+                                className="flex-1 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] text-[10.5px] text-slate-300 hover:text-white cursor-pointer transition-colors"
+                              >
+                                {copiedThemeId === ct.id
+                                  ? isRu
+                                    ? "Скопир."
+                                    : "Copied"
+                                  : isRu
+                                    ? "JSON"
+                                    : "Share"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = deleteCustomThemeById(ct.id);
+                                  setCustomThemes(next);
+                                  notifyCustomThemesUpdated();
+                                  if (isActive) {
+                                    onUpdatePreferences({
+                                      ...preferences,
+                                      appTheme: "aura",
+                                      activeCustomThemeId: null,
+                                    });
+                                  }
+                                }}
+                                className="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-[10.5px] text-rose-300 cursor-pointer transition-colors"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="awase-card rounded-2xl p-5 space-y-3">
+              <div data-settings-anchor="accent" className="awase-card rounded-2xl p-5 space-y-3">
                 <div>
                   <h2 className="font-display font-semibold text-base text-white">
                     {isRu ? "Акцент, язык и типографика" : "Accent, Language & Type"}
@@ -1107,7 +1597,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </div>
               </div>
 
-              <div className="awase-card rounded-2xl p-5 space-y-3">
+              <div data-settings-anchor="motion" className="awase-card rounded-2xl p-5 space-y-3">
                 <div>
                   <h2 className="font-display font-semibold text-base text-white">
                     {isRu ? "Анимации и модули" : "Motion & Interface Modules"}
@@ -1177,6 +1667,25 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   </SettingRow>
 
                   <SettingRow
+                    label={isRu ? "Игровой режим" : "Gaming Mode"}
+                    desc={
+                      isRu
+                        ? "Когда окно не в фокусе, анимации и визуализаторы останавливаются для минимума нагрузки на GPU/CPU"
+                        : "Pause animations and visualizers when unfocused to minimize GPU/CPU usage while gaming"
+                    }
+                  >
+                    <SettingSwitch
+                      checked={Boolean(preferences.gamingMode)}
+                      onToggle={() =>
+                        onUpdatePreferences({
+                          ...preferences,
+                          gamingMode: !preferences.gamingMode,
+                        })
+                      }
+                    />
+                  </SettingRow>
+
+                  <SettingRow
                     label={isRu ? "Карточка «Сейчас играет»" : "Share Now Playing Card"}
                     desc={
                       isRu
@@ -1218,8 +1727,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     label={isRu ? "Новогодняя атмосфера" : "Winter Overlay"}
                     desc={
                       isRu
-                        ? "Мягкий снегопад и гирлянда поверх любой темы оформления"
-                        : "Gentle snowfall and fairy lights layered over any theme"
+                        ? "Мягкий снегопад поверх любой темы оформления"
+                        : "Gentle snowfall layered over any theme"
                     }
                   >
                     <SettingSwitch
@@ -1844,7 +2353,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
 
           {settingsTab === "audio" && (
             <div className="space-y-4 awase-view-enter">
-              <div className="awase-card rounded-2xl p-5 space-y-3">
+              <div data-settings-anchor="audio-output" className="awase-card rounded-2xl p-5 space-y-3">
                 <div>
                   <h2 className="font-display font-semibold text-base text-white">
                     {isRu ? "Воспроизведение и вывод" : "Playback & Output"}
@@ -1959,7 +2468,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </div>
               </div>
 
-              <div className="awase-card rounded-2xl p-5 space-y-4">
+              <div data-settings-anchor="themes" className="awase-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <IconEqualizer size={18} className="text-cyanpulse" />
@@ -2116,7 +2625,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
 
           {settingsTab === "discord" && (
             <div className="space-y-4 awase-view-enter">
-              <div className="awase-card rounded-2xl p-5 space-y-4">
+              <div data-settings-anchor="themes" className="awase-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="font-display font-semibold text-base text-white">
@@ -2368,9 +2877,27 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       </div>
                       <p className="text-[10.5px] text-slate-400 leading-snug">
                         {isRu
-                          ? "Если указать прямую https-ссылку, Discord будет всегда показывать эту обложку независимо от трека."
-                          : "When set to a direct https image link, Discord will always show this cover regardless of the playing track."}
+                          ? "Если указать прямую https-ссылку, Discord будет показывать эту обложку."
+                          : "When set to a direct https image link, Discord will display this cover."}
                       </p>
+                      <label className="flex items-center gap-2 pt-0.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(preferences.rpcCustomImageFallbackOnly)}
+                          onChange={(e) =>
+                            onUpdatePreferences({
+                              ...preferences,
+                              rpcCustomImageFallbackOnly: e.target.checked,
+                            })
+                          }
+                          className="w-3.5 h-3.5 rounded accent-violet-400 cursor-pointer"
+                        />
+                        <span className="text-[11px] text-slate-300">
+                          {isRu
+                            ? "Только когда у трека нет своей обложки (например, VK)"
+                            : "Only when the track has no cover of its own (e.g. VK)"}
+                        </span>
+                      </label>
                     </div>
 
                     {preferences.rpcShowIdle === true && (
@@ -2403,7 +2930,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
 
           {settingsTab === "system" && (
             <div className="space-y-4 awase-view-enter">
-              <div className="awase-card rounded-2xl p-5 space-y-3">
+              <div data-settings-anchor="network" className="awase-card rounded-2xl p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="font-display font-semibold text-base text-white">
@@ -2620,7 +3147,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </div>
               </div>
 
-              <div className="awase-card rounded-2xl p-5 space-y-3">
+              <div data-settings-anchor="window" className="awase-card rounded-2xl p-5 space-y-3">
                 <div>
                   <h2 className="font-display font-semibold text-base text-white">
                     {isRu ? "Окно и автозапуск" : "Window & Startup"}
@@ -2671,7 +3198,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </div>
               </div>
 
-              <div className="awase-card rounded-2xl p-5 space-y-3">
+              <div data-settings-anchor="storage" className="awase-card rounded-2xl p-5 space-y-3">
                 <div>
                   <h2 className="font-display font-semibold text-base text-white">
                     {isRu ? "Хранилище и резервные копии" : "Storage & Backups"}
@@ -2804,7 +3331,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 </div>
               </div>
 
-              <div className="awase-card rounded-2xl p-5 space-y-3">
+              <div data-settings-anchor="hotkeys" className="awase-card rounded-2xl p-5 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="font-display font-semibold text-base text-white">
@@ -2906,14 +3433,14 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
           )}
       </div>
 
-      <div className="awase-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div data-settings-anchor="about" className="awase-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <AwaseLogo size={36} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300 tabular-nums">
-                v{updateInfo?.currentVersion ?? "0.5.8"}
+                v{updateInfo?.currentVersion ?? "0.5.9"}
               </span>
               {updateInfo && (
                 <span
@@ -2930,6 +3457,11 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                       : "Up to date"}
                 </span>
               )}
+              {updateCheckError && !updateInfo?.hasUpdate && (
+                <span className="text-[10px] text-rose-300 truncate max-w-[200px]">
+                  {updateCheckError}
+                </span>
+              )}
             </div>
             <div className="text-xs text-slate-300 mt-0.5 truncate">
               {isRu ? "Разработчик: " : "Made by "}
@@ -2938,8 +3470,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {updateInfo?.hasUpdate && (
+        <div className="inline-flex items-center p-1 rounded-xl bg-black/35 border border-white/[0.09] gap-1 shrink-0">
+          {updateInfo?.hasUpdate ? (
             <button
               type="button"
               onClick={() =>
@@ -2947,31 +3479,102 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   ? onOpenUpdateModal(updateInfo)
                   : onOpenExternalUrl(updateInfo.releaseUrl)
               }
-              className="px-3.5 py-2 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-xs font-medium text-emerald-200 transition-all active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-[11.5px] font-semibold text-emerald-200 transition-all active:scale-95 cursor-pointer"
             >
-              {isRu ? "Установить обновление" : "Install Update"}
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 21h14" />
+              </svg>
+              <span>{isRu ? "Обновить" : "Update"}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={updateChecking}
+              onClick={async () => {
+                if (updateChecking) return;
+                setUpdateChecking(true);
+                setUpdateCheckError(null);
+                try {
+                  const res = await api.checkForUpdates();
+                  setUpdateInfo(res);
+                  if (res.hasUpdate && onOpenUpdateModal) {
+                    onOpenUpdateModal(res);
+                  }
+                } catch {
+                  setUpdateCheckError(
+                    isRu ? "Не удалось проверить обновления" : "Could not check for updates"
+                  );
+                } finally {
+                  setUpdateChecking(false);
+                }
+              }}
+              aria-label={isRu ? "Проверить обновления" : "Check updates"}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg hover:bg-white/[0.09] text-[11.5px] font-medium text-slate-200 hover:text-white transition-all active:scale-95 cursor-pointer disabled:opacity-60"
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className={updateChecking ? "animate-spin" : ""}
+              >
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+              <span>{updateChecking ? "..." : isRu ? "Обновления" : "Updates"}</span>
             </button>
           )}
+          <span className="w-px h-4 bg-white/[0.09]" />
           <button
             type="button"
             onClick={() => onOpenExternalUrl("https://discord.gg/QZnG8R6ncR")}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#5865F2]/20 hover:bg-[#5865F2]/30 border border-[#5865F2]/40 text-xs font-medium text-[#d7dcff] transition-all active:scale-95 cursor-pointer"
+            aria-label="Discord"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg hover:bg-[#5865F2]/25 text-[11.5px] font-medium text-[#c7ceff] hover:text-white transition-all active:scale-95 cursor-pointer"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
             </svg>
             <span>Discord</span>
           </button>
+          <span className="w-px h-4 bg-white/[0.09]" />
           <button
             type="button"
             onClick={() => onOpenExternalUrl("https://github.com/Mono-no-Awares")}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer"
+            aria-label="GitHub"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg hover:bg-white/[0.09] text-[11.5px] font-medium text-slate-200 hover:text-white transition-all active:scale-95 cursor-pointer"
           >
-            <IconLink size={14} />
-            <span>github.com/Mono-no-Awares</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.35.78 1.05.78 2.12v3.14c0 .31.21.67.79.55C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5Z" />
+            </svg>
+            <span>GitHub</span>
           </button>
         </div>
       </div>
+
+      <CustomThemeEditorModal
+        open={themeEditorOpen}
+        language={preferences.language}
+        initialTheme={editingTheme}
+        onSave={(saved) => {
+          const next = upsertCustomTheme(saved);
+          setCustomThemes(next);
+          notifyCustomThemesUpdated();
+          onUpdatePreferences({
+            ...preferences,
+            appTheme: "custom",
+            activeCustomThemeId: saved.id,
+          });
+          setThemeEditorOpen(false);
+        }}
+        onClose={() => setThemeEditorOpen(false)}
+      />
 
       {wipeModalOpen &&
         createPortal(

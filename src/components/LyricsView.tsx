@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { isAppActive, subscribeAppActive } from "../lib/perf";
+import { getLiveTelemetryFrame, subscribeTelemetryFrame } from "../lib/telemetryStore";
 import type {
   AppLanguage,
   AudioTelemetry,
@@ -99,28 +101,52 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     return () => window.clearTimeout(id);
   }, [open]);
 
-  useEffect(() => {
-    if (!open || performance.now() < seekHoldUntilRef.current) return;
-    syncRef.current = { pos: telemetry.positionMs, ts: performance.now() };
-    setSmoothPosMs(telemetry.positionMs);
-  }, [open, telemetry.positionMs, currentTrack?.id]);
-
   const playbackSpeed = dspEffect === 1 ? 0.84 : dspEffect === 2 ? 1.18 : 1.0;
+
+  useEffect(() => {
+    if (!open) return;
+    const initialPos = getLiveTelemetryFrame().updatedAt > 0
+      ? getLiveTelemetryFrame().positionMs
+      : telemetry.positionMs;
+    syncRef.current = { pos: initialPos, ts: performance.now() };
+    setSmoothPosMs(initialPos);
+    const unsub = subscribeTelemetryFrame((frame) => {
+      const now = performance.now();
+      if (now < seekHoldUntilRef.current) return;
+      const elapsed = Math.min(600, Math.max(0, now - syncRef.current.ts)) * playbackSpeed;
+      const predicted = syncRef.current.pos + elapsed;
+      const diff = frame.positionMs - predicted;
+      if (!frame.isPlaying) {
+        syncRef.current = { pos: frame.positionMs, ts: now };
+        return;
+      }
+      if (Math.abs(diff) >= 900) {
+        syncRef.current = { pos: frame.positionMs, ts: now };
+      } else if (diff > 0) {
+        syncRef.current = { pos: predicted + diff * 0.16, ts: now };
+      } else if (diff < -140) {
+        syncRef.current = { pos: predicted + diff * 0.12, ts: now };
+      }
+    });
+    return unsub;
+  }, [open, currentTrack?.id, playbackSpeed]);
 
   useEffect(() => {
     if (!open || !telemetry.isPlaying || scrubMs !== null) return;
     let raf = 0;
-    const tick = () => {
-      if (document.hidden) {
+    let active = isAppActive();
+    const tick = (now: number) => {
+      if (!active) {
         raf = 0;
         return;
       }
-      const elapsed = Math.min(600, performance.now() - syncRef.current.ts) * playbackSpeed;
+      const elapsed = Math.min(600, now - syncRef.current.ts) * playbackSpeed;
       setSmoothPosMs(syncRef.current.pos + elapsed);
       raf = requestAnimationFrame(tick);
     };
-    const onVis = () => {
-      if (document.hidden) {
+    const unsub = subscribeAppActive((next) => {
+      active = next;
+      if (!active) {
         if (raf) {
           cancelAnimationFrame(raf);
           raf = 0;
@@ -128,13 +154,12 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       } else if (!raf) {
         raf = requestAnimationFrame(tick);
       }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    if (!document.hidden) {
+    });
+    if (active) {
       raf = requestAnimationFrame(tick);
     }
     return () => {
-      document.removeEventListener("visibilitychange", onVis);
+      unsub();
       if (raf) cancelAnimationFrame(raf);
     };
   }, [open, telemetry.isPlaying, scrubMs, playbackSpeed]);
@@ -865,7 +890,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                     ? "text-white/45 hover:text-white/75"
                     : dist === 2
                       ? "text-white/25 hover:text-white/65"
-                      : "text-white/15 blur-[0.35px] hover:blur-none hover:text-white/65";
+                      : "text-white/15 hover:text-white/65";
 
                 return (
                   <button
@@ -922,23 +947,24 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
                               : wPct >= 99.5
                                 ? {
                                     color: "#FFFFFF",
-                                    filter: `drop-shadow(0 0 12px ${coverPalette.glow})`,
+                                    textShadow: `0 0 12px ${coverPalette.glow}`,
                                   }
                                 : {
                                     backgroundImage: `linear-gradient(90deg, #FFFFFF ${Math.max(0, wPct - 8)}%, rgba(255,255,255,0.36) ${Math.min(100, wPct + 8)}%)`,
                                     WebkitBackgroundClip: "text",
                                     color: "transparent",
-                                    filter: `drop-shadow(0 0 12px ${coverPalette.glow})`,
                                   };
 
                           return (
-                            <span
-                              key={wIdx}
-                              className="inline-block mr-[0.28em]"
-                              style={wordStyle}
-                            >
-                              {word}
-                            </span>
+                            <React.Fragment key={wIdx}>
+                              <span
+                                className="inline"
+                                style={wordStyle}
+                              >
+                                {word}
+                              </span>
+                              {wIdx < tokens.length - 1 ? " " : null}
+                            </React.Fragment>
                           );
                         })
                       : line.text}

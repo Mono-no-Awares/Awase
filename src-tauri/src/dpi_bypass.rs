@@ -9,7 +9,7 @@ use reqwest::Client;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-static BYPASS_MODE: AtomicU8 = AtomicU8::new(1);
+static BYPASS_MODE: AtomicU8 = AtomicU8::new(0);
 static LOCAL_PORT: AtomicU16 = AtomicU16::new(0);
 static PROXY_URL: OnceLock<Mutex<String>> = OnceLock::new();
 static BYPASS_CLIENT: OnceLock<Mutex<Option<Client>>> = OnceLock::new();

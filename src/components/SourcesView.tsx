@@ -3712,7 +3712,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
           <span className="w-px h-4 bg-white/[0.09]" />
           <button
             type="button"
-            onClick={() => onOpenExternalUrl("https://discord.gg/QZnG8R6ncR")}
+            onClick={() => onOpenExternalUrl("https://discord.gg/DxXfwR2XHq")}
             aria-label="Discord"
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg hover:bg-[#5865F2]/25 text-[11.5px] font-medium text-[#c7ceff] hover:text-white transition-all active:scale-95 cursor-pointer"
           >

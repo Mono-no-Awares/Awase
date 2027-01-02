@@ -74,7 +74,7 @@ export type AppLanguage = "ru" | "en";
 
 export type FontScale = "sm" | "md" | "lg";
 
-export type FontFamilyChoice = "dm" | "grotesk" | "segoe" | "mono" | "expressway";
+export type FontFamilyChoice = "dm" | "grotesk" | "segoe" | "mono" | "expressway" | "custom";
 
 export type MotionStyle = "fluid" | "snappy" | "silk";
 
@@ -135,6 +135,8 @@ export interface AppPreferences {
   language: AppLanguage;
   fontScale: FontScale;
   fontFamily: FontFamilyChoice;
+  customFontName?: string;
+  customFontId?: string;
   visualizerStyle: VisualizerStyle;
   miniVisualizer: MiniVisualizerMode;
   accentColor: string;

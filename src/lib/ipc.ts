@@ -238,6 +238,7 @@ export const api = {
   openRemotePlaylist: (source: SourceKind, playlistId: string) =>
     invoke<Track[]>("open_remote_playlist", { source, playlistId }),
   getOfficialMixes: () => invoke<Playlist[]>("get_official_mixes"),
+  getSoundcloudRecentReleases: () => invoke<Track[]>("get_soundcloud_recent_releases"),
   importSoundcloudPlaylistUrl: (url: string) =>
     invoke<number>("import_soundcloud_playlist_url", { url }),
   setCloseToTray: (enabled: boolean) => invoke<void>("set_close_to_tray", { enabled }),

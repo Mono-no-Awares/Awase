@@ -13,10 +13,11 @@
 ![RAM](https://img.shields.io/badge/RAM-~100--150%20MB-10b981?style=flat-square)
 ![React](https://img.shields.io/badge/React-18%20%2B%20TS-38bdf8?style=flat-square&logo=react&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078d4?style=flat-square&logo=windows&logoColor=white)
+[![Website](https://img.shields.io/badge/Website-awase.duckdns.org-7c3aed?style=flat-square&logo=googlechrome&logoColor=white)](https://awase.duckdns.org/)
 ![Status](https://img.shields.io/badge/Status-Public%20Beta-a855f7?style=flat-square)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-crimson?style=flat-square)
 
-[Быстрый старт](#быстрый-старт-windows) · [Источники](#поддерживаемые-источники) · [Возможности](#возможности) · [Сообщить о баге](#как-сообщить-о-баге) · [Сборка](#сборка-из-исходников) · [Тестировщики](#благодарности-и-бета-тестирование)
+[Официальный сайт](https://awase.duckdns.org/) · [Быстрый старт](#быстрый-старт-windows) · [Источники](#поддерживаемые-источники) · [Возможности](#возможности) · [Сообщить о баге](#как-сообщить-о-баге) · [Сборка](#сборка-из-исходников) · [Тестировщики](#благодарности-и-бета-тестирование)
 
 </div>
 

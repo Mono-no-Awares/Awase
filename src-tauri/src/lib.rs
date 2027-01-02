@@ -29,6 +29,8 @@ extern "system" {
     fn GetLastError() -> u32;
     fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> isize;
     fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
+    fn IsIconic(hwnd: isize) -> i32;
+    fn IsWindowVisible(hwnd: isize) -> i32;
     fn SetForegroundWindow(hwnd: isize) -> i32;
     fn CloseHandle(h_object: isize) -> i32;
     fn GetCurrentProcess() -> isize;
@@ -161,7 +163,11 @@ fn ensure_single_instance() {
                 win_title.push(0);
                 let hwnd = FindWindowW(std::ptr::null(), win_title.as_ptr());
                 if hwnd != 0 {
-                    ShowWindow(hwnd, 9);
+                    if IsIconic(hwnd) != 0 {
+                        ShowWindow(hwnd, 9);
+                    } else if IsWindowVisible(hwnd) == 0 {
+                        ShowWindow(hwnd, 5);
+                    }
                     SetForegroundWindow(hwnd);
                 }
                 std::process::exit(0);
@@ -589,6 +595,7 @@ pub fn run() {
             commands::set_cf_bypass_enabled,
             commands::profile_api_request,
             commands::get_artist_tracks,
+            commands::get_soundcloud_recent_releases,
             commands::disconnect_source,
             commands::get_process_memory_mb,
             commands::trim_memory,

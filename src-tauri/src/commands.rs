@@ -1865,6 +1865,38 @@ pub async fn sync_soundcloud_library(state: State<'_, AppState>) -> Result<usize
 }
 
 #[tauri::command]
+pub async fn get_soundcloud_recent_releases(
+    state: State<'_, AppState>,
+) -> Result<Vec<Track>, String> {
+    let creds = state.db.get_credentials(SourceKind::SoundCloud)?;
+    let cached_cid = creds.as_ref().and_then(|c| c.1.clone());
+    let cid = soundcloud::resolve_client_id(&state.http, cached_cid.as_deref()).await?;
+    let _ = state
+        .db
+        .save_credentials(SourceKind::SoundCloud, None, Some(&cid), None, None);
+    let all_tracks = state
+        .db
+        .get_tracks(Some(SourceKind::SoundCloud), None)?;
+    let mut seeds: Vec<String> = Vec::new();
+    let mut seen_artists = std::collections::HashSet::new();
+    for tr in all_tracks.into_iter().filter(|t| t.liked) {
+        let key = tr.artist.trim().to_lowercase();
+        if key.is_empty() || seen_artists.contains(&key) {
+            continue;
+        }
+        seen_artists.insert(key);
+        seeds.push(tr.external_id);
+        if seeds.len() >= 12 {
+            break;
+        }
+    }
+    if seeds.is_empty() {
+        return Ok(Vec::new());
+    }
+    soundcloud::fetch_recent_releases(&state.http, &cid, &seeds).await
+}
+
+#[tauri::command]
 pub async fn get_artist_tracks(
     state: State<'_, AppState>,
     source: SourceKind,

@@ -1108,15 +1108,26 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
     [jwt, isRu]
   );
 
+  const onClearRemoteTargetRef = useRef(onClearRemoteTarget);
+  onClearRemoteTargetRef.current = onClearRemoteTarget;
+
   useEffect(() => {
     if (!remoteTarget) return;
+    if (uid !== null && Number(remoteTarget.uid) === Number(uid)) {
+      setActiveRemoteUid(null);
+      setViewingRemote(null);
+      setRemoteError(null);
+      setLookupBusy(false);
+      onClearRemoteTargetRef.current?.();
+      return;
+    }
     setActiveRemoteUid(remoteTarget.uid);
     setViewingRemote(null);
     setRemoteError(null);
     setLookupBusy(true);
     setShowJoinDate(false);
     void fetchRemoteProfile(String(remoteTarget.uid));
-  }, [remoteTarget, fetchRemoteProfile]);
+  }, [remoteTarget, uid, fetchRemoteProfile]);
 
   useEffect(() => {
     if (!ownProfileNonce) return;
@@ -1943,11 +1954,13 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                     {heroName}
                   </h1>
                   {heroBadges.map((badge) => {
+                    const tipCls =
+                      "awase-badge-tip pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 px-2.5 py-1 rounded-lg bg-[#0d0d12]/95 border border-white/[0.14] text-[10.5px] font-semibold tracking-wide whitespace-nowrap shadow-[0_8px_22px_rgba(0,0,0,0.65)] z-30";
                     if (badge === "developer") {
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-amber-300/55 text-[11px] font-semibold tracking-wide text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.22)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center justify-center w-[26px] h-[26px] rounded-full bg-transparent border border-amber-300/55 text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.22)] cursor-default select-none transition-colors duration-200 hover:bg-amber-400/10"
                         >
                           <svg
                             width="12"
@@ -1964,9 +1977,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <polyline points="16 18 22 12 16 6" />
                             <polyline points="8 6 2 12 8 18" />
                           </svg>
-                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[140px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            Developer
-                          </span>
+                          <span className={`${tipCls} text-amber-200`}>Developer</span>
                         </span>
                       );
                     }
@@ -1974,7 +1985,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-sky-300/55 text-[11px] font-semibold tracking-wide text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center justify-center w-[26px] h-[26px] rounded-full bg-transparent border border-sky-300/55 text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.2)] cursor-default select-none transition-colors duration-200 hover:bg-sky-400/10"
                         >
                           <svg
                             width="12"
@@ -1991,9 +2002,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                             <path d="m9 12 2 2 4-4" />
                           </svg>
-                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[120px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            Staff
-                          </span>
+                          <span className={`${tipCls} text-sky-200`}>Staff</span>
                         </span>
                       );
                     }
@@ -2001,14 +2010,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-white/35 text-[11px] font-semibold tracking-wide text-slate-100 shadow-[0_0_14px_rgba(255,255,255,0.12)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center justify-center w-[26px] h-[26px] rounded-full bg-transparent border border-white/35 text-slate-100 shadow-[0_0_14px_rgba(255,255,255,0.12)] cursor-default select-none transition-colors duration-200 hover:bg-white/10"
                         >
                           <span className="text-[13px] leading-none text-white shrink-0" aria-hidden="true">
                             𝄞
                           </span>
-                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[170px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            {isRu ? "в розыске у бога" : "wanted by god"}
-                          </span>
+                          <span className={`${tipCls} text-slate-100`}>wanted by god</span>
                         </span>
                       );
                     }
@@ -2016,7 +2023,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-emerald-300/55 text-[11px] font-semibold tracking-wide text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.24)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center justify-center w-[26px] h-[26px] rounded-full bg-transparent border border-emerald-300/55 text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.24)] cursor-default select-none transition-colors duration-200 hover:bg-emerald-400/10"
                         >
                           <svg
                             width="12"
@@ -2032,9 +2039,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                           >
                             <path d="M4 20h16v-4h-4v-4h-4V8H8V4H4v16z" />
                           </svg>
-                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[150px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            aura monster
-                          </span>
+                          <span className={`${tipCls} text-emerald-200`}>aura monster</span>
                         </span>
                       );
                     }
@@ -2042,14 +2047,12 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-blue-400/55 text-[11px] font-semibold tracking-wide text-blue-300 shadow-[0_0_14px_rgba(59,130,246,0.28)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center justify-center w-[26px] h-[26px] rounded-full bg-transparent border border-blue-400/55 text-blue-300 shadow-[0_0_14px_rgba(59,130,246,0.28)] cursor-default select-none transition-colors duration-200 hover:bg-blue-400/10"
                         >
                           <span className="text-[13px] leading-none text-blue-300 shrink-0" aria-hidden="true">
                             ぞ
                           </span>
-                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[120px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            Recruiter
-                          </span>
+                          <span className={`${tipCls} text-blue-300`}>Recruiter</span>
                         </span>
                       );
                     }
@@ -2057,7 +2060,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-sky-200/55 text-[11px] font-semibold tracking-wide text-sky-100 shadow-[0_0_14px_rgba(125,211,252,0.3)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center justify-center w-[26px] h-[26px] rounded-full bg-transparent border border-sky-200/55 text-sky-100 shadow-[0_0_14px_rgba(125,211,252,0.3)] cursor-default select-none transition-colors duration-200 hover:bg-sky-200/10"
                         >
                           <svg
                             width="12"
@@ -2076,9 +2079,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
                             <line x1="19.07" y1="4.93" x2="4.93" y2="19.07" />
                           </svg>
-                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[120px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            New Year &apos;27
-                          </span>
+                          <span className={`${tipCls} text-sky-100`}>New Year &apos;27</span>
                         </span>
                       );
                     }
@@ -2086,7 +2087,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       return (
                         <span
                           key={badge}
-                          className="group/badge translate-y-[1px] inline-flex items-center h-[26px] px-[7px] hover:px-2.5 rounded-full bg-transparent border border-amber-300/55 text-[11px] font-bold tracking-wider text-amber-200 shadow-[0_0_14px_rgba(245,158,11,0.28)] cursor-default select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="group/badge relative translate-y-[1px] inline-flex items-center justify-center w-[26px] h-[26px] rounded-full bg-transparent border border-amber-300/55 text-amber-200 shadow-[0_0_14px_rgba(245,158,11,0.28)] cursor-default select-none transition-colors duration-200 hover:bg-amber-400/10"
                         >
                           <svg
                             width="12"
@@ -2103,9 +2104,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                             <path d="M6 3h12l4 6-10 12L2 9l4-6z" />
                             <path d="M2 9h20" />
                           </svg>
-                          <span className="max-w-0 opacity-0 group-hover/badge:max-w-[115px] group-hover/badge:opacity-100 group-hover/badge:ml-1.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden whitespace-nowrap">
-                            {isRu ? "OG · Первые 50" : "OG · First 50"}
-                          </span>
+                          <span className={`${tipCls} text-amber-200`}>OG · First 50</span>
                         </span>
                       );
                     }
@@ -3199,7 +3198,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       previewCls: "bg-transparent border-sky-300/55",
                     },
                     god_wanted: {
-                      label: isRu ? "в розыске у бога" : "wanted by god",
+                      label: "wanted by god",
                       icon: <span className="text-sm leading-none text-white">𝄞</span>,
                       previewCls: "bg-transparent border-white/35",
                     },
@@ -3250,7 +3249,7 @@ export const AwaseProfileView: React.FC<AwaseProfileViewProps> = ({
                       previewCls: "bg-transparent border-sky-200/55",
                     },
                     og: {
-                      label: isRu ? "OG · Первые 50" : "OG · First 50",
+                      label: "OG · First 50",
                       icon: (
                         <svg
                           width="13"

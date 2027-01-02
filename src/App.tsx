@@ -5,6 +5,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   DEFAULT_KEYBINDS,
   type ActiveView,
+  type AppLanguage,
   type AppPreferences,
   type AudioDevice,
   type AudioTelemetry,
@@ -22,6 +23,12 @@ import {
 } from "./types";
 import { extractCoverPalette, type CoverPalette } from "./lib/colorExtract";
 import { resolveCoverUrl } from "./lib/coverUrl";
+import {
+  CUSTOM_FONTS_STORAGE_KEY,
+  ensureCustomFontsRegistered,
+  getCustomFontFamilyName,
+  loadCustomFonts,
+} from "./lib/customFonts";
 import { getSourceName, SOURCE_META } from "./lib/sources";
 import { api } from "./lib/ipc";
 import { getProfileApiUrl } from "./lib/profileApi";
@@ -39,7 +46,6 @@ import {
   subscribeAppActive,
 } from "./lib/perf";
 import { getLiveTelemetryFrame, updateLiveTelemetryFrame } from "./lib/telemetryStore";
-import { NewYearModal } from "./components/NewYearModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { UpdateModal } from "./components/UpdateModal";
 import { TitleBar } from "./components/TitleBar";
@@ -226,7 +232,155 @@ const FONT_FAMILY_MAP: Record<FontFamilyChoice, string> = {
   segoe: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif",
   mono: "'JetBrains Mono', 'Cascadia Mono', monospace",
   expressway: "'Expressway', 'DM Sans', system-ui, sans-serif",
+  custom: "'DM Sans', 'Segoe UI Variable Text', system-ui, sans-serif",
 };
+
+function resolveFontCss(prefs: AppPreferences): string {
+  if (prefs.fontFamily === "custom") {
+    const fonts = loadCustomFonts();
+    const match =
+      (prefs.customFontId && fonts.find((f) => f.id === prefs.customFontId)) ||
+      fonts[0];
+    if (match) {
+      return `"${getCustomFontFamilyName(match.id)}", 'DM Sans', 'Segoe UI Variable Text', system-ui, sans-serif`;
+    }
+  }
+  return FONT_FAMILY_MAP[prefs.fontFamily] ?? FONT_FAMILY_MAP.grotesk;
+}
+
+interface ToastItem {
+  id: number;
+  title: string;
+  text: string;
+  tone: "info" | "error" | "warn";
+}
+
+function formatFriendlyNotice(
+  raw: string,
+  tone: "info" | "error" | "warn",
+  language: AppLanguage
+): { title: string; text: string; tone: "info" | "error" | "warn" } {
+  const isRu = language === "ru";
+  const msg = raw.trim();
+  const low = msg.toLowerCase();
+
+  if (low.includes("in-flight") || low.includes("in flight")) {
+    return {
+      title: isRu ? "Загрузка отменена" : "Track skipped",
+      text: isRu
+        ? "Трек не успел догрузиться из-за быстрого переключения. Нажмите ещё раз, если хотите включить его."
+        : "The track didn't finish loading because you skipped too fast. Click it again to play.",
+      tone: "warn",
+    };
+  }
+  if (msg.includes("[SC_UNAVAILABLE:NOT_FOUND]")) {
+    return {
+      title: isRu ? "Трек удалён или скрыт" : "Track removed or private",
+      text: isRu
+        ? "Автор удалил трек или сделал его приватным на SoundCloud — пропускаю."
+        : "This track was deleted or made private on SoundCloud — skipping.",
+      tone: "warn",
+    };
+  }
+  if (msg.includes("[SC_UNAVAILABLE:REGION]")) {
+    return {
+      title: isRu ? "Ограничение SoundCloud" : "SoundCloud restriction",
+      text: isRu
+        ? "Трек заблокирован по региону или авторским правам самим SoundCloud — пропускаю."
+        : "This track is blocked by region or copyright rules on SoundCloud — skipping.",
+      tone: "warn",
+    };
+  }
+  if (msg.includes("[SC_UNAVAILABLE:DRM]") || (low.includes("drm") && low.includes("soundcloud"))) {
+    return {
+      title: isRu ? "Нужен SoundCloud Go+" : "SoundCloud Go+ required",
+      text: isRu
+        ? "Трек защищён DRM или доступен только по подписке Go+ — пропускаю."
+        : "This track is DRM-protected or requires SoundCloud Go+ — skipping.",
+      tone: "warn",
+    };
+  }
+  if (msg.includes("[SC_UNAVAILABLE:NO_STREAM]")) {
+    return {
+      title: isRu ? "Нет аудиопотока" : "No audio stream",
+      text: isRu
+        ? "SoundCloud не вернул рабочий поток для этого трека — пропускаю."
+        : "SoundCloud didn't return a playable stream for this track — skipping.",
+      tone: "warn",
+    };
+  }
+  if (low.includes("connect yandex music first")) {
+    return {
+      title: isRu ? "Яндекс Музыка не подключена" : "Yandex Music not connected",
+      text: isRu
+        ? "Откройте настройки источников и войдите в Яндекс Музыку."
+        : "Open Sources settings and sign in to Yandex Music.",
+      tone: "warn",
+    };
+  }
+  if (low.includes("connect vk music first")) {
+    return {
+      title: isRu ? "VK Музыка не подключена" : "VK Music not connected",
+      text: isRu
+        ? "Откройте настройки источников и войдите в VK Музыку."
+        : "Open Sources settings and sign in to VK Music.",
+      tone: "warn",
+    };
+  }
+  if (low.includes("timed out") || low.includes("timeout")) {
+    return {
+      title: isRu ? "Сервер не отвечает" : "Connection timed out",
+      text: isRu
+        ? "Превышено время ожидания. Проверьте интернет или режим обхода в настройках."
+        : "The request timed out. Check your connection or bypass mode in Settings.",
+      tone: "error",
+    };
+  }
+  if (low.includes("stream http 403") || low.includes("http 403")) {
+    return {
+      title: isRu ? "Доступ ограничен (403)" : "Access denied (403)",
+      text: isRu
+        ? "Сервис отклонил запрос к треку. Попробуйте другой трек или переподключите источник."
+        : "The service rejected access to this track. Try another track or reconnect the source.",
+      tone: "error",
+    };
+  }
+  if (low.includes("stream http 404") || low.includes("http 404")) {
+    return {
+      title: isRu ? "Не найдено (404)" : "Not found (404)",
+      text: isRu
+        ? "Трек или ресурс больше недоступен на сервере."
+        : "The track or resource is no longer available on the server.",
+      tone: "warn",
+    };
+  }
+  if (low.includes("stream payload empty") || low.includes("blocked")) {
+    return {
+      title: isRu ? "Поток заблокирован" : "Stream blocked",
+      text: isRu
+        ? "Сервис не отдал аудиофайл. Возможно, требуется включить обход в настройках."
+        : "The service returned an empty audio stream. Check your network or bypass settings.",
+      tone: "error",
+    };
+  }
+  const cleaned = msg.replace(/^Error:\s*/i, "").replace(/^\[SC_UNAVAILABLE[^\]]*\]\s*/i, "");
+  return {
+    title:
+      tone === "error"
+        ? isRu
+          ? "Ошибка"
+          : "Error"
+        : tone === "warn"
+          ? isRu
+            ? "Внимание"
+            : "Notice"
+          : isRu
+            ? "Готово"
+            : "Awase",
+    text: cleaned,
+    tone,
+  };
+}
 
 function clearProfileSession(clearCustom: boolean): void {
   try {
@@ -262,13 +416,6 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(id);
   }, [booting]);
   const [changelogOpen, setChangelogOpen] = useState(false);
-  const [newYearOpen, setNewYearOpen] = useState(() => {
-    try {
-      return localStorage.getItem("awase_ny_2027_seen_v1") !== "1";
-    } catch {
-      return false;
-    }
-  });
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [onboardingActive, setOnboardingActive] = useState(false);
@@ -475,7 +622,10 @@ export const App: React.FC = () => {
   const [recentPlayed, setRecentPlayed] = useState<Track[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [busySource, setBusySource] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ text: string; tone: "info" | "error" } | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastIdRef = useRef(1);
+  const toastTimersRef = useRef<Map<number, number>>(new Map());
+  const shuffleHistoryRef = useRef<number[]>([]);
   const consecSkipRef = useRef(0);
   const lastPlayInvokeAtRef = useRef(0);
   const autoEndedHistoryRef = useRef<number[]>([]);
@@ -539,7 +689,23 @@ export const App: React.FC = () => {
   });
 
   useEffect(() => {
-    const fontCss = FONT_FAMILY_MAP[preferences.fontFamily];
+    void ensureCustomFontsRegistered();
+    const onCustomFontChanged = () => {
+      void ensureCustomFontsRegistered().then(() => {
+        document.documentElement.style.setProperty("--awase-font", resolveFontCss(preferences));
+      });
+    };
+    window.addEventListener("awase:custom-font-changed", onCustomFontChanged);
+    return () => window.removeEventListener("awase:custom-font-changed", onCustomFontChanged);
+  }, [preferences]);
+
+  useEffect(() => {
+    if (preferences.fontFamily === "custom") {
+      void ensureCustomFontsRegistered().then(() => {
+        document.documentElement.style.setProperty("--awase-font", resolveFontCss(preferences));
+      });
+    }
+    const fontCss = resolveFontCss(preferences);
     document.documentElement.style.fontSize = FONT_SIZE_MAP[preferences.fontScale];
     document.documentElement.style.setProperty("--awase-font", fontCss);
     document.documentElement.dataset.motion = preferences.motionStyle;
@@ -664,9 +830,30 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggleFullscreen]);
 
-  const notify = useCallback((text: string, tone: "info" | "error" = "info") => {
-    setToast({ text, tone });
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const notify = useCallback(
+    (text: string, tone: "info" | "error" | "warn" = "info") => {
+      const formatted = formatFriendlyNotice(text, tone, preferences.language);
+      const id = toastIdRef.current++;
+      setToasts((prev) => {
+        const deduped = prev.filter((item) => item.text !== formatted.text);
+        const next = [...deduped, { id, ...formatted }];
+        return next.length > 3 ? next.slice(next.length - 3) : next;
+      });
+      const duration = formatted.tone === "error" ? 4800 : formatted.tone === "warn" ? 3800 : 2800;
+      const timer = window.setTimeout(() => dismissToast(id), duration);
+      toastTimersRef.current.set(id, timer);
+    },
+    [dismissToast, preferences.language]
+  );
 
   useEffect(() => {
     const onCustomNotify = (e: Event) => {
@@ -680,10 +867,16 @@ export const App: React.FC = () => {
   }, [notify]);
 
   useEffect(() => {
-    if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 2800);
-    return () => window.clearTimeout(id);
-  }, [toast]);
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  const handleClearRemoteTarget = useCallback(() => {
+    setProfileTarget(null);
+  }, []);
 
   const refreshLibrary = useCallback(async () => {
     try {
@@ -884,7 +1077,7 @@ export const App: React.FC = () => {
         if (autoCleanDays >= 0) {
           api.cleanupNonFavoriteCache(autoCleanDays).catch(() => {});
         }
-        if (seenVer !== "0.5.8") {
+        if (seenVer !== "0.6.0") {
           window.setTimeout(() => setChangelogOpen(true), 1050);
         }
       });
@@ -1529,16 +1722,11 @@ export const App: React.FC = () => {
         if (msg.includes("PLAY_CANCELLED")) return;
         const isScUnavailable =
           track.source === "soundcloud" &&
-          (msg.includes("[SC_UNAVAILABLE]") ||
+          (msg.includes("[SC_UNAVAILABLE") ||
             msg.includes("DRM") ||
             msg.includes("No SoundCloud streams"));
         if (isScUnavailable) {
-          notify(
-            preferences.language === "ru"
-              ? "Трек недоступен (авторские права / регион) — пропускаю"
-              : "Track unavailable (copyright / region) — skipping",
-            "info"
-          );
+          notify(msg, "warn");
           if (consecSkipRef.current < 4) {
             consecSkipRef.current += 1;
             window.setTimeout(() => {
@@ -1557,7 +1745,7 @@ export const App: React.FC = () => {
             preferences.language === "ru"
               ? "Трек Яндекса недоступен — пропускаю"
               : "Yandex track unavailable — skipping",
-            "info"
+            "warn"
           );
           if (consecSkipRef.current < 4) {
             consecSkipRef.current += 1;
@@ -1589,6 +1777,7 @@ export const App: React.FC = () => {
       setActiveWave(null);
       setActiveMixId(mixId ?? null);
       const idx = list.findIndex((t) => t.id === track.id);
+      shuffleHistoryRef.current = [];
       if (idx >= 0) {
         setQueue(list);
         setCurrentIndex(idx);
@@ -1682,6 +1871,12 @@ export const App: React.FC = () => {
         waveSeenIdsRef.current.clear();
       }
     }
+    if (curIdx >= 0 && curIdx < workingQueue.length) {
+      shuffleHistoryRef.current.push(curIdx);
+      if (shuffleHistoryRef.current.length > 60) {
+        shuffleHistoryRef.current.shift();
+      }
+    }
     currentIndexRef.current = nextIdx;
     setCurrentIndex(nextIdx);
     schedulePrefetch([
@@ -1753,11 +1948,24 @@ export const App: React.FC = () => {
       await api.seekPlayback(0).catch(() => {});
       return;
     }
-    const prevIdx = curIdx <= 0 ? workingQueue.length - 1 : curIdx - 1;
+    let prevIdx: number;
+    if (shuffle && shuffleHistoryRef.current.length > 0) {
+      let candidate: number | undefined;
+      while (shuffleHistoryRef.current.length > 0) {
+        const popped = shuffleHistoryRef.current.pop();
+        if (popped !== undefined && popped >= 0 && popped < workingQueue.length && popped !== curIdx) {
+          candidate = popped;
+          break;
+        }
+      }
+      prevIdx = candidate !== undefined ? candidate : curIdx <= 0 ? workingQueue.length - 1 : curIdx - 1;
+    } else {
+      prevIdx = curIdx <= 0 ? workingQueue.length - 1 : curIdx - 1;
+    }
     currentIndexRef.current = prevIdx;
     setCurrentIndex(prevIdx);
     await startTrackPlayback(workingQueue[prevIdx]);
-  }, [startTrackPlayback]);
+  }, [shuffle, startTrackPlayback]);
 
   useEffect(() => {
     let disposed = false;
@@ -2918,7 +3126,17 @@ export const App: React.FC = () => {
             <LeaderboardView
               language={preferences.language}
               onOpenProfile={(targetUid) => {
-                setProfileTarget({ uid: targetUid, nonce: Date.now() });
+                let myUid: number | null = null;
+                try {
+                  const raw = localStorage.getItem("awase_profile_uid_v1");
+                  if (raw && /^-?\d+$/.test(raw)) myUid = Number(raw);
+                } catch {}
+                if (myUid !== null && Number(targetUid) === myUid) {
+                  setProfileTarget(null);
+                  setOwnProfileNonce((n) => n + 1);
+                } else {
+                  setProfileTarget({ uid: targetUid, nonce: Date.now() });
+                }
                 setActiveView("sc_profile");
               }}
             />
@@ -2936,7 +3154,7 @@ export const App: React.FC = () => {
               telemetry={telemetry}
               coverPalette={activePalette}
               remoteTarget={profileTarget}
-              onClearRemoteTarget={() => setProfileTarget(null)}
+              onClearRemoteTarget={handleClearRemoteTarget}
               ownProfileNonce={ownProfileNonce}
               anthemAutoplay={preferences.profileAnthemAutoplay !== false}
               onOpenLeaderboard={() => setActiveView("leaderboard")}
@@ -3450,7 +3668,47 @@ export const App: React.FC = () => {
               }}
               onExportBackup={async () => {
                 try {
-                  await api.saveUiPrefs(JSON.stringify(preferences)).catch(() => {});
+                  const fullPrefs = {
+                    ...preferences,
+                    _awaseExtra: {
+                      customThemes: (() => {
+                        try {
+                          return localStorage.getItem("awase_custom_themes_v1");
+                        } catch {
+                          return null;
+                        }
+                      })(),
+                      customFont: (() => {
+                        try {
+                          return localStorage.getItem(CUSTOM_FONTS_STORAGE_KEY);
+                        } catch {
+                          return null;
+                        }
+                      })(),
+                      miniGaming: (() => {
+                        try {
+                          return localStorage.getItem("awase_mini_gaming");
+                        } catch {
+                          return null;
+                        }
+                      })(),
+                      miniCorner: (() => {
+                        try {
+                          return localStorage.getItem("awase_mini_corner");
+                        } catch {
+                          return null;
+                        }
+                      })(),
+                      profileCfProxy: (() => {
+                        try {
+                          return localStorage.getItem("awase_profile_cf_proxy");
+                        } catch {
+                          return null;
+                        }
+                      })(),
+                    },
+                  };
+                  await api.saveUiPrefs(JSON.stringify(fullPrefs)).catch(() => {});
                   const filePath = await save({
                     defaultPath: "awase-backup.json",
                     filters: [
@@ -3462,10 +3720,11 @@ export const App: React.FC = () => {
                   });
                   if (filePath) {
                     await api.exportUserBackup(filePath);
+                    await api.saveUiPrefs(JSON.stringify(preferences)).catch(() => {});
                     notify(
                       preferences.language === "ru"
-                        ? "Резервная копия сохранена"
-                        : "Backup exported"
+                        ? "Резервная копия сохранена со всеми настройками"
+                        : "Backup exported with all settings"
                     );
                   }
                 } catch (err) {
@@ -3487,12 +3746,35 @@ export const App: React.FC = () => {
                   if (filePath) {
                     const restoredPrefs = await api.importUserBackup(filePath);
                     if (restoredPrefs) {
-                      const parsed = JSON.parse(restoredPrefs);
+                      const parsed = JSON.parse(restoredPrefs) as Record<string, unknown>;
+                      const extra = parsed._awaseExtra as Record<string, string | null> | undefined;
+                      delete parsed._awaseExtra;
+                      if (extra) {
+                        try {
+                          if (typeof extra.customThemes === "string") {
+                            localStorage.setItem("awase_custom_themes_v1", extra.customThemes);
+                          }
+                          if (typeof extra.customFont === "string") {
+                            localStorage.setItem(CUSTOM_FONTS_STORAGE_KEY, extra.customFont);
+                            window.dispatchEvent(new CustomEvent("awase:custom-font-changed"));
+                          }
+                          if (typeof extra.miniGaming === "string") {
+                            localStorage.setItem("awase_mini_gaming", extra.miniGaming);
+                          }
+                          if (typeof extra.miniCorner === "string") {
+                            localStorage.setItem("awase_mini_corner", extra.miniCorner);
+                          }
+                          if (typeof extra.profileCfProxy === "string") {
+                            localStorage.setItem("awase_profile_cf_proxy", extra.profileCfProxy);
+                          }
+                        } catch {}
+                      }
                       setPreferences((prev) => {
-                        const merged = { ...prev, ...parsed };
+                        const merged = { ...prev, ...parsed } as AppPreferences;
                         try {
                           localStorage.setItem("awase_prefs", JSON.stringify(merged));
                         } catch {}
+                        api.saveUiPrefs(JSON.stringify(merged)).catch(() => {});
                         return merged;
                       });
                     }
@@ -3503,8 +3785,8 @@ export const App: React.FC = () => {
                     await refreshLibrary();
                     notify(
                       preferences.language === "ru"
-                        ? "Резервная копия загружена"
-                        : "Backup imported"
+                        ? "Резервная копия и настройки загружены"
+                        : "Backup and settings imported"
                     );
                   }
                 } catch (err) {
@@ -3762,35 +4044,57 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {toast && (
-        <div
-          onClick={() => setToast(null)}
-          className="awase-toast-in fixed top-[68px] left-1/2 z-[60] max-w-[380px] w-auto px-3.5 py-2.5 rounded-xl awase-popover shadow-[0_12px_32px_rgba(0,0,0,0.6)] flex items-center gap-2.5 cursor-pointer select-none"
-        >
-          <div
-            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-              toast.tone === "error"
-                ? "bg-rose-500/15 text-rose-400"
-                : "bg-emerald-400/15 text-emerald-400"
-            }`}
-          >
-            {toast.tone === "error" ? (
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-            ) : (
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-medium leading-snug text-white/95 truncate">
-              {toast.text}
-            </div>
-          </div>
+      {toasts.length > 0 && (
+        <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2 pointer-events-none w-full max-w-[420px] px-4">
+          {toasts.map((item) => {
+            const isErr = item.tone === "error";
+            const isWarn = item.tone === "warn";
+            const accentCls = isErr
+              ? "border-rose-500/30 shadow-[0_14px_38px_rgba(0,0,0,0.68),0_0_0_1px_rgba(244,63,94,0.16)]"
+              : isWarn
+                ? "border-amber-400/28 shadow-[0_14px_38px_rgba(0,0,0,0.68),0_0_0_1px_rgba(251,191,36,0.14)]"
+                : "border-white/[0.14] shadow-[0_14px_38px_rgba(0,0,0,0.62)]";
+            const iconCls = isErr
+              ? "bg-rose-500/18 text-rose-300 ring-1 ring-rose-400/30"
+              : isWarn
+                ? "bg-amber-400/18 text-amber-200 ring-1 ring-amber-300/30"
+                : "bg-emerald-400/18 text-emerald-300 ring-1 ring-emerald-300/30";
+            return (
+              <div
+                key={item.id}
+                onClick={() => dismissToast(item.id)}
+                className={`awase-toast-stack-in pointer-events-auto w-full px-3.5 py-2.5 rounded-2xl awase-popover border ${accentCls} flex items-start gap-3 cursor-pointer select-none backdrop-blur-xl transition-transform duration-150 hover:scale-[1.01]`}
+              >
+                <div className={`mt-0.5 w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${iconCls}`}>
+                  {isErr ? (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                  ) : isWarn ? (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                      <line x1="12" y1="9" x2="12" y2="13" />
+                      <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                  ) : (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12.5px] font-semibold leading-tight text-white/95">
+                    {item.title}
+                  </div>
+                  <div className="text-[11.5px] leading-snug text-slate-300/90 mt-0.5 break-words">
+                    {item.text}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -3898,23 +4202,13 @@ export const App: React.FC = () => {
         />
       )}
       <NewYearOverlay enabled={preferences.winterMode !== false} />
-      <NewYearModal
-        open={newYearOpen && !booting && !onboardingActive && !changelogOpen}
-        language={preferences.language}
-        onClose={() => {
-          setNewYearOpen(false);
-          try {
-            localStorage.setItem("awase_ny_2027_seen_v1", "1");
-          } catch {}
-        }}
-      />
       <ChangelogModal
         open={changelogOpen && !onboardingActive}
-        version="0.5.9"
+        version="0.6.0"
         language={preferences.language}
         onClose={() => {
           setChangelogOpen(false);
-          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.5.9" }));
+          setPreferences((prev) => ({ ...prev, lastSeenVersion: "0.6.0" }));
         }}
       />
       <UpdateModal

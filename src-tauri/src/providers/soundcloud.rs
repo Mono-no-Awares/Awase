@@ -1421,14 +1421,17 @@ pub async fn resolve_and_download(
     }
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        if code == 404 || code == 451 {
-            return Err("[SC_UNAVAILABLE] Track unavailable due to copyright or region restrictions".to_string());
+        if code == 404 {
+            return Err("[SC_UNAVAILABLE:NOT_FOUND] Track deleted or private on SoundCloud".to_string());
+        }
+        if code == 451 {
+            return Err("[SC_UNAVAILABLE:REGION] Track unavailable due to copyright or region restrictions".to_string());
         }
         return Err(format!("SoundCloud track HTTP {}", resp.status()));
     }
     let json: Value = resp.json().await.map_err(|e| e.to_string())?;
     if json.get("policy").and_then(|v| v.as_str()) == Some("BLOCK") {
-        return Err("[SC_UNAVAILABLE] Track unavailable due to copyright or region restrictions".to_string());
+        return Err("[SC_UNAVAILABLE:REGION] Track unavailable due to copyright or region restrictions".to_string());
     }
     let track_auth = json
         .get("track_authorization")
@@ -1438,7 +1441,7 @@ pub async fn resolve_and_download(
         .get("media")
         .and_then(|m| m.get("transcodings"))
         .and_then(|t| t.as_array())
-        .ok_or_else(|| "[SC_UNAVAILABLE] Track unavailable (no audio streams)".to_string())?;
+        .ok_or_else(|| "[SC_UNAVAILABLE:NO_STREAM] Track unavailable (no audio streams)".to_string())?;
 
     let progressive = transcodings.iter().find(|t| {
         t.get("format")
@@ -1490,7 +1493,7 @@ pub async fn resolve_and_download(
         }
     }
     if candidates.is_empty() {
-        return Err("[SC_UNAVAILABLE] Track is DRM or copyright protected".to_string());
+        return Err("[SC_UNAVAILABLE:DRM] Track requires SoundCloud Go+ or is DRM protected".to_string());
     }
 
     let mut last_err = String::from("Missing final SoundCloud stream URL");
@@ -2380,4 +2383,110 @@ pub async fn fetch_mixed_selections(
     } else {
         Ok(general)
     }
+}
+
+pub async fn fetch_recent_releases(
+    client: &Client,
+    client_id: &str,
+    seed_external_ids: &[String],
+) -> Result<Vec<Track>, String> {
+    let bypass = crate::providers::bypass_client(client);
+    let mut cid = client_id.to_string();
+    let mut clean_ids: Vec<String> = Vec::new();
+    for raw in seed_external_ids {
+        let trimmed = raw.trim().trim_start_matches("soundcloud:tracks:").trim();
+        if !trimmed.is_empty()
+            && trimmed.chars().all(|c| c.is_ascii_digit())
+            && !clean_ids.iter().any(|x| x == trimmed)
+        {
+            clean_ids.push(trimmed.to_string());
+        }
+        if clean_ids.len() >= 12 {
+            break;
+        }
+    }
+    if clean_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut artist_ids: Vec<i64> = Vec::new();
+    for (idx, ext_id) in clean_ids.iter().enumerate() {
+        let mut resp = match bypass
+            .get(format!("{}/tracks/{}", SC_API, ext_id))
+            .query(&[("client_id", cid.as_str())])
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        if idx == 0 && (resp.status().as_u16() == 401 || resp.status().as_u16() == 403) {
+            if let Ok(fresh) = resolve_client_id(&bypass, None).await {
+                cid = fresh;
+                if let Ok(r2) = bypass
+                    .get(format!("{}/tracks/{}", SC_API, ext_id))
+                    .query(&[("client_id", cid.as_str())])
+                    .send()
+                    .await
+                {
+                    resp = r2;
+                }
+            }
+        }
+        if !resp.status().is_success() {
+            continue;
+        }
+        if let Ok(val) = resp.json::<Value>().await {
+            if let Some(uid) = val
+                .get("user")
+                .and_then(|u| u.get("id"))
+                .and_then(|id| id.as_i64())
+            {
+                if !artist_ids.contains(&uid) {
+                    artist_ids.push(uid);
+                }
+            }
+        }
+        if artist_ids.len() >= 8 {
+            break;
+        }
+    }
+
+    let mut dated: Vec<(i64, Track)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for uid in artist_ids {
+        let url = format!(
+            "{}/users/{}/tracks?client_id={}&limit=6&linked_partitioning=1",
+            SC_API, uid, cid
+        );
+        let Ok(resp) = bypass.get(&url).send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(val) = resp.json::<Value>().await else {
+            continue;
+        };
+        if let Some(arr) = val.get("collection").and_then(|v| v.as_array()) {
+            for item in arr {
+                if item.get("policy").and_then(|v| v.as_str()) == Some("BLOCK") {
+                    continue;
+                }
+                let ts = item
+                    .get("created_at")
+                    .and_then(|v| v.as_str())
+                    .and_then(crate::providers::parse_iso_timestamp)
+                    .unwrap_or(0);
+                if let Some(mut tr) = parse_track(item, false) {
+                    if seen.insert(tr.id.clone()) {
+                        tr.added_at = ts;
+                        dated.push((ts, tr));
+                    }
+                }
+            }
+        }
+    }
+    dated.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(dated.into_iter().take(30).map(|(_, t)| t).collect())
 }

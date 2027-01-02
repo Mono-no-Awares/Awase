@@ -108,37 +108,47 @@ where
     F: Future<Output = Result<PathBuf, String>>,
 {
     let map = IN_FLIGHT.get_or_init(|| Mutex::new(HashMap::new()));
-    let (existing_rx, tx_opt) = {
-        let mut guard = map.lock();
-        if let Some(tx) = guard.get(key) {
-            (Some(tx.subscribe()), None)
-        } else {
-            let (tx, _rx) = watch::channel(None);
-            guard.insert(key.to_string(), tx.clone());
-            (None, Some(tx))
-        }
-    };
-
-    if let Some(mut rx) = existing_rx {
-        loop {
-            if let Some(res) = rx.borrow().clone() {
-                return res;
+    let mut fut_opt = Some(fut);
+    for _attempt in 0..2 {
+        let (existing_rx, tx_opt) = {
+            let mut guard = map.lock();
+            if let Some(tx) = guard.get(key) {
+                (Some(tx.subscribe()), None)
+            } else {
+                let (tx, _rx) = watch::channel(None);
+                guard.insert(key.to_string(), tx.clone());
+                (None, Some(tx))
             }
-            if rx.changed().await.is_err() {
-                break;
-            }
-        }
-        return Err("In-flight download cancelled".to_string());
-    }
+        };
 
-    let _cleanup = InFlightGuard {
-        key: key.to_string(),
-    };
-    let res = fut.await;
-    if let Some(tx) = tx_opt {
-        let _ = tx.send(Some(res.clone()));
+        if let Some(mut rx) = existing_rx {
+            loop {
+                if let Some(res) = rx.borrow().clone() {
+                    return res;
+                }
+                if rx.changed().await.is_err() {
+                    break;
+                }
+            }
+            if fut_opt.is_some() {
+                continue;
+            }
+            return Err("PLAY_CANCELLED".to_string());
+        }
+
+        let _cleanup = InFlightGuard {
+            key: key.to_string(),
+        };
+        let Some(f) = fut_opt.take() else {
+            return Err("PLAY_CANCELLED".to_string());
+        };
+        let res = f.await;
+        if let Some(tx) = tx_opt {
+            let _ = tx.send(Some(res.clone()));
+        }
+        return res;
     }
-    res
+    Err("PLAY_CANCELLED".to_string())
 }
 
 pub fn parse_iso_timestamp(s: &str) -> Option<i64> {

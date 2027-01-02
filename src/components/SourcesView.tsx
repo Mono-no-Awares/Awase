@@ -39,6 +39,13 @@ import {
   upsertCustomTheme,
 } from "../lib/customThemes";
 import animeGirlCyan from "../assets/anime/girl-cyan.png";
+import {
+  getCustomFontFamilyName,
+  loadCustomFonts,
+  readFontFileAsEntry,
+  saveCustomFonts,
+  type CustomFontEntry,
+} from "../lib/customFonts";
 import animeGirlViolet from "../assets/anime/girl-violet.png";
 import {
   AwaseLogo,
@@ -935,13 +942,25 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
     setExpanded((prev) => (prev === src ? null : src));
   };
 
+  const [customFonts, setCustomFonts] = useState<CustomFontEntry[]>(() => loadCustomFonts());
+
   const fontOptions = [
     { value: "dm", label: "DM Sans", fontFamily: '"DM Sans", sans-serif' },
     { value: "grotesk", label: "Space Grotesk", fontFamily: '"Space Grotesk", sans-serif' },
     { value: "expressway", label: "Expressway", fontFamily: '"Expressway", sans-serif' },
     { value: "segoe", label: "Segoe UI", fontFamily: '"Segoe UI", sans-serif' },
     { value: "mono", label: "JetBrains Mono", fontFamily: '"JetBrains Mono", monospace' },
+    ...customFonts.map((f) => ({
+      value: `custom:${f.id}`,
+      label: f.name,
+      fontFamily: `"${getCustomFontFamilyName(f.id)}", "DM Sans", sans-serif`,
+    })),
   ];
+
+  const activeFontValue =
+    preferences.fontFamily === "custom"
+      ? `custom:${preferences.customFontId || customFonts[0]?.id || ""}`
+      : preferences.fontFamily;
 
   const deviceOptions = [
     {
@@ -1553,17 +1572,176 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     label={t.fontFamilyLabel}
                     desc={isRu ? "Основной шрифт заголовков и списков" : "Primary typeface across the app"}
                   >
-                    <div className="w-[260px]">
-                      <CustomSelect
-                        value={preferences.fontFamily}
-                        options={fontOptions}
-                        onChange={(val) =>
-                          onUpdatePreferences({
-                            ...preferences,
-                            fontFamily: val as FontFamilyChoice,
-                          })
-                        }
-                      />
+                    <div className="flex flex-col items-end gap-2 shrink-0">
+                      <div className="flex items-center gap-2">
+                        <div className="w-[215px]">
+                          <CustomSelect
+                            value={activeFontValue}
+                            options={fontOptions}
+                            onChange={(val) => {
+                              if (val.startsWith("custom:")) {
+                                const cid = val.slice(7);
+                                const found = customFonts.find((f) => f.id === cid);
+                                onUpdatePreferences({
+                                  ...preferences,
+                                  fontFamily: "custom",
+                                  customFontId: cid,
+                                  customFontName: found?.name,
+                                });
+                              } else {
+                                onUpdatePreferences({
+                                  ...preferences,
+                                  fontFamily: val as FontFamilyChoice,
+                                });
+                              }
+                            }}
+                          />
+                        </div>
+                        <label className="group inline-flex items-center gap-1.5 px-3 h-9 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] hover:border-white/[0.16] text-[12px] font-medium text-slate-200 hover:text-white cursor-pointer transition-all shrink-0">
+                          <input
+                            type="file"
+                            accept=".ttf,.otf,.woff,.woff2"
+                            multiple
+                            className="hidden"
+                            onChange={async (e) => {
+                              const files = Array.from(e.target.files ?? []);
+                              e.target.value = "";
+                              if (files.length === 0) return;
+                              const next = [...customFonts];
+                              let lastAdded: CustomFontEntry | null = null;
+                              for (const file of files) {
+                                if (file.size > 4 * 1024 * 1024) {
+                                  window.dispatchEvent(
+                                    new CustomEvent("awase:notify", {
+                                      detail: isRu
+                                        ? `Файл «${file.name}» слишком большой (макс. 4 МБ)`
+                                        : `"${file.name}" is too large (max 4 MB)`,
+                                    })
+                                  );
+                                  continue;
+                                }
+                                try {
+                                  const entry = await readFontFileAsEntry(file);
+                                  next.push(entry);
+                                  lastAdded = entry;
+                                } catch {
+                                  window.dispatchEvent(
+                                    new CustomEvent("awase:notify", {
+                                      detail: isRu
+                                        ? `Не удалось прочитать «${file.name}»`
+                                        : `Could not read "${file.name}"`,
+                                    })
+                                  );
+                                }
+                              }
+                              if (lastAdded) {
+                                try {
+                                  saveCustomFonts(next);
+                                  setCustomFonts(next);
+                                  onUpdatePreferences({
+                                    ...preferences,
+                                    fontFamily: "custom",
+                                    customFontId: lastAdded.id,
+                                    customFontName: lastAdded.name,
+                                  });
+                                  window.dispatchEvent(
+                                    new CustomEvent("awase:notify", {
+                                      detail: isRu
+                                        ? `Шрифт «${lastAdded.name}» добавлен и применён`
+                                        : `Font "${lastAdded.name}" added and applied`,
+                                    })
+                                  );
+                                } catch {
+                                  window.dispatchEvent(
+                                    new CustomEvent("awase:notify", {
+                                      detail: isRu
+                                        ? "Недостаточно места для сохранения шрифта"
+                                        : "Not enough local storage for this font",
+                                    })
+                                  );
+                                }
+                              }
+                            }}
+                          />
+                          <svg
+                            width="13"
+                            height="13"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-slate-400 group-hover:text-white transition-colors"
+                          >
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="17 8 12 3 7 8" />
+                            <line x1="12" y1="3" x2="12" y2="15" />
+                          </svg>
+                          <span>{isRu ? "Добавить" : "Add font"}</span>
+                        </label>
+                      </div>
+                      {customFonts.length > 0 && (
+                        <div className="flex flex-wrap justify-end gap-1.5 max-w-[330px]">
+                          {customFonts.map((f) => {
+                            const selected =
+                              preferences.fontFamily === "custom" &&
+                              (preferences.customFontId === f.id ||
+                                (!preferences.customFontId && customFonts[0]?.id === f.id));
+                            return (
+                              <span
+                                key={f.id}
+                                className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full text-[11px] border transition-colors ${
+                                  selected
+                                    ? "bg-white/[0.12] border-white/[0.24] text-white"
+                                    : "bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]"
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({
+                                      ...preferences,
+                                      fontFamily: "custom",
+                                      customFontId: f.id,
+                                      customFontName: f.name,
+                                    })
+                                  }
+                                  className="cursor-pointer truncate max-w-[140px]"
+                                  style={{ fontFamily: `"${getCustomFontFamilyName(f.id)}", sans-serif` }}
+                                >
+                                  {f.name}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const filtered = customFonts.filter((x) => x.id !== f.id);
+                                    try {
+                                      saveCustomFonts(filtered);
+                                    } catch {}
+                                    setCustomFonts(filtered);
+                                    if (selected) {
+                                      const fallback = filtered[0];
+                                      onUpdatePreferences({
+                                        ...preferences,
+                                        fontFamily: fallback ? "custom" : "grotesk",
+                                        customFontId: fallback?.id,
+                                        customFontName: fallback?.name,
+                                      });
+                                    }
+                                  }}
+                                  aria-label={isRu ? "Удалить шрифт" : "Remove font"}
+                                  className="w-4 h-4 rounded-full flex items-center justify-center text-slate-400 hover:text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer"
+                                >
+                                  <svg width="8" height="8" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                                    <path d="M2 2l8 8M10 2l-8 8" />
+                                  </svg>
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </SettingRow>
 
@@ -3440,7 +3618,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display font-semibold text-sm text-white">Awase</span>
               <span className="text-xs font-normal text-slate-300 tabular-nums">
-                v{updateInfo?.currentVersion ?? "0.5.9"}
+                v{updateInfo?.currentVersion ?? "0.6.0"}
               </span>
               {updateInfo && (
                 <span

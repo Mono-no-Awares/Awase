@@ -141,14 +141,14 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       data-tauri-drag-region
       onMouseDown={handleDragMouseDown}
       onDoubleClick={handleHeaderDoubleClick}
-      className="h-14 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center px-4 border-b awase-chrome awase-topbar z-40"
+      className="h-14 shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 border-b awase-chrome awase-topbar z-40"
     >
-      <div data-tauri-drag-region className="flex items-center">
-        <div data-tauri-drag-region className="flex items-center gap-2.5 px-1.5 py-1">
-          <AwaseLogo size={26} className="shrink-0 pointer-events-none" />
+      <div data-tauri-drag-region className="flex items-center shrink-0 min-w-0 lg:flex-1">
+        <div data-tauri-drag-region className="flex items-center gap-2 px-1 py-1">
+          <AwaseLogo size={25} className="shrink-0 pointer-events-none" />
           <span
             data-tauri-drag-region
-            className="font-display font-semibold tracking-wide text-base text-white/95 pointer-events-none"
+            className="hidden sm:inline font-display font-semibold tracking-wide text-base text-white/95 pointer-events-none"
           >
             Awase
           </span>
@@ -170,13 +170,13 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           }
           onSearchSubmit(searchQuery);
         }}
-        className="relative flex items-center justify-center"
+        className="relative flex-1 max-w-[460px] min-w-[140px] flex items-center justify-center"
       >
         <div
           className={`relative flex items-center overflow-hidden rounded-full border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             expanded
-              ? "w-[340px] sm:w-[460px] md:w-[540px] h-9 bg-white/[0.08] border-white/[0.18] shadow-[0_4px_24px_rgba(0,0,0,0.34)]"
-              : "w-[290px] sm:w-[400px] md:w-[460px] h-9 bg-white/[0.04] hover:bg-white/[0.07] border-white/[0.08]"
+              ? "w-full max-w-[540px] h-9 bg-white/[0.08] border-white/[0.18] shadow-[0_4px_24px_rgba(0,0,0,0.34)]"
+              : "w-full max-w-[420px] h-9 bg-white/[0.04] hover:bg-white/[0.07] border-white/[0.08]"
           }`}
         >
           {expanded ? (
@@ -361,7 +361,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         )}
       </form>
 
-      <div className="flex items-center gap-1 justify-end">
+      <div className="flex items-center gap-0.5 sm:gap-1 justify-end shrink-0 lg:flex-1">
         {onToggleGamingMode && (
           <button
             type="button"
@@ -376,15 +376,15 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                   }
                 : undefined
             }
-            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-all duration-200 cursor-pointer ${
+            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-colors duration-200 cursor-pointer ${
               gamingMode
                 ? ""
-                : "text-slate-300 hover:text-white hover:bg-white/[0.09]"
+                : "text-slate-400 hover:text-white hover:bg-white/[0.07]"
             }`}
           >
             <svg
-              width="15"
-              height="15"
+              width="14"
+              height="14"
               viewBox="0 0 24 24"
               fill={gamingMode ? "currentColor" : "none"}
               stroke="currentColor"
@@ -392,7 +392,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
-              className="transition-transform duration-200 group-hover:scale-110"
+              className="transition-transform duration-200 group-hover:scale-105"
             >
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
             </svg>
@@ -403,22 +403,22 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             type="button"
             onClick={onOpenScProfile}
             aria-label={language === "ru" ? "Профиль Awase" : "Awase Profile"}
-            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-all duration-200 cursor-pointer ${
+            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-colors duration-200 cursor-pointer ${
               scProfileActive
-                ? "text-white bg-white/[0.14]"
-                : "text-slate-300 hover:text-white hover:bg-white/[0.09]"
+                ? "text-white bg-white/[0.12]"
+                : "text-slate-400 hover:text-white hover:bg-white/[0.07]"
             }`}
           >
             <svg
-              width="15"
-              height="15"
+              width="14"
+              height="14"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="transition-transform duration-200 group-hover:scale-110"
+              className="transition-transform duration-200 group-hover:scale-105"
             >
               <circle cx="12" cy="8" r="4" />
               <path d="M4 20c1.8-3.8 5-5.5 8-5.5s6.2 1.7 8 5.5" />
@@ -430,15 +430,15 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             type="button"
             onClick={onOpenSettings}
             aria-label={t.navSettings}
-            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-all duration-200 cursor-pointer ${
+            className={`group w-8 h-8 flex items-center justify-center rounded-lg transition-colors duration-200 cursor-pointer ${
               settingsActive
-                ? "text-white bg-white/[0.14]"
-                : "text-slate-300 hover:text-white hover:bg-white/[0.09]"
+                ? "text-white bg-white/[0.12]"
+                : "text-slate-400 hover:text-white hover:bg-white/[0.07]"
             }`}
           >
             <IconSources
-              size={15}
-              className="transition-transform duration-200 group-hover:scale-110"
+              size={14}
+              className="transition-transform duration-200 group-hover:scale-105"
             />
           </button>
         )}
@@ -447,7 +447,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             type="button"
             onClick={onOpenMiniPlayer}
             aria-label={language === "ru" ? "Мини-плеер" : "Mini Player"}
-            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.09] transition-colors cursor-pointer"
+            className="hidden sm:flex w-8 h-8 items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer"
           >
             <svg
               width="14"
@@ -468,37 +468,38 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           type="button"
           onClick={onToggleFullscreen}
           aria-label={t.fullscreen}
-          className={`w-9 h-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+          className={`hidden md:flex w-8 h-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
             isFullscreen
-              ? "text-white bg-white/[0.14]"
-              : "text-slate-300 hover:text-white hover:bg-white/[0.09]"
+              ? "text-white bg-white/[0.12]"
+              : "text-slate-400 hover:text-white hover:bg-white/[0.07]"
           }`}
         >
           <IconFullscreen size={14} active={isFullscreen} />
         </button>
+        <span className="w-px h-3.5 bg-white/[0.08] mx-1 hidden sm:block" />
         <button
           type="button"
           onClick={() => getCurrentWindow().minimize().catch(() => {})}
           aria-label={language === "ru" ? "Свернуть окно" : "Minimize window"}
-          className="w-9 h-8 flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.09] transition-colors cursor-pointer"
+          className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer"
         >
-          <IconWinMin size={12} />
+          <IconWinMin size={11} />
         </button>
         <button
           type="button"
           onClick={() => getCurrentWindow().toggleMaximize().catch(() => {})}
           aria-label={language === "ru" ? "Развернуть окно" : "Maximize window"}
-          className="w-9 h-8 flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.09] transition-colors cursor-pointer"
+          className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer"
         >
-          <IconWinMax size={12} />
+          <IconWinMax size={11} />
         </button>
         <button
           type="button"
           onClick={() => getCurrentWindow().close().catch(() => {})}
           aria-label={language === "ru" ? "Скрыть в трей" : "Hide to tray"}
-          className="w-9 h-8 flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-rose-500/85 transition-colors cursor-pointer"
+          className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-rose-500/80 transition-colors cursor-pointer"
         >
-          <IconWinClose size={12} />
+          <IconWinClose size={11} />
         </button>
       </div>
     </header>

@@ -11,39 +11,39 @@ interface ChangelogModalProps {
 
 const ITEMS_RU = [
   {
-    title: "Игровой режим прямо в шапке окна",
-    desc: "По умолчанию анимации и визуализаторы остаются плавными даже на втором мониторе без фокуса. Нажмите иконку геймпада в верхнем баре (или в настройках), чтобы в фоне снижать нагрузку на GPU и CPU до минимума.",
+    title: "Новые релизы артистов SoundCloud",
+    desc: "В разделе «Миксы» появилась вкладка «Недавние релизы» — свежие треки от исполнителей из ваших лайков SoundCloud собраны в одном месте с удобным фильтром по артистам.",
   },
   {
-    title: "Быстрый YouTube Music без лишнего прокси",
-    desc: "Встроенный обход блокировок больше не включается по умолчанию для пользователей без ограничений сети — поиск, обложки и воспроизведение YouTube Music теперь работают заметно быстрее.",
+    title: "Понятные уведомления и стабильное переключение",
+    desc: "Уведомления стали аккуратнее, складываются друг под другом без наложений и объясняют причину ошибки простыми словами. Быстрое листание треков больше не обрывает загрузку с ошибкой.",
   },
   {
-    title: "Плавный караоке-текст и обновлённый автоапдейтер",
-    desc: "Убраны рывки при подсветке строк и слов в тексте песен, добавлена удобная кнопка ручной проверки обновлений рядом с версией, а после скачивания апдейта Awase теперь перезапускается сам.",
+    title: "Свои шрифты и полный бэкап настроек",
+    desc: "В настройках оформления можно загрузить собственный шрифт (.ttf, .otf, .woff, .woff2). Экспорт и импорт теперь сохраняют и восстанавливают кастомные темы, шрифт, настройки мини-плеера и прокси профилей.",
   },
   {
-    title: "Ещё меньше нагрузки и аккуратнее интерфейс",
-    desc: "Ускорен аудиоспектр и снижено количество лишних перерисовок интерфейса, убрано избыточное размытие карточек, а стрелка выбора шрифта в настройках стала чёткой и пропорциональной.",
+    title: "Аккуратная шапка, профили и удобный Shuffle",
+    desc: "Кнопки справа сверху лучше адаптируются под узкие окна. Стрелка «Назад» при включённом перемешивании возвращает по истории прослушивания. Значки в профилях больше не дёргаются при наведении и всегда показываются в оригинальном виде, а из лидерборда можно сразу открыть настройки своего профиля.",
   },
 ];
 
 const ITEMS_EN = [
   {
-    title: "Quick Gaming Mode in the Title Bar",
-    desc: "Animations and visualizers now stay smooth by default even on a second monitor without focus. Toggle the gamepad icon in the top bar (or Settings) to pause background animations and minimize GPU/CPU usage.",
+    title: "Fresh SoundCloud Artist Releases",
+    desc: "A new \"New Releases\" tab in Mixes gathers the latest tracks from artists in your SoundCloud likes with convenient artist filters and sorting.",
   },
   {
-    title: "Faster YouTube Music Worldwide",
-    desc: "The built-in DPI bypass is no longer enabled by default for unrestricted connections, making YouTube Music search and playback much snappier.",
+    title: "Cleaner Stacked Toasts & Smooth Skipping",
+    desc: "Notifications now stack cleanly without overlapping and explain errors in plain language. Rapid track skipping no longer triggers confusing in-flight download errors.",
   },
   {
-    title: "Silky Lyrics & Auto-Relaunch Updates",
-    desc: "Fixed choppy lyric highlight sweeps, added a manual update check button right next to the app version, and made Awase automatically relaunch after installing an update.",
+    title: "Custom Local Fonts & Full Settings Backup",
+    desc: "Upload your own font file (.ttf, .otf, .woff, .woff2) in Appearance settings. Export and import now preserve custom themes, fonts, mini-player state, and profile proxy settings.",
   },
   {
-    title: "Lower GPU Overhead & UI Polish",
-    desc: "Optimized spectrum processing, eliminated redundant UI re-renders and heavy card blurs, and upgraded the font selector arrow in Settings.",
+    title: "Title Bar Polish, Profiles & Smarter Shuffle",
+    desc: "Top-right controls now adapt cleanly to narrower windows. Pressing Previous with shuffle enabled steps back through your listening history. Profile badges no longer jitter on hover or get translated, and opening your own profile from the leaderboard lets you edit settings immediately.",
   },
 ];
 
